@@ -12,6 +12,7 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Issues**: the sections Attachments, Subtasks and Linked work items show their table only when there is something
   in it, as in Jira; an empty one shows only its «Add» box.
+- authz-library 2.8.0 (was 2.6.0), with no change to the data or the behaviour of OpenDevTrack.
 
 ## [1.0.0-rc.11] - 2026-11-28
 
