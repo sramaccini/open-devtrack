@@ -61,7 +61,7 @@ class ProjectPermissionsTest {
     @BeforeEach
     void setUp() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
-        jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member CASCADE");
+        jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue CASCADE");
         SessionAuthentication mario = session("mario", "ALPHA", List.of("odt.project.browse", "odt.user.browse",
                 "odt.project.create"));
         mvc.perform(post("/api/projects").with(authentication(mario)).with(csrf()).header("Origin", ORIGIN)
@@ -70,6 +70,9 @@ class ProjectPermissionsTest {
         mvc.perform(post("/api/projects/WEB/members").with(authentication(mario)).with(csrf()).header("Origin", ORIGIN)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"luisa\",\"role\":\"developer\"}"))
                 .andExpect(status().isOk());
+        mvc.perform(post("/api/projects/WEB/issues").with(authentication(mario)).with(csrf()).header("Origin", ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"summary\":\"Checkout\",\"type\":\"task\"}"))
+                .andExpect(status().isCreated());
     }
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -91,7 +94,8 @@ class ProjectPermissionsTest {
     @Test
     void theRoleInTheProjectDecides() throws Exception {
         String checks = String.join(",", item("odt.issue.edit", "project", "WEB"), item("odt.project.edit", "project", "WEB"),
-                item("odt.issue.delete", "issue", "WEB-12"), item("odt.issue.browse", "project", "NONE"));
+                item("odt.issue.delete", "issue", "WEB-1"), item("odt.issue.browse", "project", "NONE"),
+                item("odt.issue.browse", "issue", "WEB-12"));
         check(session("luisa", "ALPHA", MEMBER), checks)
                 .andExpect(jsonPath("$.results[0].allowed").value(true))
                 .andExpect(jsonPath("$.results[1].allowed").value(false))
@@ -99,7 +103,9 @@ class ProjectPermissionsTest {
                 .andExpect(jsonPath("$.results[3].allowed").value(false));
         check(session("mario", "ALPHA", MEMBER), checks)
                 .andExpect(jsonPath("$.results[1].allowed").value(true))
-                .andExpect(jsonPath("$.results[2].allowed").value(true));
+                .andExpect(jsonPath("$.results[2].allowed").value(true))
+                // an issue that does not exist allows nothing, as one the user may not see (ADR-34)
+                .andExpect(jsonPath("$.results[4].allowed").value(false));
         check(session("paola", "ALPHA", MEMBER), checks)
                 .andExpect(jsonPath("$.results[0].allowed").value(false));
     }

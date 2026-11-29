@@ -34,7 +34,7 @@ final class IssueApi {
                      boolean flagged, long votes, boolean voted, ParentView parent, String parentKey,
                      String originalEstimate, Integer originalEstimateMinutes, String remainingEstimate,
                      Integer remainingEstimateMinutes, String timeSpent, int timeSpentMinutes, String team,
-                     LayoutView layout, @JsonProperty("_perm") Map<String, Boolean> perm) {
+                     String securityLevel, LayoutView layout, @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
     /**
@@ -132,6 +132,7 @@ final class IssueApi {
         private List<String> labels;
         private Map<String, Object> custom;
         private String parent;
+        private String securityLevel;
         private Long version;
 
         public String getType() {
@@ -269,6 +270,15 @@ final class IssueApi {
             given.add("parent");
         }
 
+        public String getSecurityLevel() {
+            return securityLevel;
+        }
+
+        public void setSecurityLevel(String securityLevel) {
+            this.securityLevel = securityLevel;
+            given.add("securityLevel");
+        }
+
         public Long getVersion() {
             return version;
         }
@@ -322,6 +332,15 @@ final class IssueApi {
      */
     record IssueRequest(String type, String summary, String description, String priority, String assignee,
                         String dueOn, String startOn, String reviewer, List<String> labels, Map<String, Object> custom,
-                        String originalEstimate, String remainingEstimate, String team, String parent, Long version) {
+                        String originalEstimate, String remainingEstimate, String team, String parent, Long version,
+                        String securityLevel) {
+
+        /** A request that leaves the security level as it is. */
+        IssueRequest(String type, String summary, String description, String priority, String assignee,
+                     String dueOn, String startOn, String reviewer, List<String> labels, Map<String, Object> custom,
+                     String originalEstimate, String remainingEstimate, String team, String parent, Long version) {
+            this(type, summary, description, priority, assignee, dueOn, startOn, reviewer, labels, custom,
+                    originalEstimate, remainingEstimate, team, parent, version, null);
+        }
     }
 }

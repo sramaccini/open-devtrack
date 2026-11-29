@@ -57,6 +57,7 @@ class IssueEntity {
     private Integer remainingEstimate;
     private int timeSpent;
     private UUID teamId;
+    private UUID securityLevelId;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
     private List<String> labels;
@@ -110,6 +111,12 @@ class IssueEntity {
         this.updatedAt = now;
     }
 
+    /** Its security level (ADR-34), {@code null} for none. */
+    void secureWith(UUID levelId, Instant now) {
+        this.securityLevelId = levelId;
+        this.updatedAt = now;
+    }
+
     /** Its team was deleted (ADR-31). */
     void teamDeleted(Instant now) {
         this.teamId = null;
@@ -133,6 +140,8 @@ class IssueEntity {
     void movedTo(UUID projectId, long number, IssueType type, String status, String assignee, String reviewer,
                  Map<String, Object> custom, Instant now) {
         this.projectId = projectId;
+        // The security levels belong to a project (ADR-34): the issue leaves its own.
+        this.securityLevelId = null;
         this.number = number;
         this.type = type;
         this.status = status;
@@ -222,6 +231,10 @@ class IssueEntity {
 
     UUID teamId() {
         return teamId;
+    }
+
+    UUID securityLevelId() {
+        return securityLevelId;
     }
 
     String reviewer() {

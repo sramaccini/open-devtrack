@@ -124,6 +124,7 @@ class ExportController {
         List<Map<String, Object>> linked = links(issue);
         Map<String, Object> parent = parent(project, issue);
         List<Map<String, Object>> children = issues.findByParentIdOrderByNumber(issue.id()).stream()
+                .filter(finder.visibleIn(project.id()))
                 .map(c -> row(project, c)).toList();
         Map<String, String> labels = customFields.all(project.id()).stream()
                 .collect(Collectors.toMap(FieldDefinitionEntity::key, FieldDefinitionEntity::label, (a, b) -> a));
@@ -140,7 +141,7 @@ class ExportController {
 
     /** The parent of the issue (ADR-28) as the export gives it: key, summary, type and status; null without one. */
     private Map<String, Object> parent(ProjectRef project, IssueEntity issue) {
-        return issue.parentId() == null ? null : issues.findById(issue.parentId()).map(p -> row(project, p)).orElse(null);
+        return issue.parentId() == null ? null : issues.findById(issue.parentId()).filter(p -> finder.visible(project.id(), p)).map(p -> row(project, p)).orElse(null);
     }
 
     private static Map<String, Object> row(ProjectRef project, IssueEntity i) {
@@ -284,6 +285,7 @@ class ExportController {
         Map<String, LinkTypeEntity> types = linkTypes.of(issue.tenantId()).stream()
                 .collect(Collectors.toMap(LinkTypeEntity::code, Function.identity()));
         Map<UUID, IssueEntity> others = issues.findByIdIn(all.stream().map(l -> l.other(id)).distinct().toList()).stream()
+                .filter(o -> finder.visible(o.projectId(), o))
                 .collect(Collectors.toMap(IssueEntity::id, Function.identity()));
         Map<UUID, Optional<ProjectRef>> visible = new HashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();

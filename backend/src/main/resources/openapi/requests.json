@@ -123,6 +123,12 @@
     "PUT /api/projects/{key}/permission-scheme" : {
       "$ref" : "#/components/schemas/SchemeChoice"
     },
+    "POST /api/projects/{key}/security-levels" : {
+      "$ref" : "#/components/schemas/LevelRequest"
+    },
+    "PUT /api/projects/{key}/security-levels/{id}" : {
+      "$ref" : "#/components/schemas/LevelRequest"
+    },
     "POST /api/projects/{key}/sprints" : {
       "$ref" : "#/components/schemas/SprintRequest"
     },
@@ -452,6 +458,9 @@
           "reviewer" : {
             "type" : "string"
           },
+          "securityLevel" : {
+            "type" : "string"
+          },
           "startOn" : {
             "type" : "string"
           },
@@ -508,6 +517,9 @@
           "reviewer" : {
             "type" : "string"
           },
+          "securityLevel" : {
+            "type" : "string"
+          },
           "startOn" : {
             "type" : "string"
           },
@@ -552,6 +564,25 @@
             }
           },
           "template" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "LevelRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "string"
+          },
+          "name" : {
             "type" : "string"
           },
           "version" : {

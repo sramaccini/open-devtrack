@@ -4,15 +4,12 @@
  */
 package com.logicwarez.opendevtrack.issue;
 
-import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
-import com.logicwarez.opendevtrack.shared.IssueKeys;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -23,7 +20,7 @@ import org.springframework.stereotype.Component;
  * has no issue with that number.
  */
 @Component
-class MovedKeys implements IssueKeys {
+class MovedKeys {
 
     static final Pattern ISSUE_KEY = Pattern.compile("^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,17})$");
 
@@ -55,28 +52,5 @@ class MovedKeys implements IssueKeys {
                 .param(issueId).query(Old.class).list().stream()
                 .flatMap(o -> projects.byId(o.projectId()).map(p -> p.key() + "-" + o.number()).stream())
                 .toList();
-    }
-
-    @Override
-    public Optional<String> projectKeyOf(String issueKey) {
-        Matcher m = ISSUE_KEY.matcher(issueKey);
-        if (!m.matches()) {
-            return Optional.empty();
-        }
-        Optional<ProjectRef> project = projects.find(m.group(1));
-        if (project.isEmpty()) {
-            return Optional.empty();
-        }
-        long number = Long.parseLong(m.group(2));
-        Optional<UUID> here = jdbc.sql("SELECT project_id FROM odt_issue.issue WHERE project_id = ? AND number = ?")
-                .params(project.get().id(), number).query(UUID.class).optional();
-        if (here.isPresent()) {
-            return Optional.of(project.get().key());
-        }
-        return issueOf(project.get().id(), number)
-                .flatMap(id -> jdbc.sql("SELECT project_id FROM odt_issue.issue WHERE id = ?").param(id)
-                        .query(UUID.class).optional())
-                .flatMap(projects::get)
-                .map(ProjectRef::key);
     }
 }

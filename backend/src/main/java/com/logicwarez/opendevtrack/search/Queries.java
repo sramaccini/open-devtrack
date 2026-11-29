@@ -55,7 +55,7 @@ class Queries implements IssueQueries {
             return new Matches(null, new Wrong(e.position(), e.getMessage()));
         }
         return new Matches(new HashSet<>(sql.select(ISSUE_KEY).from(DOC)
-                .where(TENANT_ID.eq(user.tenantId())).and(PROJECT_ID.eq(projectId)).and(compiled.where())
+                .where(searches.scope(searches.visible())).and(PROJECT_ID.eq(projectId)).and(compiled.where())
                 .fetch(ISSUE_KEY)), null);
     }
 }

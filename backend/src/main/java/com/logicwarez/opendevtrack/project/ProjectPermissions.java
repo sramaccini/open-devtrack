@@ -46,7 +46,8 @@ class ProjectPermissions implements PermissionContributor {
         }
         String key = switch (resource.type()) {
             case PROJECT -> resource.id();
-            case ISSUE -> issueKeys.stream().findFirst().flatMap(k -> k.projectKeyOf(resource.id()))
+            // An issue the user may not see (ADR-34) or that does not exist has no project: nothing is allowed on it.
+            case ISSUE -> issueKeys.stream().findFirst().map(k -> k.projectKeyOf(resource.id()).orElse(""))
                     .orElse(resource.id().contains("-") ? resource.id().substring(0, resource.id().lastIndexOf('-')) : "");
             default -> null;
         };

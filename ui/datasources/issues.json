@@ -35,7 +35,8 @@
         "description": "{{formFields.description}}",
         "custom": "{{formFields.custom}}",
         "version": "{{form.version}}",
-        "team": "{{formFields.team}}"
+        "team": "{{formFields.team}}",
+        "securityLevel": "{{formFields.securityLevel}}"
       }
     },
     "patch": {
@@ -400,6 +401,14 @@
       "type": "rest",
       "method": "GET",
       "url": "/api/projects/{{params.key}}/layouts"
+    },
+    "securityLevels": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/security-levels",
+      "params": {
+        "mine": true
+      }
     }
   }
 }

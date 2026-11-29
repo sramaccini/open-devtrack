@@ -150,6 +150,37 @@
         "template": "{{formFields.template}}",
         "version": "{{form.version}}"
       }
+    },
+    "securityLevels": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/security-levels"
+    },
+    "addSecurityLevel": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/projects/{{params.key}}/security-levels",
+      "body": {
+        "name": "{{formFields.name}}",
+        "description": "{{formFields.description}}",
+        "members": "{{formFields.members}}"
+      }
+    },
+    "saveSecurityLevel": {
+      "type": "rest",
+      "method": "PUT",
+      "url": "/api/projects/{{params.key}}/security-levels/{{id}}",
+      "body": {
+        "name": "{{formFields.name}}",
+        "description": "{{formFields.description}}",
+        "members": "{{formFields.members}}",
+        "version": "{{form.version}}"
+      }
+    },
+    "removeSecurityLevel": {
+      "type": "rest",
+      "method": "DELETE",
+      "url": "/api/projects/{{params.key}}/security-levels/{{id}}"
     }
   }
 }

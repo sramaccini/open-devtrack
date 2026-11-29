@@ -110,6 +110,7 @@ class LinkController {
         Map<String, LinkTypeEntity> byCode = byCode(found.get().issue().tenantId());
         List<IssueLinkEntity> all = links.findByIssue(id);
         Map<UUID, IssueEntity> others = issues.findByIdIn(all.stream().map(l -> l.other(id)).distinct().toList()).stream()
+                .filter(o -> finder.visible(o.projectId(), o))
                 .collect(Collectors.toMap(IssueEntity::id, Function.identity()));
         Map<UUID, Optional<ProjectRef>> visible = new HashMap<>();
         boolean edit = permissions.contains("odt.issue.edit");
@@ -141,7 +142,8 @@ class LinkController {
         Long n = number.matches() ? Long.valueOf(number.group(1)) : null;
         String text = n != null || search.isEmpty() ? null : "%" + search.toLowerCase(Locale.ROOT) + "%";
         return ResponseEntity.ok(issues.candidates(project.id(), found.get().issue().id(), n, text, Limit.of(MAX_CANDIDATES))
-                .stream().map(i -> new Candidate(key(project, i), key(project, i) + " " + i.summary())).toList());
+                .stream().filter(finder.visibleIn(project.id()))
+                .map(i -> new Candidate(key(project, i), key(project, i) + " " + i.summary())).toList());
     }
 
     @ApiDoc(value = "Links two issues", answer = LinkView.class, status = 201, project = "odt.issue.edit")

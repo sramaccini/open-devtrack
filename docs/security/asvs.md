@@ -191,7 +191,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 4.1.2 | Attributes for access control not set by users | Met | odt: the tenant comes from the session only (`CurrentUser`, ADR-09); roles from the database |
 | 4.1.3 | Least privilege | Met | odt: project roles and permission schemes; the admin scopes of authz |
 | 4.1.5 | Access control fails securely | Met | odt: refusal by default; an error ends with a Problem without data |
-| 4.2.1 | Protection against IDOR | Met | odt: each query filters by the tenant and checks the project role; tests of other tenants (ProjectApiTest and the others) |
+| 4.2.1 | Protection against IDOR | Met | odt: each query filters by the tenant and checks the project role; tests of other tenants (ProjectApiTest and the others). An issue with a security level (ADR-34) is checked in the one lookup of an issue by key and in every list and search: SecurityLevelApiTest asks the endpoints under /api/issues/{key} as a member outside the level and gets 404 |
 | 4.2.2 | Strong anti-CSRF | Met | authz: CSRF token (`X-XSRF-TOKEN`) and the `Origin` check on writes |
 | 4.3.1 | MFA for administrative interfaces | Install | Keycloak OTP or WebAuthn required for the administrators |
 | 4.3.2 | No directory browsing | Met | quadrava: no listing; odt: no static files |

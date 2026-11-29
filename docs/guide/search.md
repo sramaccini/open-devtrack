@@ -76,6 +76,7 @@ An empty query finds every issue. Without `ORDER BY`, the most recently updated 
 | `assignee` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
 | `reviewer` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
 | `team` | A team of the workspace, by its name | `= != IN NOT IN IS EMPTY` |
+| `level` | A security level, by its name, among those of the projects you see ([Issues](issues.md#security-levels)) | `= != IN NOT IN IS EMPTY` |
 | `reporter` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
 | `labels` | One of the labels of the issue | `= != IN NOT IN IS EMPTY` |
 | `flagged` | `Impediment` when the issue is flagged, as in Jira, else empty | `= != IN NOT IN IS EMPTY` |

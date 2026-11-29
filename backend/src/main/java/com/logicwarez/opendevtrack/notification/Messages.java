@@ -7,6 +7,7 @@ package com.logicwarez.opendevtrack.notification;
 import com.logicwarez.opendevtrack.access.ProjectAccess;
 import com.logicwarez.opendevtrack.access.ProjectMember;
 import com.logicwarez.opendevtrack.access.ProjectRole;
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.collaboration.CommentEvents.CommentPosted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
@@ -14,6 +15,8 @@ import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueShared;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueDocument;
+import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.issue.Watchers;
 import com.logicwarez.opendevtrack.notification.Preferences.Preference;
 import com.logicwarez.opendevtrack.project.ProjectRef;
@@ -43,9 +46,13 @@ class Messages {
     private final Preferences preferences;
     private final MailSettings mail;
     private final ProjectAccess access;
+    private final Issues issues;
+    private final SecurityLevels levels;
 
     Messages(MessageRepository messages, Watchers watchers, Projects projects, Preferences preferences, MailSettings mail,
-             ProjectAccess access) {
+             ProjectAccess access, Issues issues, SecurityLevels levels) {
+        this.issues = issues;
+        this.levels = levels;
         this.access = access;
         this.messages = messages;
         this.watchers = watchers;
@@ -59,7 +66,7 @@ class Messages {
         Recipients to = new Recipients(event.by());
         changed(event.fields(), "assignee").ifPresent(a -> to.add(a.to(), MessageKind.ASSIGNED, Map.of()));
         changed(event.fields(), "reviewer").ifPresent(r -> to.add(r.to(), MessageKind.REVIEW_REQUESTED, Map.of()));
-        save(to, event.projectId(), event.key(), event.at());
+        save(to, event.issueId(), event.projectId(), event.key(), event.at());
     }
 
     @ApplicationModuleListener
@@ -71,7 +78,7 @@ class Messages {
             Map<String, String> params = values("from", s.from(), "to", s.to());
             watchers.of(event.issueId()).forEach(w -> to.add(w, MessageKind.TRANSITIONED, params));
         });
-        save(to, event.projectId(), event.key(), event.at());
+        save(to, event.issueId(), event.projectId(), event.key(), event.at());
     }
 
     @ApplicationModuleListener
@@ -82,7 +89,7 @@ class Messages {
         if (!event.edited()) {
             watchers.of(event.issueId()).forEach(w -> to.add(w, MessageKind.COMMENTED, params));
         }
-        save(to, event.projectId(), event.issueKey(), event.at());
+        save(to, event.issueId(), event.projectId(), event.issueKey(), event.at());
     }
 
     /** An issue shared with members of its project: a message to each, with the message of who shared it. */
@@ -91,7 +98,7 @@ class Messages {
         Recipients to = new Recipients(event.by());
         Map<String, String> params = values("message", event.message(), null, null);
         event.to().forEach(u -> to.add(u, MessageKind.SHARED, params));
-        save(to, event.projectId(), event.key(), event.at());
+        save(to, event.issueId(), event.projectId(), event.key(), event.at());
     }
 
     /**
@@ -105,7 +112,7 @@ class Messages {
         watchers.of(event.issueId()).stream()
                 .filter(w -> access.role(event.toProject(), w).isPresent())
                 .forEach(w -> to.add(w, MessageKind.MOVED, params));
-        save(to, event.toProject(), event.toKey(), event.at());
+        save(to, event.issueId(), event.toProject(), event.toKey(), event.at());
     }
 
     @ApplicationModuleListener
@@ -134,10 +141,16 @@ class Messages {
      * One message per recipient, as their preferences say (ADR-18): none when they want it neither in the application
      * nor by email; hidden from the bell when they want only the mail; in the outbox when email is on for the kind.
      */
-    private void save(Recipients to, UUID projectId, String issueKey, Instant at) {
+    private void save(Recipients to, UUID issueId, UUID projectId, String issueKey, Instant at) {
         Optional<String> tenant = projects.byId(projectId).map(ProjectRef::tenantId);
         if (tenant.isEmpty()) {
             return;
+        }
+        // A restricted issue (ADR-34): only those its security level lets in hear of it.
+        Optional<IssueDocument> issue = issues.document(issueId);
+        if (issue.isPresent() && issue.get().securityLevelId() != null) {
+            IssueDocument i = issue.get();
+            to.byUser.keySet().removeIf(u -> !levels.sees(projectId, i.securityLevelId(), i.reporter(), i.assignee(), u));
         }
         List<MessageEntity> saved = new ArrayList<>();
         to.byUser.forEach((username, message) -> {

@@ -90,6 +90,18 @@
     },
     "saveLayout": {
       "ref": "projects/saveLayout"
+    },
+    "securityLevels": {
+      "ref": "projects/securityLevels"
+    },
+    "addSecurityLevel": {
+      "ref": "projects/addSecurityLevel"
+    },
+    "saveSecurityLevel": {
+      "ref": "projects/saveSecurityLevel"
+    },
+    "removeSecurityLevel": {
+      "ref": "projects/removeSecurityLevel"
     }
   },
   "components": [
@@ -1508,6 +1520,233 @@
                         },
                         {
                           "refresh": "layouts"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "tab-security-levels",
+              "label": "{{ t('projects.security_levels', 'Security levels') }}",
+              "components": [
+                {
+                  "id": "levels-intro",
+                  "type": "text",
+                  "text": "{{ t('projects.security_levels_intro', 'An issue with a level is seen only by the members of the level, in the lists, the searches, the boards and the notifications. Who has the permission to set it chooses among the levels they belong to.') }}"
+                },
+                {
+                  "id": "btn-add-level",
+                  "type": "button",
+                  "label": "{{ t('projects.add_level', 'New level') }}",
+                  "icon": "plus",
+                  "visibleIf": "{{ data.project != null && data.project._perm.edit }}",
+                  "onClick": [
+                    {
+                      "dialog": {
+                        "title": "{{ t('projects.add_level', 'New level') }}",
+                        "submitLabel": "{{ t('projects.add', 'Add') }}",
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": "text",
+                            "label": "{{ t('projects.level_name', 'Name') }}",
+                            "required": true,
+                            "maxLength": 100
+                          },
+                          {
+                            "name": "description",
+                            "type": "text",
+                            "label": "{{ t('projects.level_description', 'Description') }}",
+                            "maxLength": 500
+                          },
+                          {
+                            "name": "members",
+                            "type": "textarea",
+                            "label": "{{ t('projects.level_members', 'Members') }}",
+                            "rows": 5,
+                            "required": true,
+                            "tooltip": "{{ t('projects.level_members_help', 'One per line: role:developer (that role or higher), group:Name, user:name, reporter, assignee') }}"
+                          }
+                        ],
+                        "onSubmit": [
+                          {
+                            "call": "addSecurityLevel",
+                            "onError": [
+                              {
+                                "if": "{{error.status == 400}}",
+                                "then": [
+                                  {
+                                    "toast": "{{ t('projects.level_invalid', 'Check the name and the members') }}"
+                                  }
+                                ],
+                                "else": [
+                                  {
+                                    "if": "{{error.status == 409}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('projects.level_exists', 'The project already has a level with this name') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "refresh": "securityLevels"
+                    }
+                  ]
+                },
+                {
+                  "id": "level-table",
+                  "type": "table",
+                  "source": "securityLevels",
+                  "columns": [
+                    {
+                      "field": "name",
+                      "label": "{{ t('projects.level_name', 'Name') }}"
+                    },
+                    {
+                      "field": "description",
+                      "label": "{{ t('projects.level_description', 'Description') }}"
+                    },
+                    {
+                      "field": "members",
+                      "label": "{{ t('projects.level_members', 'Members') }}"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-edit-level",
+                      "label": "{{ t('projects.edit_level', 'Edit') }}",
+                      "icon": "edit",
+                      "visibleIf": "{{row._perm.edit}}",
+                      "onClick": [
+                        {
+                          "dialog": {
+                            "title": "{{ t('projects.edit_level_title', 'Edit security level') }}",
+                            "submitLabel": "{{ t('common.save', 'Save') }}",
+                            "initial": {
+                              "name": "{{row.name}}",
+                              "description": "{{row.description}}",
+                              "members": "{{row.members}}",
+                              "version": "{{row.version}}"
+                            },
+                            "fields": [
+                              {
+                                "name": "name",
+                                "type": "text",
+                                "label": "{{ t('projects.level_name', 'Name') }}",
+                                "required": true,
+                                "maxLength": 100
+                              },
+                              {
+                                "name": "description",
+                                "type": "text",
+                                "label": "{{ t('projects.level_description', 'Description') }}",
+                                "maxLength": 500
+                              },
+                              {
+                                "name": "members",
+                                "type": "textarea",
+                                "label": "{{ t('projects.level_members', 'Members') }}",
+                                "rows": 5,
+                                "required": true,
+                                "tooltip": "{{ t('projects.level_members_help', 'One per line: role:developer (that role or higher), group:Name, user:name, reporter, assignee') }}"
+                              }
+                            ],
+                            "onSubmit": [
+                              {
+                                "call": "saveSecurityLevel",
+                                "args": {
+                                  "id": "{{row.id}}"
+                                },
+                                "onError": [
+                                  {
+                                    "if": "{{error.status == 412}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "if": "{{error.status == 400}}",
+                                        "then": [
+                                          {
+                                            "toast": "{{ t('projects.level_invalid', 'Check the name and the members') }}"
+                                          }
+                                        ],
+                                        "else": [
+                                          {
+                                            "if": "{{error.status == 409}}",
+                                            "then": [
+                                              {
+                                                "toast": "{{ t('projects.level_exists', 'The project already has a level with this name') }}"
+                                              }
+                                            ],
+                                            "else": [
+                                              {
+                                                "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "refresh": "securityLevels"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "btn-remove-level",
+                      "label": "{{ t('projects.remove', 'Remove') }}",
+                      "icon": "delete",
+                      "visibleIf": "{{row._perm.edit}}",
+                      "onClick": [
+                        {
+                          "confirm": "{{ t('projects.remove_level_confirm', 'Remove the security level {name}?', {'name': row.name}) }}"
+                        },
+                        {
+                          "call": "removeSecurityLevel",
+                          "args": {
+                            "id": "{{row.id}}"
+                          },
+                          "onError": [
+                            {
+                              "if": "{{error.status == 409}}",
+                              "then": [
+                                {
+                                  "toast": "{{ t('projects.level_in_use', 'Some issues have this level: give them another one first') }}"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "refresh": "securityLevels"
                         }
                       ]
                     }

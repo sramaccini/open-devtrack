@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.issue;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.issue.IssueApi.IssueRequest;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -55,10 +57,12 @@ public class Issues {
     private final IssueLinkRepository links;
     private final LinkTypes linkTypes;
     private final FieldLayouts layouts;
+    private final SecurityLevels levels;
 
     Issues(IssueRepository issues, Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows,
            ApplicationEventPublisher events, IssueEditor editor, MovedKeys moved, IssueLinkRepository links,
-           LinkTypes linkTypes, FieldLayouts layouts) {
+           LinkTypes linkTypes, FieldLayouts layouts, SecurityLevels levels) {
+        this.levels = levels;
         this.layouts = layouts;
         this.links = links;
         this.linkTypes = linkTypes;
@@ -119,7 +123,7 @@ public class Issues {
                         .map(parent -> IssueController.key(p, parent)).orElse(null),
                 links.findByIssue(i.id()).stream().map(l -> new IssueDocument.Link(l.type(), l.fromId().equals(i.id()),
                         l.other(i.id()))).toList(), i.originalEstimate(),
-                i.remainingEstimate(), i.timeSpent(), i.teamId())));
+                i.remainingEstimate(), i.timeSpent(), i.teamId(), i.securityLevelId())));
     }
 
     /**
@@ -150,6 +154,7 @@ public class Issues {
     /** The issues of the project, in the order of their numbers, at most {@link #MAX_PLANNED}. */
     public List<IssueSummary> ofProject(ProjectRef project) {
         return issues.findByProjectIdOrderByNumber(project.id(), Limit.of(MAX_PLANNED)).stream()
+                .filter(visibleIn(project.id()))
                 .map(i -> summary(project, i)).toList();
     }
 
@@ -342,7 +347,27 @@ public class Issues {
         return projects.find(m.group(1)).flatMap(p -> issues.findByProjectIdAndNumber(p.id(), number)
                 .map(i -> new Found(p, i))
                 .or(() -> moved.issueOf(p.id(), number).flatMap(issues::findById)
-                        .flatMap(i -> projects.get(i.projectId()).map(now -> new Found(now, i)))));
+                        .flatMap(i -> projects.get(i.projectId()).map(now -> new Found(now, i)))))
+                .filter(f -> visible(f.project().id(), f.issue()));
+    }
+
+    /**
+     * Whether the user of the session sees the issues of a project as far as their security level goes (ADR-34),
+     * computed once for a list. The permission to browse the project is the caller's to check.
+     */
+    Predicate<IssueEntity> visibleIn(UUID projectId) {
+        SecurityLevels.Reach reach = levels.reach(projectId, user.username());
+        String username = user.username();
+        return i -> reach.sees(i.securityLevelId(), i.reporter(), i.assignee(), username);
+    }
+
+    /**
+     * Whether the user of the session sees this issue as far as its security level goes (ADR-34): an issue they may
+     * not see is not found, as one of a project they are not a member of.
+     */
+    boolean visible(UUID projectId, IssueEntity issue) {
+        return issue.securityLevelId() == null || levels.sees(projectId, issue.securityLevelId(), issue.reporter(),
+                issue.assignee(), user.username());
     }
 
     private static IssueSummary summary(ProjectRef project, IssueEntity i) {

@@ -39,6 +39,7 @@ Each other tab is one part of the project, with the button that adds to it:
 - **Custom fields**: «New field», and «Edit» on each one ([Issues](issues.md#custom-fields)).
 - **Fields by type**: «Edit» on each type, for its hidden and required fields, its custom fields and its description
   template ([Issues](issues.md#fields-by-type)).
+- **Security levels**: «New level», and «Edit» and «Remove» on each one ([below](#security-levels)).
 
 The buttons that change the project are shown only to whoever may change it.
 
@@ -84,10 +85,26 @@ The permissions of a scheme are:
 - change the status;
 - comment, attach files;
 - manage the sprints;
+- set the security level of the issues ([below](#security-levels));
 - edit the project, manage the members.
+
+## Security levels
+
+A level restricts who sees the issues that have it ([Issues](issues.md#security-levels)). Its members, one per line:
+
+| Line | Who |
+| --- | --- |
+| `role:developer` | The members with that role or a higher one, their own or through a group |
+| `group:Leads` | The users of a group of the workspace |
+| `user:luisa` | One user |
+| `reporter` | The reporter of each issue |
+| `assignee` | The assignee of each issue |
+
+A project has no levels until an admin adds one, and at most 20, each with at most 50 members. A level that some
+issues have is not removed: give them another one first. The changes are in the administration log.
 
 ## The administration log
 
 «Administration log» shows the last 500 changes to the configuration of the project: members, groups, the permission
-scheme, workflows, boards, custom fields and webhooks. Each change has who made it, when, and the values before and
+scheme, workflows, boards, custom fields, security levels and webhooks. Each change has who made it, when, and the values before and
 after. It is kept for two years. The work itself is not in it: issues, comments and sprints have their own history.

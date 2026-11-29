@@ -62,9 +62,11 @@ class EpicController {
     private final Workflows workflows;
     private final IssueEditor editor;
     private final ApplicationEventPublisher events;
+    private final Issues finder;
 
     EpicController(IssueRepository issues, Projects projects, ProjectAccess access, CurrentUser user,
-                   Workflows workflows, IssueEditor editor, ApplicationEventPublisher events) {
+                   Workflows workflows, IssueEditor editor, ApplicationEventPublisher events, Issues finder) {
+        this.finder = finder;
         this.issues = issues;
         this.projects = projects;
         this.access = access;
@@ -93,10 +95,11 @@ class EpicController {
         workflows.statuses(project.get().id()).forEach(s -> categories.put(s.code(), s.category()));
         String word = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         List<EpicRow> rows = new ArrayList<>();
+        java.util.function.Predicate<IssueEntity> visible = finder.visibleIn(project.get().id());
         for (IssueEntity epic : issues.findByProjectIdOrderByNumber(project.get().id(), Limit.of(MAX_EPICS * 10))) {
             String epicKey = IssueController.key(project.get(), epic);
             String category = categories.getOrDefault(epic.status(), "todo");
-            if (epic.type() != IssueType.EPIC || "done".equals(category)
+            if (epic.type() != IssueType.EPIC || !visible.test(epic) || "done".equals(category)
                     || !(word.isEmpty() || epicKey.toLowerCase(Locale.ROOT).contains(word)
                     || epic.summary().toLowerCase(Locale.ROOT).contains(word))) {
                 continue;

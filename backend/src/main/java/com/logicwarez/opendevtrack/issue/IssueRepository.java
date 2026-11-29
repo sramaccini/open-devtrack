@@ -44,6 +44,8 @@ interface IssueRepository extends JpaRepository<IssueEntity, UUID> {
 
     boolean existsByParentId(UUID parentId);
 
+    long countBySecurityLevelId(UUID securityLevelId);
+
     List<IssueEntity> findByProjectIdOrderByNumber(UUID projectId, Limit limit);
 
     List<IssueEntity> findByProjectIdAndTypeInAndStatus(UUID projectId, Collection<IssueType> types, String status);

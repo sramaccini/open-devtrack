@@ -18,6 +18,7 @@ import static com.logicwarez.opendevtrack.search.Docs.NUMBER;
 import static com.logicwarez.opendevtrack.search.Docs.ORIGINAL_ESTIMATE;
 import static com.logicwarez.opendevtrack.search.Docs.POINTS;
 import static com.logicwarez.opendevtrack.search.Docs.REMAINING_ESTIMATE;
+import static com.logicwarez.opendevtrack.search.Docs.SECURITY_LEVEL_ID;
 import static com.logicwarez.opendevtrack.search.Docs.TEAM_ID;
 import static com.logicwarez.opendevtrack.search.Docs.TIME_SPENT;
 import static com.logicwarez.opendevtrack.search.Docs.PRIORITY;
@@ -39,6 +40,7 @@ import static org.jooq.impl.DSL.min;
 import static org.jooq.impl.DSL.val;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.access.Teams;
 import com.logicwarez.opendevtrack.issue.Issues;
@@ -119,11 +121,13 @@ class Searches {
     private final ZoneId zone;
     private final Durations durations;
     private final Teams teams;
+    private final SecurityLevels levels;
     private final Map<String, String> statusNames;
     private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     Searches(DSLContext sql, Projects projects, ProjectAccess access, CurrentUser user, Planning planning, Issues issues,
-             TimeTracking time, Teams teams, @Value("${odt.reporting.zone:UTC}") String zone) {
+             TimeTracking time, Teams teams, SecurityLevels levels, @Value("${odt.reporting.zone:UTC}") String zone) {
+        this.levels = levels;
         this.teams = teams;
         this.durations = time.durations();
         this.sql = sql;
@@ -170,15 +174,50 @@ class Searches {
         return all.stream().filter(p -> member.contains(p.id())).toList();
     }
 
+    /**
+     * The projects the user sees, as a condition on the documents: those of the tenant, of these projects, and without
+     * a security level or of a level of the user (ADR-34), the reporter and the assignee included where a level names
+     * them.
+     */
+    Condition scope(List<ProjectRef> visible) {
+        List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
+        SecurityLevels.Reach reach = levels.reach(ids, user.username());
+        Condition level = SECURITY_LEVEL_ID.isNull();
+        if (!reach.always().isEmpty()) {
+            level = level.or(SECURITY_LEVEL_ID.in(reach.always()));
+        }
+        if (!reach.asReporter().isEmpty()) {
+            level = level.or(SECURITY_LEVEL_ID.in(reach.asReporter()).and(REPORTER.eq(user.username())));
+        }
+        if (!reach.asAssignee().isEmpty()) {
+            level = level.or(SECURITY_LEVEL_ID.in(reach.asAssignee()).and(ASSIGNEE.eq(user.username())));
+        }
+        return TENANT_ID.eq(user.tenantId()).and(PROJECT_ID.in(ids)).and(level);
+    }
+
     Context context(List<ProjectRef> visible) {
         return new Context(user.username(), LocalDate.now(zone), zone,
                 planning.sprints(visible.stream().map(ProjectRef::id).toList()), statusNames,
-                visible.stream().map(ProjectRef::id).toList(), issues.linkRelations(user.tenantId()), teamIds(), durations);
+                visible.stream().map(ProjectRef::id).toList(), issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations);
     }
 
     /** The names of the teams of the workspace, for the suggestions. */
     List<String> teamNames() {
         return teams.of(user.tenantId()).stream().map(Teams.Team::name).toList();
+    }
+
+    /** The security levels of the projects the user sees, by their name in lower case (ADR-34). */
+    private Map<String, List<UUID>> levelIds(List<ProjectRef> visible) {
+        Map<String, List<UUID>> ids = new HashMap<>();
+        visible.forEach(p -> levels.of(p.id()).forEach(l -> ids.computeIfAbsent(l.name().toLowerCase(Locale.ROOT),
+                k -> new ArrayList<>()).add(l.id())));
+        return ids;
+    }
+
+    /** The names of the security levels of the projects the user sees, for the suggestions. */
+    List<String> levelNames(List<ProjectRef> visible) {
+        return visible.stream().flatMap(p -> levels.of(p.id()).stream()).map(SecurityLevels.Level::name).distinct()
+                .toList();
     }
 
     /** The teams of the workspace by their name in lower case (ADR-31). */
@@ -196,8 +235,7 @@ class Searches {
     /** How many issues the query finds in the projects the user sees; throws {@link Odql.OdqlException}. */
     int found(String query, List<ProjectRef> visible) {
         Compiled compiled = compile(query, visible);
-        return sql.fetchCount(DOC, TENANT_ID.eq(user.tenantId())
-                .and(PROJECT_ID.in(visible.stream().map(ProjectRef::id).toList())).and(compiled.where()));
+        return sql.fetchCount(DOC, scope(visible).and(compiled.where()));
     }
 
     /** An issue found by the search box of the top bar. */
@@ -230,8 +268,7 @@ class Searches {
         }
         List<ProjectRef> visible = visible();
         return sql.select(ISSUE_KEY, PROJECT_KEY, SUMMARY, TYPE).from(DOC)
-                .where(TENANT_ID.eq(user.tenantId()).and(PROJECT_ID.in(visible.stream().map(ProjectRef::id).toList()))
-                        .and(matches))
+                .where(scope(visible).and(matches))
                 .orderBy(DSL.when(ISSUE_KEY.eq(key), inline(0)).otherwise(inline(1)), UPDATED_AT.desc())
                 .limit(QUICK_SIZE)
                 .fetch(r -> new QuickHit(r.get(ISSUE_KEY), r.get(PROJECT_KEY), r.get(SUMMARY), r.get(TYPE)));
@@ -248,7 +285,7 @@ class Searches {
         Context context = context(visible);
         Compiled compiled = OdqlCompiler.compile(request.query(), context);
         Columns columns = new Columns(context.sprints(), backlog(), teams.of(user.tenantId()));
-        Condition where = TENANT_ID.eq(user.tenantId()).and(PROJECT_ID.in(visible.stream().map(ProjectRef::id).toList()))
+        Condition where = scope(visible)
                 .and(compiled.where()).and(filters(request.filters(), columns));
         List<String> groupBy = request.groupBy() == null ? List.of() : request.groupBy();
         List<GroupStep> path = request.groupPath() == null ? List.of() : request.groupPath();

@@ -21,6 +21,14 @@ The entries are written by hand at each release from the commits ([docs/release.
   a description starts from the template of its type. New API: `GET /api/projects/{key}/layouts`,
   `GET|PUT /api/projects/{key}/layouts/{type}`, `GET /api/projects/{key}/fields?type=`, and the `layout` of an issue.
   Migration V55.
+- **Security levels** (ADR-34), to restrict who sees an issue. The admins of a project add its levels in a new tab,
+  with their members: roles, groups, users, the reporter or the assignee. Who has the new permission
+  `odt.issue.secure` (the admins, in the default scheme) gives an issue one of the levels they belong to, from its
+  details or from Create issue. Anyone outside the level does not find the issue: every endpoint under
+  `/api/issues/{key}` answers 404, and the lists, the search, the boards, the backlog, the links and the notifications
+  leave it out. Subtasks follow their parent; a move to another project clears the level. ODQL gets `level`. New API:
+  `GET|POST /api/projects/{key}/security-levels`, `PUT|DELETE /api/projects/{key}/security-levels/{id}`, and
+  `securityLevel` on an issue. Migrations V56, V57 and V58. The reports still count every issue (#77).
 
 ### Changed
 

@@ -195,6 +195,9 @@
     },
     "teams": {
       "ref": "issues/teams"
+    },
+    "securityLevels": {
+      "ref": "issues/securityLevels"
     }
   },
   "shortcuts": [
@@ -2251,6 +2254,21 @@
                           "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
                         }
                       ]
+                    },
+                    {
+                      "name": "securityLevel",
+                      "type": "lookup",
+                      "label": "{{ t('issues.security_level', 'Security level') }}",
+                      "emptyText": "{{ t('issues.security_level_none', 'Everyone in the project') }}",
+                      "tooltip": "{{ t('issues.security_level_help', 'Who sees the issue: only the members of the level; its subtasks follow it') }}",
+                      "lookup": {
+                        "source": "securityLevels",
+                        "valueField": "name",
+                        "labelField": "name",
+                        "minChars": 0
+                      },
+                      "visibleIf": "{{ form._perm.secure || form.securityLevel != null }}",
+                      "readOnlyIf": "{{ !form._perm.secure }}"
                     },
                     {
                       "name": "reporter",

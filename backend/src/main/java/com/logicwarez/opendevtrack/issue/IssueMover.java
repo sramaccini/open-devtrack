@@ -70,8 +70,12 @@ class IssueMover {
     private final ApplicationEventPublisher events;
     private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
+    private final IssueLevels levels;
+
     IssueMover(Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows, CustomFields customFields,
-               IssueEditor editor, IssueRepository issues, MovedKeys moved, ApplicationEventPublisher events) {
+               IssueEditor editor, IssueRepository issues, MovedKeys moved, ApplicationEventPublisher events,
+               IssueLevels levels) {
+        this.levels = levels;
         this.projects = projects;
         this.access = access;
         this.user = user;
@@ -209,6 +213,9 @@ class IssueMover {
         changes.add(new FieldChange("project", source.key(), target.key()));
         long number = projects.nextIssueNumber(target.id());
         String toKey = target.key() + "-" + number;
+        if (issue.securityLevelId() != null) {
+            changes.add(new FieldChange("securityLevel", levels.name(issue.securityLevelId()), null));
+        }
         changes.add(new FieldChange("key", fromKey, toKey));
         if (type != issue.type()) {
             changes.add(new FieldChange("type", issue.type().value(), type.value()));
@@ -290,6 +297,9 @@ class IssueMover {
         String toKey = target.key() + "-" + number;
         List<FieldChange> changes = new ArrayList<>();
         changes.add(new FieldChange("project", source.key(), target.key()));
+        if (subtask.securityLevelId() != null) {
+            changes.add(new FieldChange("securityLevel", levels.name(subtask.securityLevelId()), null));
+        }
         changes.add(new FieldChange("key", fromKey, toKey));
         if (!status.equals(subtask.status())) {
             changes.add(new FieldChange("status", subtask.status(), status));

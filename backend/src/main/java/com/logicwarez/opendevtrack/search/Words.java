@@ -162,6 +162,7 @@ class Words {
             case "reviewer" -> "reviewer = currentUser()";
             case "reporter" -> "reporter = currentUser()";
             case "team" -> "team = Platform";
+            case "level" -> "level IS EMPTY";
             case "labels" -> "labels = backend";
             case "flagged" -> "flagged IS NOT EMPTY";
             case "summary" -> "summary ~ checkout";
@@ -205,11 +206,12 @@ class Words {
             case "labels" -> {
                 Field<String> label = field(name("label"), SQLDataType.VARCHAR);
                 sql.selectDistinct(label).from(sql.select(field("unnest({0})", SQLDataType.VARCHAR, LABELS).as("label"))
-                                .from(DOC).where(PROJECT_ID.in(visible.stream().map(ProjectRef::id).toList())))
+                                .from(DOC).where(searches.scope(visible)))
                         .where(label.likeIgnoreCase(prefix.replace("%", "") + "%")).orderBy(label).limit(10)
                         .fetch(label).forEach(values::add);
             }
             case "team" -> searches.teamNames().forEach(values::add);
+            case "level" -> searches.levelNames(visible).forEach(values::add);
             case "linktype" -> searches.context(visible).relations().stream().map(r -> r.type()).distinct()
                     .forEach(values::add);
             case "sprint" -> {

@@ -35,6 +35,7 @@ Developers and admins of the project create issues. The fields:
 | Start date | The day the work should start, as in Jira; never after the due date |
 | Due date | The day it should be done. Past it, and not done, the issue is overdue |
 | Labels | Words that group issues across types: lower-case letters, digits, dots, dashes and underscores. Enter or a comma adds one, and the labels already used in the project are suggested |
+| Security level | Who sees the issue ([below](#security-levels)); shown to who may set it, when the project has levels |
 | Description | Text with simple formatting (Markdown), from the toolbar of the field: bold, italic, lists, links |
 
 The custom fields of the project come after these ([below](#custom-fields)). A new issue starts in the first status
@@ -266,6 +267,25 @@ issue.type == "bug" && issue.priority == "highest"
 
 The condition is checked each time the issue is saved. A required field left empty is highlighted, and the issue is
 not saved.
+
+## Security levels
+
+An issue can be seen by only some members of its project, as a restricted item of Jira
+([ADR-34](../adr-34-security-levels.md)). The admins of the project add its levels in the tab **Security levels**
+([Projects](projects.md#security-levels)); the field **Security level** of an issue gives it one.
+
+- Only the members of the level see the issue: anyone else does not find it, in the list of the project, the search,
+  the boards, the backlog, the links and the subtasks of the others, and is not told of it. It answers *not found*,
+  as an issue of a project they are not a member of.
+- The field is set by who has the permission «Set the security level» (the admins of the project, in the default
+  scheme), and only to a level they belong to, so that they do not lock themselves out. «Everyone in the project»
+  takes the level away.
+- A subtask has the level of its parent and follows it. A clone keeps the level of its original; an issue moved to
+  another project leaves its level behind, since the levels belong to a project.
+- The change is in the history of the issue, by the name of the level.
+
+Neither the admin of the workspace nor the admins of the project see past a level they are not in; they can always
+change its members. The webhooks still send every event, and the reports still count every issue.
 
 ## Fields by type
 

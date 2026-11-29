@@ -67,6 +67,30 @@ Jira.
 - **C. Who sets the level.** Proposal: `odt.issue.secure`, given to the admins of the existing schemes. Developers
   get it only if the admin of the scheme adds it. Alternative: also to developers by default.
 
+## As built
+
+- **The service is `SecurityLevels`** in `access` (levels, members, and `Reach`, the levels a user is in, always or as
+  reporter or assignee). There is no separate `IssueVisibility`: in `issue` every lookup of an issue by key goes
+  through `Issues.findEntity`, which every controller under `/api/issues/{key}` (and the other modules, through
+  `Issues.find`) already used, so the check of the level sits there once. `/authz/check` on an issue asks the same
+  lookup (`IssueKeys`), and an issue the user may not see allows nothing.
+- **A role line matches that role or a higher one** (`role:developer` lets in the admins too), with the role the user
+  has in the project, their own or through a group. The admin of the tenant has no bypass (question B).
+- `GET /api/projects/{key}/security-levels?mine=true` answers the levels the user may give an issue: none without
+  `odt.issue.secure`. Asking again the level an issue has is no change and needs no permission, since a form sends
+  every field.
+- **A move clears the level**, which belongs to the source project; the history says so. A clone keeps it.
+- A level that some issues have is not deleted (409).
+- The lists of the module `issue` (the issues of a project, epics, parent candidates, subtasks and children, links and
+  link candidates, the parent shown on an issue, the export) filter by the level, and the search adds it to its scope
+  (results, quick search, boards and backlog through `IssueQueries`, the suggestions of labels).
+- The notifications are dropped for the recipients outside the level, when they are written.
+- The field is in the details of the issue and in Create issue, rather than a lock in the header: the details are where
+  Quadrava draws a lookup field. ODQL has `level`.
+- **Not filtered yet**: the reports, built from their own snapshot tables, count every issue of the project (counts
+  only, no keys), and an ODQL `linked = KEY` can tell whether a key one cannot see links to issues one sees. Both are
+  in issue #77.
+
 ## Consequences
 
 - Migrations in `access`, `issue` and `search`; the search documents get the level, empty for every issue, so no

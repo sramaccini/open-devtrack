@@ -49,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -117,12 +118,14 @@ class IssueController {
     private final Clock clock;
     private final LinkTypes linkTypes;
     private final FieldLayouts layouts;
+    private final IssueLevels levels;
 
     IssueController(IssueRepository issues, IssueLinkRepository links, Issues finder, Projects projects, ProjectAccess access, CurrentUser user,
                     ApplicationEventPublisher events, Workflows workflows, WatcherRepository watchers,
                     VoteRepository votes, CustomFields customFields, IssueEditor editor, IssueMover mover,
-                    LinkTypes linkTypes, FieldLayouts layouts, @Value("${odt.reporting.zone:UTC}") String zone) {
+                    LinkTypes linkTypes, FieldLayouts layouts, IssueLevels levels, @Value("${odt.reporting.zone:UTC}") String zone) {
         this.layouts = layouts;
+        this.levels = levels;
         this.linkTypes = linkTypes;
         this.editor = editor;
         this.mover = mover;
@@ -159,6 +162,7 @@ class IssueController {
         workflows.statuses(project.get().id()).forEach(s -> categories.put(s.code(), s.category()));
         LocalDate today = LocalDate.now(clock);
         List<IssueRow> rows = issues.search(project.get().id(), blankToNull(status), who, text, Limit.of(MAX_LIST)).stream()
+                .filter(finder.visibleIn(project.get().id()))
                 .map(i -> new IssueRow(key(project.get(), i), i.number(), i.type().value(), i.summary(), i.status(),
                         i.priority().value(), i.assignee(), i.dueOn(),
                         overdue(i.dueOn(), categories.get(i.status()), today) ? "overdue" : null, i.labels(), i.updatedAt(),
@@ -200,7 +204,9 @@ class IssueController {
         }
         IssueEntity issue;
         try {
-            issue = newIssue(project.get(), request, permissions, true, Instant.now());
+            issue = newIssue(project.get(), request, permissions, true, null, Instant.now());
+        } catch (IssueLevels.NotAllowed e) {
+            return Problems.forbidden(e.getMessage());
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         } catch (InvalidCustom e) {
@@ -243,7 +249,9 @@ class IssueController {
         Instant now = Instant.now();
         IssueEntity clone;
         try {
-            clone = newIssue(project, fields, permissions, false, now);
+            clone = newIssue(project, fields, permissions, false, original, now);
+        } catch (IssueLevels.NotAllowed e) {
+            return Problems.forbidden(e.getMessage());
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         } catch (InvalidCustom e) {
@@ -288,10 +296,12 @@ class IssueController {
 
     /**
      * A new issue of the project with the fields of the request, checked, in the initial status of its workflow; with
-     * {@code template}, an issue without a description gets the template of its type (ADR-32).
+     * {@code template}, an issue without a description gets the template of its type (ADR-32). The security level
+     * (ADR-34) is that of the request, of the parent for a subtask, or that of {@code original} for a clone.
      */
     private IssueEntity newIssue(ProjectRef project, IssueRequest request, Set<String> permissions, boolean template,
-                                 Instant now) throws InvalidField, InvalidCustom {
+                                 IssueEntity original, Instant now)
+            throws InvalidField, InvalidCustom, IssueLevels.NotAllowed {
         Fields fields = editor.fields(project, request, Fields.EMPTY);
         if (template) {
             fields = editor.withTemplate(project, fields);
@@ -299,9 +309,23 @@ class IssueController {
         Parent parent = editor.parent(project, null, fields.type(), request.parent(), Parent.NONE);
         String initial = workflows.initialStatus(project.id(), fields.type().value());
         editor.checkRequired(project, null, fields, initial, user.username(), permissions);
+        UUID level;
+        boolean asked = request.securityLevel() != null && !request.securityLevel().isBlank();
+        if (fields.type() == IssueType.SUBTASK) {
+            if (asked) {
+                throw new InvalidField("A subtask has the security level of its parent");
+            }
+            level = levels.ofParent(parent.id());
+        } else if (original != null) {
+            level = original.securityLevelId();
+        } else {
+            level = asked ? levels.chosen(project, request.securityLevel(), permissions, user.username(),
+                    fields.assignee()) : null;
+        }
         IssueEntity issue = new IssueEntity(user.tenantId(), project.id(), projects.nextIssueNumber(project.id()),
                 initial, user.username(), now);
         fields.applyTo(issue, now);
+        issue.secureWith(level, now);
         if (parent.id() != null) {
             issue.parentTo(parent.id(), now);
         }
@@ -313,6 +337,9 @@ class IssueController {
                 editor::teamName));
         if (parent.key() != null) {
             created.add(new FieldChange("parent", null, parent.key()));
+        }
+        if (level != null) {
+            created.add(new FieldChange("securityLevel", null, levels.name(level)));
         }
         events.publishEvent(new IssueCreated(issue.id(), project.id(), key(project, issue), user.username(), now,
                 created));
@@ -346,7 +373,8 @@ class IssueController {
         if (!permissions.contains("odt.issue.edit")) {
             return Problems.forbidden(NOT_AN_EDITOR);
         }
-        return save(found.get(), request, permissions, null);
+        return save(found.get(), request, permissions, null,
+                request.securityLevel() == null ? Optional.empty() : Optional.of(request.securityLevel()));
     }
 
     /**
@@ -386,7 +414,9 @@ class IssueController {
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         }
-        return save(found.get(), request, permissions, reporter);
+        Optional<String> level = body.has("securityLevel")
+                ? Optional.of(body.getSecurityLevel() == null ? "" : body.getSecurityLevel()) : Optional.empty();
+        return save(found.get(), request, permissions, reporter, level);
     }
 
     /** The issue as it is with the fields of a PATCH on top, as the request of a full change. */
@@ -430,7 +460,8 @@ class IssueController {
      * Checks a change against the version read with the issue and saves it, with its changelog and its event; a
      * {@code reporter} not null is the new reporter, already checked.
      */
-    private ResponseEntity<?> save(Found found, IssueRequest request, Set<String> permissions, String reporter) {
+    private ResponseEntity<?> save(Found found, IssueRequest request, Set<String> permissions, String reporter,
+                                   Optional<String> levelAsked) {
         ProjectRef project = found.project();
         IssueEntity issue = found.issue();
         IssueEditor.Edit edit;
@@ -444,7 +475,32 @@ class IssueController {
         if (request.version() == null || request.version() != issue.version()) {
             return Problems.changedMeanwhile();
         }
+        // The security level (ADR-34): a subtask has that of its parent; another issue the one asked, or its own.
+        UUID levelBefore = issue.securityLevelId();
+        UUID level = levelBefore;
+        // The level it has, asked again (a form sends every field), is no change and needs no permission.
+        String current = levels.name(levelBefore);
+        Optional<String> asked = levelAsked.filter(n -> n.isBlank() ? current != null : !n.strip().equalsIgnoreCase(current));
+        try {
+            if (edit.fields().type() == IssueType.SUBTASK) {
+                if (asked.isPresent()) {
+                    return Problems.badRequest("A subtask has the security level of its parent");
+                }
+                level = levels.ofParent(edit.parent().id());
+            } else if (asked.isPresent()) {
+                level = levels.chosen(project, asked.get().strip(), permissions,
+                        reporter != null ? reporter : issue.reporter(), edit.fields().assignee());
+            }
+        } catch (InvalidField e) {
+            return Problems.badRequest(e.getMessage());
+        } catch (IssueLevels.NotAllowed e) {
+            return Problems.forbidden(e.getMessage());
+        }
         List<FieldChange> changes = new ArrayList<>(edit.changes());
+        boolean newLevel = !Objects.equals(levelBefore, level);
+        if (newLevel) {
+            changes.add(new FieldChange("securityLevel", levels.name(levelBefore), levels.name(level)));
+        }
         boolean newReporter = reporter != null && !reporter.equals(issue.reporter());
         if (newReporter) {
             changes.add(new FieldChange("reporter", issue.reporter(), reporter));
@@ -457,6 +513,9 @@ class IssueController {
         if (newReporter) {
             issue.reportedBy(reporter, now);
         }
+        if (newLevel) {
+            issue.secureWith(level, now);
+        }
         try {
             issues.saveAndFlush(issue);
         } catch (ObjectOptimisticLockingFailureException e) {
@@ -464,6 +523,12 @@ class IssueController {
         }
         editor.watch(issue, changes, now);
         events.publishEvent(new IssueChanged(issue.id(), project.id(), key(project, issue), user.username(), now, changes));
+        if (newLevel) {
+            for (IssueEntity child : levels.follow(issue, now)) {
+                events.publishEvent(new IssueChanged(child.id(), project.id(), key(project, child), user.username(), now,
+                        List.of(new FieldChange("securityLevel", levels.name(levelBefore), levels.name(level)))));
+            }
+        }
         return ResponseEntity.ok(view(project, issue, permissions));
     }
 
@@ -520,7 +585,8 @@ class IssueController {
         progress.put("todo", 0);
         progress.put("in_progress", 0);
         progress.put("done", 0);
-        List<ChildRow> rows = issues.findByParentIdOrderByNumber(issue.id()).stream().map(c -> {
+        List<ChildRow> rows = issues.findByParentIdOrderByNumber(issue.id()).stream()
+                .filter(finder.visibleIn(project.id())).map(c -> {
             String category = categories.getOrDefault(c.status(), "todo");
             progress.merge(category, 1, Integer::sum);
             return new ChildRow(key(project, c), c.type().value(), c.summary(), c.status(), category,
@@ -554,6 +620,7 @@ class IssueController {
         String word = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         String skip = exclude == null ? "" : exclude.strip().toUpperCase(Locale.ROOT);
         List<ParentCandidate> rows = issues.findByProjectIdOrderByNumber(project.get().id(), Limit.of(MAX_LIST)).stream()
+                .filter(finder.visibleIn(project.get().id()))
                 .filter(i -> i.type().level() == child.level() + 1)
                 .filter(i -> !key(project.get(), i).equals(skip))
                 .filter(i -> word.isEmpty() || key(project.get(), i).toLowerCase(Locale.ROOT).contains(word)
@@ -738,8 +805,10 @@ class IssueController {
                 Map.entry("reporter", permissions.contains("odt.issue.edit") && permissions.contains(REPORTER)),
                 Map.entry("vote", !user.username().equals(i.reporter()) && !FlagAndVoteController.done(workflows, i)),
                 Map.entry("child", permissions.contains("odt.issue.create") && i.type() != IssueType.SUBTASK),
-                Map.entry("worklog", permissions.contains("odt.worklog.add")));
+                Map.entry("worklog", permissions.contains("odt.worklog.add")),
+                Map.entry("secure", permissions.contains(IssueLevels.SECURE) && i.type() != IssueType.SUBTASK));
         ParentView parent = i.parentId() == null ? null : issues.findById(i.parentId())
+                .filter(p -> finder.visible(project.id(), p))
                 .map(p -> new ParentView(key(project, p), p.summary(), p.type().value(), p.status())).orElse(null);
         return new IssueView(key(project, i), project.key(), i.number(), i.type().value(), i.summary(), i.description(),
                 i.status(), i.priority().value(), i.assignee(), i.reporter(), i.dueOn(), i.startOn(), i.reviewer(), i.labels(), i.custom(),
@@ -747,7 +816,8 @@ class IssueController {
                 i.flagged(), votes.countByIssueId(i.id()), votes.existsByIssueIdAndUsername(i.id(), user.username()), parent,
                 parent == null ? null : parent.key(), editor.durations(i.originalEstimate()), i.originalEstimate(),
                 editor.durations(i.remainingEstimate()), i.remainingEstimate(), editor.durations(i.timeSpent()), i.timeSpent(),
-                editor.teamName(i.teamId()), layoutView(layouts.of(project.id(), i.type())), perm);
+                editor.teamName(i.teamId()), levels.name(i.securityLevelId()),
+                layoutView(layouts.of(project.id(), i.type())), perm);
     }
 
     private static LayoutView layoutView(FieldLayouts.Layout layout) {

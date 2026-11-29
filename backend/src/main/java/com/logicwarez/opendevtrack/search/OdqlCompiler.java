@@ -22,6 +22,7 @@ import static com.logicwarez.opendevtrack.search.Docs.NUMBER;
 import static com.logicwarez.opendevtrack.search.Docs.ORIGINAL_ESTIMATE;
 import static com.logicwarez.opendevtrack.search.Docs.POINTS;
 import static com.logicwarez.opendevtrack.search.Docs.REMAINING_ESTIMATE;
+import static com.logicwarez.opendevtrack.search.Docs.SECURITY_LEVEL_ID;
 import static com.logicwarez.opendevtrack.search.Docs.TEAM_ID;
 import static com.logicwarez.opendevtrack.search.Docs.TIME_SPENT;
 import static com.logicwarez.opendevtrack.search.Docs.PRIORITY_ORDER;
@@ -89,7 +90,7 @@ final class OdqlCompiler {
 
     /** The fields of the language, in the order the suggestions show them. */
     static final List<String> FIELDS = List.of("project", "key", "parent", "linked", "linkType", "type", "status",
-            "category", "priority", "assignee", "reviewer", "reporter", "team", "labels", "flagged", "summary", "text", "created",
+            "category", "priority", "assignee", "reviewer", "reporter", "team", "level", "labels", "flagged", "summary", "text", "created",
             "updated", "resolved", "start", "due", "sprint", "points", "originalEstimate", "remainingEstimate", "timeSpent",
             "rank");
 
@@ -115,15 +116,15 @@ final class OdqlCompiler {
      */
     record Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
                    Map<String, String> statusNames, List<UUID> visible, List<Issues.LinkRelation> relations,
-                   Map<String, UUID> teams, Durations durations) {
+                   Map<String, UUID> teams, Map<String, List<UUID>> levels, Durations durations) {
 
         /**
          * Without the projects the user sees and the link types of the tenant: the links find nothing, and a link
-         * type or relation is unknown; no team is known; a day is 8 hours and a week 5 days.
+         * type or relation is unknown; no team is known nor any security level; a day is 8 hours and a week 5 days.
          */
         Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
                 Map<String, String> statusNames) {
-            this(username, today, zone, sprints, statusNames, List.of(), List.of(), Map.of(), new Durations(8, 5));
+            this(username, today, zone, sprints, statusNames, List.of(), List.of(), Map.of(), Map.of(), new Durations(8, 5));
         }
     }
 
@@ -184,6 +185,7 @@ final class OdqlCompiler {
             case "reviewer" -> text(c, REVIEWER, v -> v);
             case "reporter" -> text(c, REPORTER, v -> v);
             case "team" -> team(c);
+            case "level" -> level(c);
             case "labels" -> labels(c);
             case "flagged" -> text(c, FLAGGED, v -> {
                 oneOf(c, v, List.of("impediment"), "flag");
@@ -536,6 +538,30 @@ final class OdqlCompiler {
             throw error(v.at(), "No team is called '" + v.text() + "'", null);
         }
         return id;
+    }
+
+    /**
+     * {@code level} (ADR-34): a security level by its name, in any case, among those of the projects the user sees;
+     * a name that more projects use matches the levels of all of them.
+     */
+    private Condition level(Clause c) {
+        return switch (c.op()) {
+            case "=" -> SECURITY_LEVEL_ID.in(levelIds(c, c.values().getFirst()));
+            case "!=" -> SECURITY_LEVEL_ID.notIn(levelIds(c, c.values().getFirst()));
+            case "in" -> SECURITY_LEVEL_ID.in(c.values().stream().flatMap(v -> levelIds(c, v).stream()).toList());
+            case "notin" -> SECURITY_LEVEL_ID.notIn(c.values().stream().flatMap(v -> levelIds(c, v).stream()).toList());
+            case "empty" -> SECURITY_LEVEL_ID.isNull();
+            case "notempty" -> SECURITY_LEVEL_ID.isNotNull();
+            default -> throw notAllowed(c, "= != IN NOT IN IS EMPTY");
+        };
+    }
+
+    private List<UUID> levelIds(Clause c, Value v) {
+        List<UUID> ids = context.levels().get(word(c, v).toLowerCase(Locale.ROOT));
+        if (ids == null) {
+            throw error(v.at(), "No security level is called '" + v.text() + "'", null);
+        }
+        return ids;
     }
 
     /** A sprint by name (or identifier) among those of the projects the user sees; {@code openSprints()}. */

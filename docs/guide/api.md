@@ -22,6 +22,9 @@ The admins of a project manage its webhooks from «Webhooks» on the screen of t
 
 A new webhook is active. «Edit» changes these fields and «Active»: when it is off, nothing is queued or posted.
 
+A webhook is told of every issue of the project, also of those with a security level ([Issues](issues.md#security-levels)):
+it is set up by the admins for an integration, not for a person.
+
 After the creation the screen shows the **signing secret** once. Copy it into the receiver, which uses it to check
 that each request comes from OpenDevTrack (Standard Webhooks). It is not shown again.
 
