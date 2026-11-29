@@ -84,6 +84,12 @@
     },
     "groupChoices": {
       "ref": "admin/groups"
+    },
+    "layouts": {
+      "ref": "projects/layouts"
+    },
+    "saveLayout": {
+      "ref": "projects/saveLayout"
     }
   },
   "components": [
@@ -1336,6 +1342,172 @@
                         },
                         {
                           "refresh": "fieldDefinitions"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "tab-layouts",
+              "label": "{{ t('projects.layouts', 'Fields by type') }}",
+              "components": [
+                {
+                  "id": "layouts-intro",
+                  "type": "text",
+                  "text": "{{ t('projects.layouts_intro', 'Which fields each type hides or requires, its custom fields in their order and the template of its description. A hidden field keeps its value.') }}"
+                },
+                {
+                  "id": "layout-table",
+                  "type": "table",
+                  "source": "layouts",
+                  "columns": [
+                    {
+                      "field": "type",
+                      "label": "{{ t('issues.type', 'Type') }}",
+                      "valueKey": "values.issue_type"
+                    },
+                    {
+                      "field": "hidden",
+                      "label": "{{ t('projects.layout_hidden', 'Hidden') }}",
+                      "valueKey": "values.layout_field"
+                    },
+                    {
+                      "field": "required",
+                      "label": "{{ t('projects.layout_required', 'Required') }}",
+                      "valueKey": "values.layout_field"
+                    },
+                    {
+                      "field": "custom",
+                      "label": "{{ t('projects.layout_custom', 'Custom fields') }}"
+                    },
+                    {
+                      "field": "allCustom",
+                      "label": "{{ t('projects.layout_all_custom', 'All the custom fields') }}",
+                      "format": "badge",
+                      "badges": {
+                        "true": "neutral"
+                      },
+                      "valueKey": "values.yes_no"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-edit-layout",
+                      "label": "{{ t('projects.edit_layout', 'Edit') }}",
+                      "icon": "edit",
+                      "visibleIf": "{{row._perm.edit}}",
+                      "onClick": [
+                        {
+                          "dialog": {
+                            "title": "{{ t('projects.edit_layout_title', 'Fields of the type') }}",
+                            "submitLabel": "{{ t('common.save', 'Save') }}",
+                            "initial": {
+                              "hidden": "{{row.hidden}}",
+                              "required": "{{row.required}}",
+                              "allCustom": "{{row.allCustom}}",
+                              "custom": "{{row.custom}}",
+                              "template": "{{row.template}}",
+                              "version": "{{row.version}}"
+                            },
+                            "fields": [
+                              {
+                                "name": "hidden",
+                                "type": "multiselect",
+                                "options": [
+                                  "reviewer",
+                                  "team",
+                                  "startOn",
+                                  "dueOn",
+                                  "labels",
+                                  "points",
+                                  "originalEstimate"
+                                ],
+                                "optionKey": "values.layout_field",
+                                "label": "{{ t('projects.layout_hidden', 'Hidden') }}",
+                                "tooltip": "{{ t('projects.layout_hidden_help', 'Not drawn on the issue and the new issue; the value stays') }}"
+                              },
+                              {
+                                "name": "required",
+                                "type": "multiselect",
+                                "options": [
+                                  "reviewer",
+                                  "team",
+                                  "startOn",
+                                  "dueOn",
+                                  "labels",
+                                  "points",
+                                  "originalEstimate"
+                                ],
+                                "optionKey": "values.layout_field",
+                                "label": "{{ t('projects.layout_required', 'Required') }}",
+                                "tooltip": "{{ t('projects.layout_required_help', 'An issue of the type is not saved without them') }}"
+                              },
+                              {
+                                "name": "allCustom",
+                                "type": "switch",
+                                "label": "{{ t('projects.layout_all_custom', 'All the custom fields') }}",
+                                "tooltip": "{{ t('projects.layout_all_custom_help', 'Every custom field of the project, in its order') }}"
+                              },
+                              {
+                                "name": "custom",
+                                "type": "tags",
+                                "label": "{{ t('projects.layout_custom', 'Custom fields') }}",
+                                "visibleIf": "{{ !form.allCustom }}",
+                                "maxItems": 50,
+                                "suggest": {
+                                  "source": "fieldDefinitions",
+                                  "valueField": "key"
+                                },
+                                "tooltip": "{{ t('projects.layout_custom_help', 'The keys of the custom fields of the type, in the order they are shown') }}"
+                              },
+                              {
+                                "name": "template",
+                                "type": "richtext",
+                                "label": "{{ t('projects.layout_template', 'Description template') }}",
+                                "rows": 8,
+                                "maxLength": 10000,
+                                "tooltip": "{{ t('projects.layout_template_help', 'A new issue of the type without a description starts from it') }}"
+                              }
+                            ],
+                            "onSubmit": [
+                              {
+                                "call": "saveLayout",
+                                "args": {
+                                  "type": "{{row.type}}"
+                                },
+                                "onError": [
+                                  {
+                                    "if": "{{error.status == 412}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "if": "{{error.status == 400}}",
+                                        "then": [
+                                          {
+                                            "toast": "{{ t('projects.layout_invalid', 'A field is either hidden or required, and the custom fields are keys of the project') }}"
+                                          }
+                                        ],
+                                        "else": [
+                                          {
+                                            "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "refresh": "layouts"
                         }
                       ]
                     }

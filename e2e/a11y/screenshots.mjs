@@ -41,11 +41,13 @@ const kanban = boards.find((b) => b.kind === 'kanban') || boards[0];
 const query = encodeURIComponent(
   `project = ${key} AND assignee IS NOT EMPTY AND status != done ORDER BY priority DESC`);
 
-// name, path, and the whole screen (true), the first 800 pixels (false) or a height
+// name, path, and the whole screen (true), the first 800 pixels (false) or a height; then what to do before the capture
 const shots = [
   ['dashboard', '/home/dashboard', false],
   ['project-list', '/projects/project-list', false],
   ['project-detail', `/projects/project-detail?key=${key}`, true],
+  ['project-layouts', `/projects/project-detail?key=${key}`, false,
+    () => page.getByRole('tab', { name: 'Fields by type' }).click()],
   ['issue-list', `/projects/issue-list?key=${key}`, false],
   ['issue-new', `/projects/issue-new?key=${key}`, false],
   ['issue-detail', `/projects/issue-detail?key=${key}&issue=${issue}`, true],
@@ -62,7 +64,7 @@ const shots = [
 ];
 
 let failed = false;
-for (const [name, path, fullPage] of shots) {
+for (const [name, path, fullPage, before] of shots) {
   if (path.includes('undefined')) {
     console.log(`FAIL ${name}: nothing to open in ${key}`);
     failed = true;
@@ -73,6 +75,10 @@ for (const [name, path, fullPage] of shots) {
   await page.waitForSelector('main', { state: 'visible' });
   // The charts and the kanban draw after their data: give them a moment
   await page.waitForTimeout(1500);
+  if (before) {
+    await before();
+    await page.waitForTimeout(1000);
+  }
   await page.mouse.move(0, 0);
   if (typeof fullPage === 'number') {
     await page.setViewportSize({ width: 1280, height: fullPage });

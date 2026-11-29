@@ -2212,6 +2212,7 @@
                       "name": "reviewer",
                       "type": "lookup",
                       "label": "{{ t('issues.reviewer', 'Reviewer') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('reviewer' in form.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "tooltip": "{{ t('issues.reviewer_help', 'A member of the project other than the assignee') }}",
                       "lookup": {
@@ -2220,12 +2221,20 @@
                         "labelField": "username",
                         "minChars": 0
                       },
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'reviewer' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "team",
                       "type": "lookup",
                       "label": "{{ t('issues.team', 'Team') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('team' in form.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "tooltip": "{{ t('issues.team_help', 'The team that does the work, any team of the workspace') }}",
                       "lookup": {
@@ -2234,7 +2243,14 @@
                         "labelField": "name",
                         "minChars": 0
                       },
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'team' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "reporter",
@@ -2253,22 +2269,39 @@
                       "name": "startOn",
                       "type": "date",
                       "label": "{{ t('issues.start_on', 'Start date') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('startOn' in form.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "tooltip": "{{ t('issues.start_on_help', 'The day the work should start; never after the due date') }}",
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'startOn' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "dueOn",
                       "type": "date",
                       "label": "{{ t('issues.due_on', 'Due date') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('dueOn' in form.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "tooltip": "{{ t('issues.due_on_help', 'The day it should be done; past it, and not done, the issue is overdue') }}",
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'dueOn' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "labels",
                       "type": "tags",
                       "label": "{{ t('issues.labels', 'Labels') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('labels' in form.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "maxItems": 20,
                       "suggest": {
@@ -2276,7 +2309,14 @@
                         "valueField": "name"
                       },
                       "tooltip": "{{ t('issues.labels_help', 'Lower case letters, digits, dots, dashes or underscores; Enter or a comma adds one') }}",
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'labels' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     }
                   ],
                   "fieldsFrom": {
@@ -2404,9 +2444,17 @@
                       "max": 999,
                       "step": 1,
                       "label": "{{ t('agile.points', 'Story points') }}",
+                      "visibleIf": "{{ !has(data.issue) || !('points' in data.issue.layout.hidden) }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "readOnlyIf": "{{!form._perm.edit}}",
-                      "tooltip": "{{ t('agile.points_help', 'From 0 to 999; empty when not estimated') }}"
+                      "tooltip": "{{ t('agile.points_help', 'From 0 to 999; empty when not estimated') }}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(data.issue) && 'points' in data.issue.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "sprint",
@@ -2507,6 +2555,7 @@
                       "name": "originalEstimate",
                       "type": "text",
                       "label": "{{ t('time.original', 'Original estimate') }}",
+                      "visibleIf": "{{ !has(form.layout) || !('originalEstimate' in form.layout.hidden) }}",
                       "maxLength": 40,
                       "transform": [
                         "trim"
@@ -2517,7 +2566,14 @@
                         "pattern": "{{ t('time.duration_invalid', 'Written as 1w 2d 3h 30m') }}"
                       },
                       "emptyText": "{{ t('common.none', 'None') }}",
-                      "readOnlyIf": "{{!form._perm.edit}}"
+                      "readOnlyIf": "{{!form._perm.edit}}",
+                      "validation": [
+                        {
+                          "required": true,
+                          "when": "{{ has(form.layout) && 'originalEstimate' in form.layout.required }}",
+                          "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+                        }
+                      ]
                     },
                     {
                       "name": "remainingEstimate",

@@ -34,7 +34,14 @@ final class IssueApi {
                      boolean flagged, long votes, boolean voted, ParentView parent, String parentKey,
                      String originalEstimate, Integer originalEstimateMinutes, String remainingEstimate,
                      Integer remainingEstimateMinutes, String timeSpent, int timeSpentMinutes, String team,
-                     @JsonProperty("_perm") Map<String, Boolean> perm) {
+                     LayoutView layout, @JsonProperty("_perm") Map<String, Boolean> perm) {
+    }
+
+    /**
+     * The layout of the type of an issue (ADR-32): the optional system fields it hides and requires, and the template of
+     * its description, {@code null} for none.
+     */
+    record LayoutView(List<String> hidden, List<String> required, String template) {
     }
 
     /**

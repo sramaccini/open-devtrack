@@ -111,6 +111,9 @@
     "POST /api/projects/{key}/issues" : {
       "$ref" : "#/components/schemas/IssueRequest"
     },
+    "PUT /api/projects/{key}/layouts/{type}" : {
+      "$ref" : "#/components/schemas/LayoutRequest"
+    },
     "POST /api/projects/{key}/members" : {
       "$ref" : "#/components/schemas/MemberRequest"
     },
@@ -515,6 +518,40 @@
             "type" : "string"
           },
           "type" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "LayoutRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "allCustom" : {
+            "type" : "boolean"
+          },
+          "custom" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "hidden" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "required" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "template" : {
             "type" : "string"
           },
           "version" : {

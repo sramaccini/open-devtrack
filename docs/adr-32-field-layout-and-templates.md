@@ -68,6 +68,27 @@ its order.
   named templates per type to pick from, as in the template galleries of Jira, at the price of a picker on Create
   issue.
 
+## As built
+
+- **`custom` may be absent** (`NULL`): the type keeps every custom field of the project in its order, as a type without
+  a layout. The API says it with `allCustom`; an empty list still means none.
+- **The template is applied by the service** while Quadrava cannot write a field of a form from steps (Q60, #74): a
+  new issue created without a description, from Create issue or from the quick dialog, gets the template of its type.
+  A clone keeps the description of its original. «Apply template» waits for Q60.
+- **A new issue shows every custom field** of the project while a data source cannot read the form (Q61, #75). The
+  issue page reads them by its type, in the order of the layout. `GET /api/projects/{key}/fields?type=` is ready for
+  the new issue.
+- **The story points are checked by Planning**, which keeps them: `PUT /api/issues/{key}/plan` refuses to clear them
+  when the type requires them. A new issue has no points yet, so they are not asked on create. A subtask cannot
+  require them.
+- **A required field is checked on every save** of the issue, as `required_if` is: an issue saved before a field became
+  required must get it at its next change. A board move that changes a field checks it too.
+- The issue answers its `layout` (`hidden`, `required`, `template`), which the screens read for `visibleIf` and the
+  `validation` of the fields. A new issue reads `GET /api/projects/{key}/layouts`. The errors are
+  `{path: "/dueOn", code: "fieldRequired"}`, on the field. The change of a layout is `customfield.layout_changed` in
+  the log of the project, under the kind «Custom fields».
+- The quick dialog has only type and summary: for a type that requires more fields it says to use the full form.
+
 ## Consequences
 
 - One migration in `issue`, two endpoints, a tab of the project, the `visibleIf` and `requiredIf` of about ten fields

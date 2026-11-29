@@ -55,10 +55,12 @@ class IssueEditor {
     private final MovedKeys moved;
     private final Durations durations;
     private final Teams teams;
+    private final FieldLayouts layouts;
 
     IssueEditor(ProjectAccess access, CustomFields customFields, Workflows workflows, WatcherRepository watchers,
                 CurrentUser user, IssueRepository issues, Projects projects, MovedKeys moved, TimeTracking time,
-                Teams teams) {
+                Teams teams, FieldLayouts layouts) {
+        this.layouts = layouts;
         this.teams = teams;
         this.durations = time.durations();
         this.issues = issues;
@@ -242,11 +244,15 @@ class IssueEditor {
         return issue;
     }
 
-    /** The custom fields that the issue, as it would be saved, requires and lacks. */
+    /**
+     * The fields that the issue, as it would be saved, requires and lacks: the system fields its type requires
+     * (ADR-32), then the custom fields.
+     */
     void checkRequired(ProjectRef project, String key, Fields fields, String status, String reporter,
                        Set<String> permissions) throws InvalidCustom {
-        List<FieldError> missing = customFields.missing(project.id(),
-                conditionInput(project, key, fields, status, reporter), IssueController.userInput(user), permissions);
+        List<FieldError> missing = new ArrayList<>(layouts.missing(project.id(), fields));
+        missing.addAll(customFields.missing(project.id(),
+                conditionInput(project, key, fields, status, reporter), IssueController.userInput(user), permissions));
         if (!missing.isEmpty()) {
             throw new InvalidCustom(missing);
         }
@@ -319,9 +325,9 @@ class IssueEditor {
         }
     }
 
-    /** Custom fields that are not valid, with the errors on each (ADR-11). */
+    /** Fields that are not valid or required and missing, with the errors on each (ADR-11, ADR-32). */
     static final class InvalidCustom extends Exception {
-        static final String TITLE = "Some custom fields are not valid";
+        static final String TITLE = "Some fields are not valid";
         final transient List<FieldError> errors;
 
         InvalidCustom(List<FieldError> errors) {
@@ -397,6 +403,16 @@ class IssueEditor {
         }
         return new Fields(type, request.summary().strip(), blankToNull(request.description()), priority, assignee,
                 dueOn, startOn, reviewer, labels(request.labels()), custom, originalEstimate, remainingEstimate, teamId);
+    }
+
+    /** The fields with the template of their type as the description, when they have none (ADR-32). */
+    Fields withTemplate(ProjectRef project, Fields f) {
+        String template = f.description() == null ? layouts.template(project.id(), f.type()) : null;
+        if (template == null) {
+            return f;
+        }
+        return new Fields(f.type(), f.summary(), template, f.priority(), f.assignee(), f.dueOn(), f.startOn(),
+                f.reviewer(), f.labels(), f.custom(), f.originalEstimate(), f.remainingEstimate(), f.teamId());
     }
 
     /** The text of an estimate for a request, {@code null} for none. */

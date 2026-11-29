@@ -132,6 +132,24 @@
         "q": "{{ search }}",
         "creatable": "true"
       }
+    },
+    "layouts": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/layouts"
+    },
+    "saveLayout": {
+      "type": "rest",
+      "method": "PUT",
+      "url": "/api/projects/{{params.key}}/layouts/{{type}}",
+      "body": {
+        "hidden": "{{formFields.hidden}}",
+        "required": "{{formFields.required}}",
+        "allCustom": "{{formFields.allCustom}}",
+        "custom": "{{formFields.custom}}",
+        "template": "{{formFields.template}}",
+        "version": "{{form.version}}"
+      }
     }
   }
 }

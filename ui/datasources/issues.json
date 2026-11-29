@@ -395,6 +395,11 @@
       "params": {
         "q": "{{search}}"
       }
+    },
+    "layouts": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/layouts"
     }
   }
 }

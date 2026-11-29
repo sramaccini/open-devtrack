@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -62,9 +63,11 @@ class FieldController {
     private final CurrentUser user;
     private final Conditions conditions;
     private final AdminLog log;
+    private final FieldLayouts layouts;
 
     FieldController(Projects projects, FieldDefinitionRepository definitions, CustomFields customFields,
-                    ProjectAccess access, CurrentUser user, Conditions conditions, AdminLog log) {
+                    ProjectAccess access, CurrentUser user, Conditions conditions, AdminLog log, FieldLayouts layouts) {
+        this.layouts = layouts;
         this.projects = projects;
         this.definitions = definitions;
         this.customFields = customFields;
@@ -84,11 +87,14 @@ class FieldController {
                              Boolean archived, Long version) {
     }
 
-    /** The rows of {@code fieldsFrom} for a new issue of the project. */
+    /**
+     * The rows of {@code fieldsFrom} for a new issue of the project; with {@code type}, those of the layout of the type
+     * in its order (ADR-32).
+     */
     @ApiDoc(value = "The custom fields of a project, as the fields of a form",
             answer = CustomFields.FieldRow.class, list = true, project = "odt.issue.browse", internal = true)
     @GetMapping("/api/projects/{key}/fields")
-    ResponseEntity<?> rows(@PathVariable String key) {
+    ResponseEntity<?> rows(@PathVariable String key, @RequestParam(required = false) String type) {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
             return Problems.notFound(NOT_FOUND);
@@ -96,7 +102,9 @@ class FieldController {
         if (!permissions(project.get()).contains("odt.issue.browse")) {
             return Problems.forbidden("Only the members of the project see its fields");
         }
-        return ResponseEntity.ok(customFields.rows(project.get().id(), null, Map.of(), Set.of()));
+        List<CustomFields.FieldRow> rows = customFields.rows(project.get().id(), null, Map.of(), Set.of());
+        Optional<IssueType> issueType = type == null ? Optional.empty() : IssueType.parse(type);
+        return ResponseEntity.ok(issueType.map(t -> layouts.order(project.get().id(), t, rows)).orElse(rows));
     }
 
     @ApiDoc(value = "The custom fields of a project",

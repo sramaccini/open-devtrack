@@ -15,6 +15,7 @@ import com.logicwarez.opendevtrack.issue.IssueApi.LabelRow;
 import com.logicwarez.opendevtrack.issue.IssueApi.ProjectMoveAnswer;
 import com.logicwarez.opendevtrack.issue.IssueApi.ProjectMoveRequest;
 import com.logicwarez.opendevtrack.issue.IssueApi.IssueView;
+import com.logicwarez.opendevtrack.issue.IssueApi.LayoutView;
 import com.logicwarez.opendevtrack.issue.IssueApi.ParentCandidate;
 import com.logicwarez.opendevtrack.issue.IssueApi.ParentView;
 import com.logicwarez.opendevtrack.issue.IssueApi.TransitionRequest;
@@ -50,6 +51,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
@@ -114,11 +116,13 @@ class IssueController {
     private final IssueMover mover;
     private final Clock clock;
     private final LinkTypes linkTypes;
+    private final FieldLayouts layouts;
 
     IssueController(IssueRepository issues, IssueLinkRepository links, Issues finder, Projects projects, ProjectAccess access, CurrentUser user,
                     ApplicationEventPublisher events, Workflows workflows, WatcherRepository watchers,
                     VoteRepository votes, CustomFields customFields, IssueEditor editor, IssueMover mover,
-                    LinkTypes linkTypes, @Value("${odt.reporting.zone:UTC}") String zone) {
+                    LinkTypes linkTypes, FieldLayouts layouts, @Value("${odt.reporting.zone:UTC}") String zone) {
+        this.layouts = layouts;
         this.linkTypes = linkTypes;
         this.editor = editor;
         this.mover = mover;
@@ -196,7 +200,7 @@ class IssueController {
         }
         IssueEntity issue;
         try {
-            issue = newIssue(project.get(), request, permissions, Instant.now());
+            issue = newIssue(project.get(), request, permissions, true, Instant.now());
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         } catch (InvalidCustom e) {
@@ -239,7 +243,7 @@ class IssueController {
         Instant now = Instant.now();
         IssueEntity clone;
         try {
-            clone = newIssue(project, fields, permissions, now);
+            clone = newIssue(project, fields, permissions, false, now);
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         } catch (InvalidCustom e) {
@@ -282,10 +286,16 @@ class IssueController {
         return text.length() <= MAX_SUMMARY ? text : text.substring(0, MAX_SUMMARY);
     }
 
-    /** A new issue of the project with the fields of the request, checked, in the initial status of its workflow. */
-    private IssueEntity newIssue(ProjectRef project, IssueRequest request, Set<String> permissions, Instant now)
-            throws InvalidField, InvalidCustom {
+    /**
+     * A new issue of the project with the fields of the request, checked, in the initial status of its workflow; with
+     * {@code template}, an issue without a description gets the template of its type (ADR-32).
+     */
+    private IssueEntity newIssue(ProjectRef project, IssueRequest request, Set<String> permissions, boolean template,
+                                 Instant now) throws InvalidField, InvalidCustom {
         Fields fields = editor.fields(project, request, Fields.EMPTY);
+        if (template) {
+            fields = editor.withTemplate(project, fields);
+        }
         Parent parent = editor.parent(project, null, fields.type(), request.parent(), Parent.NONE);
         String initial = workflows.initialStatus(project.id(), fields.type().value());
         editor.checkRequired(project, null, fields, initial, user.username(), permissions);
@@ -576,8 +586,9 @@ class IssueController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden(NOT_A_MEMBER);
         }
-        return ResponseEntity.ok(customFields.rows(found.get().project().id(), guardInput(found.get()), userInput(),
-                permissions));
+        UUID projectId = found.get().project().id();
+        return ResponseEntity.ok(layouts.order(projectId, found.get().issue().type(),
+                customFields.rows(projectId, guardInput(found.get()), userInput(), permissions)));
     }
 
     /** The transitions that can run now on the issue, for the user (empty without {@code odt.issue.transition}). */
@@ -736,6 +747,10 @@ class IssueController {
                 i.flagged(), votes.countByIssueId(i.id()), votes.existsByIssueIdAndUsername(i.id(), user.username()), parent,
                 parent == null ? null : parent.key(), editor.durations(i.originalEstimate()), i.originalEstimate(),
                 editor.durations(i.remainingEstimate()), i.remainingEstimate(), editor.durations(i.timeSpent()), i.timeSpent(),
-                editor.teamName(i.teamId()), perm);
+                editor.teamName(i.teamId()), layoutView(layouts.of(project.id(), i.type())), perm);
+    }
+
+    private static LayoutView layoutView(FieldLayouts.Layout layout) {
+        return new LayoutView(layout.hidden(), layout.required(), layout.template());
     }
 }

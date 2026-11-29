@@ -8,6 +8,20 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Fields by type** (ADR-32), a new tab of the project. For each issue type, its admin chooses:
+  - the optional fields it hides or requires (reviewer, team, start and due date, labels, story points, original
+    estimate);
+  - its custom fields, in their order;
+  - a Markdown template for the description.
+
+  The details of an issue and a new issue hide and mark those fields. The service refuses an issue without a required
+  field, also when its type changes or it moves to another project. A hidden field keeps its value. A new issue without
+  a description starts from the template of its type. New API: `GET /api/projects/{key}/layouts`,
+  `GET|PUT /api/projects/{key}/layouts/{type}`, `GET /api/projects/{key}/fields?type=`, and the `layout` of an issue.
+  Migration V55.
+
 ### Changed
 
 - **Issues**: the sections Attachments, Subtasks and Linked work items show their table only when there is something

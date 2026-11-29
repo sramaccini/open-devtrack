@@ -44,6 +44,9 @@
     },
     "teams": {
       "ref": "issues/teams"
+    },
+    "layouts": {
+      "ref": "issues/layouts"
     }
   },
   "components": [
@@ -132,6 +135,7 @@
           "name": "reviewer",
           "type": "lookup",
           "label": "{{ t('issues.reviewer', 'Reviewer') }}",
+          "visibleIf": "{{ !has(data.layouts) || !data.layouts.exists(l, l.type == form.type && 'reviewer' in l.hidden) }}",
           "width": "m",
           "tooltip": "{{ t('issues.reviewer_help', 'A member of the project other than the assignee') }}",
           "lookup": {
@@ -139,12 +143,20 @@
             "valueField": "username",
             "labelField": "username",
             "minChars": 0
-          }
+          },
+          "validation": [
+            {
+              "required": true,
+              "when": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && 'reviewer' in l.required) }}",
+              "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+            }
+          ]
         },
         {
           "name": "team",
           "type": "lookup",
           "label": "{{ t('issues.team', 'Team') }}",
+          "visibleIf": "{{ !has(data.layouts) || !data.layouts.exists(l, l.type == form.type && 'team' in l.hidden) }}",
           "width": "m",
           "tooltip": "{{ t('issues.team_help', 'The team that does the work, any team of the workspace') }}",
           "lookup": {
@@ -152,38 +164,70 @@
             "valueField": "name",
             "labelField": "name",
             "minChars": 0
-          }
+          },
+          "validation": [
+            {
+              "required": true,
+              "when": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && 'team' in l.required) }}",
+              "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+            }
+          ]
         },
         {
           "name": "startOn",
           "type": "date",
           "label": "{{ t('issues.start_on', 'Start date') }}",
+          "visibleIf": "{{ !has(data.layouts) || !data.layouts.exists(l, l.type == form.type && 'startOn' in l.hidden) }}",
           "width": "s",
-          "tooltip": "{{ t('issues.start_on_help', 'The day the work should start; never after the due date') }}"
+          "tooltip": "{{ t('issues.start_on_help', 'The day the work should start; never after the due date') }}",
+          "validation": [
+            {
+              "required": true,
+              "when": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && 'startOn' in l.required) }}",
+              "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+            }
+          ]
         },
         {
           "name": "dueOn",
           "type": "date",
           "label": "{{ t('issues.due_on', 'Due date') }}",
+          "visibleIf": "{{ !has(data.layouts) || !data.layouts.exists(l, l.type == form.type && 'dueOn' in l.hidden) }}",
           "width": "s",
-          "tooltip": "{{ t('issues.due_on_help', 'The day it should be done; past it, and not done, the issue is overdue') }}"
+          "tooltip": "{{ t('issues.due_on_help', 'The day it should be done; past it, and not done, the issue is overdue') }}",
+          "validation": [
+            {
+              "required": true,
+              "when": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && 'dueOn' in l.required) }}",
+              "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+            }
+          ]
         },
         {
           "name": "labels",
           "type": "tags",
           "label": "{{ t('issues.labels', 'Labels') }}",
+          "visibleIf": "{{ !has(data.layouts) || !data.layouts.exists(l, l.type == form.type && 'labels' in l.hidden) }}",
           "maxItems": 20,
           "suggest": {
             "source": "labels",
             "valueField": "name"
           },
-          "tooltip": "{{ t('issues.labels_help', 'Lower case letters, digits, dots, dashes or underscores; Enter or a comma adds one') }}"
+          "tooltip": "{{ t('issues.labels_help', 'Lower case letters, digits, dots, dashes or underscores; Enter or a comma adds one') }}",
+          "validation": [
+            {
+              "required": true,
+              "when": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && 'labels' in l.required) }}",
+              "message": "{{ t('issues.required_for_type', 'Required for this type') }}"
+            }
+          ]
         },
         {
           "name": "description",
           "type": "richtext",
           "label": "{{ t('issues.description', 'Description') }}",
-          "rows": 8
+          "rows": 8,
+          "hint": "{{ has(data.layouts) && data.layouts.exists(l, l.type == form.type && l.template != null) ? t('issues.template_hint', 'Left empty, it starts from the template of the type') : '' }}"
         }
       ],
       "actions": [

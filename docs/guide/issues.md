@@ -266,3 +266,27 @@ issue.type == "bug" && issue.priority == "highest"
 
 The condition is checked each time the issue is saved. A required field left empty is highlighted, and the issue is
 not saved.
+
+## Fields by type
+
+![The tab Fields by type of a project](images/project-layouts.png)
+
+The admins of a project choose, in its tab **Fields by type**, what the issues of each type show ([ADR-32](../adr-32-field-layout-and-templates.md)).
+«Edit» on a type sets:
+
+| Setting | What |
+| --- | --- |
+| Hidden | Reviewer, Team, Start date, Due date, Labels, Story points or Original estimate: not drawn on the issue and in a new issue. The value stays, and the search and the export still have it |
+| Required | Some of the same fields: an issue of the type is not saved without them, and clearing one is refused. A subtask has no story points |
+| Custom fields | The keys of the custom fields of the type, in the order shown; «All the custom fields» keeps every field of the project in its order |
+| Description template | Markdown, up to 10 000 characters: a new issue of the type created without a description starts from it |
+
+Key, type, parent, priority, assignee, reporter, status and summary are always shown. A type that has never been
+edited shows every field and requires none of them.
+
+The required fields are checked when the type changes and when an issue moves to another project, as Jira does.
+The story points are checked by Planning when they change. The quick «Create issue» dialog has only type and summary:
+for a type that requires more, it says to create the issue from its project.
+
+For now a new issue shows every custom field of the project, whatever its type. The issue page shows only those of
+its type. The template is applied when the issue is created, not while it is typed: both wait for Quadrava (Q60, Q61).

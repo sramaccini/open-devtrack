@@ -37,6 +37,8 @@ Each other tab is one part of the project, with the button that adds to it:
 - **Members** and **Groups**: below;
 - **Workflows**: «New workflow», and «Open» on each one ([Workflows](workflows.md));
 - **Custom fields**: «New field», and «Edit» on each one ([Issues](issues.md#custom-fields)).
+- **Fields by type**: «Edit» on each type, for its hidden and required fields, its custom fields and its description
+  template ([Issues](issues.md#fields-by-type)).
 
 The buttons that change the project are shown only to whoever may change it.
 

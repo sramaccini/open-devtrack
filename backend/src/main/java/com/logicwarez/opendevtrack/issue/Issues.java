@@ -54,10 +54,12 @@ public class Issues {
     private final MovedKeys moved;
     private final IssueLinkRepository links;
     private final LinkTypes linkTypes;
+    private final FieldLayouts layouts;
 
     Issues(IssueRepository issues, Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows,
            ApplicationEventPublisher events, IssueEditor editor, MovedKeys moved, IssueLinkRepository links,
-           LinkTypes linkTypes) {
+           LinkTypes linkTypes, FieldLayouts layouts) {
+        this.layouts = layouts;
         this.links = links;
         this.linkTypes = linkTypes;
         this.editor = editor;
@@ -82,6 +84,12 @@ public class Issues {
     /** Whether the issue is a subtask (ADR-28), which has no story points. */
     public boolean subtask(UUID issueId) {
         return issues.findById(issueId).map(i -> i.type() == IssueType.SUBTASK).orElse(false);
+    }
+
+    /** Whether the layout of the type of the issue requires its story points (ADR-32), which Planning keeps. */
+    public boolean pointsRequired(UUID issueId) {
+        return issues.findById(issueId).map(i -> layouts.of(i.projectId(), i.type()).requires("points"))
+                .orElse(false);
     }
 
     /** The summary of the issue with this key in the project, without the session: for the mails (ADR-18). */

@@ -210,6 +210,10 @@ class BacklogController {
         if (request.points() != null && issues.subtask(issue.get().id())) {
             return Problems.badRequest("A subtask has no story points: its parent has them (ADR-28)");
         }
+        if (request.points() == null && issues.pointsRequired(issue.get().id())) {
+            return Problems.invalidFields("Some fields are not valid",
+                    List.of(new Problems.FieldError("/points", "fieldRequired")));
+        }
         PlanEntity plan = plans.plan(issue.get().id(), scope.get().projectId());
         plan.points(request.points());
         planRepository.save(plan);
