@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.12] - 2026-11-29
+
 ### Added
 
 - **Fields by type** (ADR-32), a new tab of the project. For each issue type, its admin chooses:
@@ -58,6 +60,20 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Issues**: the sections Attachments, Subtasks and Linked work items show their table only when there is something
   in it, as in Jira; an empty one shows only its «Add» box.
 - authz-library 2.8.0 (was 2.6.0), with no change to the data or the behaviour of OpenDevTrack.
+
+### Upgrading
+
+From 1.0.0-rc.11: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.37.0. The
+schema changes by itself at start-up, and the search documents need no rebuild:
+
+- The migration `V55` adds the layouts of the types, none at first: every type shows every field and requires none.
+- The migrations `V56` to `V58` add the security levels, none at first, and the level of an issue, empty for every
+  issue; the permission `odt.issue.secure` is added to the admins of every permission scheme.
+- The migration `V59` adds the automation rules and their runs, none at first (schema `odt_automation`).
+- The migrations `V60` and `V61` add the connected repositories, none at first (schema `odt_development`), and the
+  column `development` of the search documents, empty for every issue. A host must reach `ODT_PUBLIC_URL` to post
+  its events.
 
 ## [1.0.0-rc.11] - 2026-11-28
 
