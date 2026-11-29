@@ -102,6 +102,18 @@
     },
     "removeSecurityLevel": {
       "ref": "projects/removeSecurityLevel"
+    },
+    "rules": {
+      "ref": "projects/rules"
+    },
+    "addRule": {
+      "ref": "projects/addRule"
+    },
+    "saveRule": {
+      "ref": "projects/saveRule"
+    },
+    "removeRule": {
+      "ref": "projects/removeRule"
     }
   },
   "components": [
@@ -1747,6 +1759,295 @@
                         },
                         {
                           "refresh": "securityLevels"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "tab-automation",
+              "label": "{{ t('automation.title', 'Automation') }}",
+              "visibleIf": "{{ data.project != null && data.project._perm.edit }}",
+              "components": [
+                {
+                  "id": "automation-intro",
+                  "type": "text",
+                  "text": "{{ t('automation.intro', 'A rule acts on an issue after a change: when it is created, a field changes or a comment is posted, if its condition holds. It acts as «automation: name», and what it changes starts no other rule.') }}"
+                },
+                {
+                  "id": "btn-add-rule",
+                  "type": "button",
+                  "label": "{{ t('automation.add', 'New rule') }}",
+                  "icon": "plus",
+                  "onClick": [
+                    {
+                      "dialog": {
+                        "title": "{{ t('automation.add', 'New rule') }}",
+                        "submitLabel": "{{ t('projects.add', 'Add') }}",
+                        "initial": {
+                          "enabled": true,
+                          "trigger": "issue.created"
+                        },
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": "text",
+                            "label": "{{ t('automation.name', 'Name') }}",
+                            "required": true,
+                            "maxLength": 100
+                          },
+                          {
+                            "name": "enabled",
+                            "type": "switch",
+                            "label": "{{ t('automation.enabled', 'On') }}"
+                          },
+                          {
+                            "name": "trigger",
+                            "type": "select",
+                            "label": "{{ t('automation.trigger', 'When') }}",
+                            "required": true,
+                            "options": [
+                              "issue.created",
+                              "issue.changed",
+                              "comment.posted"
+                            ],
+                            "optionKey": "values.rule_trigger"
+                          },
+                          {
+                            "name": "fields",
+                            "type": "tags",
+                            "label": "{{ t('automation.fields', 'Fields') }}",
+                            "maxItems": 20,
+                            "visibleIf": "{{ form.trigger == 'issue.changed' }}",
+                            "tooltip": "{{ t('automation.fields_help', 'Only when one of these fields changes (status, assignee, priority, custom.customer…); empty for any') }}"
+                          },
+                          {
+                            "name": "condition",
+                            "type": "text",
+                            "label": "{{ t('automation.condition', 'If') }}",
+                            "maxLength": 1000,
+                            "tooltip": "{{ t('automation.condition_help', 'A CEL expression on issue, change, comment and actor, for example issue.type == \"bug\"; empty for always') }}"
+                          },
+                          {
+                            "name": "actions",
+                            "type": "textarea",
+                            "label": "{{ t('automation.actions', 'Then') }}",
+                            "rows": 6,
+                            "required": true,
+                            "tooltip": "{{ t('automation.actions_help', 'One per line: transition done, assign reporter|actor|nobody|<user>, set priority high, set team <name>, set dueOn 2026-12-31, set custom.<key> <value>, add label x, remove label x, comment <text with {key} {summary} {actor} {status}>') }}"
+                          }
+                        ],
+                        "onSubmit": [
+                          {
+                            "call": "addRule",
+                            "onError": [
+                              {
+                                "if": "{{error.status == 400}}",
+                                "then": [
+                                  {
+                                    "toast": "{{ t('automation.invalid', 'Check the trigger, the condition and the actions') }}"
+                                  }
+                                ],
+                                "else": [
+                                  {
+                                    "if": "{{error.status == 409}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('automation.exists', 'The project already has a rule with this name') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "refresh": "rules"
+                    }
+                  ]
+                },
+                {
+                  "id": "rule-table",
+                  "type": "table",
+                  "source": "rules",
+                  "columns": [
+                    {
+                      "field": "name",
+                      "label": "{{ t('automation.name', 'Name') }}"
+                    },
+                    {
+                      "field": "trigger",
+                      "label": "{{ t('automation.trigger', 'When') }}",
+                      "valueKey": "values.rule_trigger"
+                    },
+                    {
+                      "field": "condition",
+                      "label": "{{ t('automation.condition', 'If') }}"
+                    },
+                    {
+                      "field": "actions",
+                      "label": "{{ t('automation.actions', 'Then') }}"
+                    },
+                    {
+                      "field": "enabled",
+                      "label": "{{ t('automation.enabled', 'On') }}",
+                      "format": "badge",
+                      "badges": {
+                        "true": "success",
+                        "false": "neutral"
+                      },
+                      "valueKey": "values.yes_no"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-edit-rule",
+                      "label": "{{ t('automation.edit', 'Edit') }}",
+                      "icon": "edit",
+                      "onClick": [
+                        {
+                          "dialog": {
+                            "title": "{{ t('automation.edit_title', 'Edit rule') }}",
+                            "submitLabel": "{{ t('common.save', 'Save') }}",
+                            "initial": {
+                              "name": "{{row.name}}",
+                              "enabled": "{{row.enabled}}",
+                              "trigger": "{{row.trigger}}",
+                              "fields": "{{row.fields}}",
+                              "condition": "{{row.condition}}",
+                              "actions": "{{row.actions}}",
+                              "version": "{{row.version}}"
+                            },
+                            "fields": [
+                              {
+                                "name": "name",
+                                "type": "text",
+                                "label": "{{ t('automation.name', 'Name') }}",
+                                "required": true,
+                                "maxLength": 100
+                              },
+                              {
+                                "name": "enabled",
+                                "type": "switch",
+                                "label": "{{ t('automation.enabled', 'On') }}"
+                              },
+                              {
+                                "name": "trigger",
+                                "type": "select",
+                                "label": "{{ t('automation.trigger', 'When') }}",
+                                "required": true,
+                                "options": [
+                                  "issue.created",
+                                  "issue.changed",
+                                  "comment.posted"
+                                ],
+                                "optionKey": "values.rule_trigger"
+                              },
+                              {
+                                "name": "fields",
+                                "type": "tags",
+                                "label": "{{ t('automation.fields', 'Fields') }}",
+                                "maxItems": 20,
+                                "visibleIf": "{{ form.trigger == 'issue.changed' }}",
+                                "tooltip": "{{ t('automation.fields_help', 'Only when one of these fields changes (status, assignee, priority, custom.customer…); empty for any') }}"
+                              },
+                              {
+                                "name": "condition",
+                                "type": "text",
+                                "label": "{{ t('automation.condition', 'If') }}",
+                                "maxLength": 1000,
+                                "tooltip": "{{ t('automation.condition_help', 'A CEL expression on issue, change, comment and actor, for example issue.type == \"bug\"; empty for always') }}"
+                              },
+                              {
+                                "name": "actions",
+                                "type": "textarea",
+                                "label": "{{ t('automation.actions', 'Then') }}",
+                                "rows": 6,
+                                "required": true,
+                                "tooltip": "{{ t('automation.actions_help', 'One per line: transition done, assign reporter|actor|nobody|<user>, set priority high, set team <name>, set dueOn 2026-12-31, set custom.<key> <value>, add label x, remove label x, comment <text with {key} {summary} {actor} {status}>') }}"
+                              }
+                            ],
+                            "onSubmit": [
+                              {
+                                "call": "saveRule",
+                                "args": {
+                                  "id": "{{row.id}}"
+                                },
+                                "onError": [
+                                  {
+                                    "if": "{{error.status == 412}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "if": "{{error.status == 400}}",
+                                        "then": [
+                                          {
+                                            "toast": "{{ t('automation.invalid', 'Check the trigger, the condition and the actions') }}"
+                                          }
+                                        ],
+                                        "else": [
+                                          {
+                                            "if": "{{error.status == 409}}",
+                                            "then": [
+                                              {
+                                                "toast": "{{ t('automation.exists', 'The project already has a rule with this name') }}"
+                                              }
+                                            ],
+                                            "else": [
+                                              {
+                                                "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "refresh": "rules"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "btn-remove-rule",
+                      "label": "{{ t('projects.remove', 'Remove') }}",
+                      "icon": "delete",
+                      "onClick": [
+                        {
+                          "confirm": "{{ t('automation.remove_confirm', 'Remove the rule {name} and its runs?', {'name': row.name}) }}"
+                        },
+                        {
+                          "call": "removeRule",
+                          "args": {
+                            "id": "{{row.id}}"
+                          },
+                          "onError": [
+                            {
+                              "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                            }
+                          ]
+                        },
+                        {
+                          "refresh": "rules"
                         }
                       ]
                     }

@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -83,6 +84,43 @@ class IssueEditor {
         Map<String, Object> guardInput(ProjectRef project, IssueEntity issue) {
             return conditionInput(project, IssueController.key(project, issue), fields, status, issue.reporter());
         }
+    }
+
+    /** The issue as it is with the fields of a PATCH on top, as the request of a full change. */
+    IssueRequest patched(IssueEntity issue, IssueApi.IssuePatch patch) throws InvalidField {
+        if (patch.has("type") && patch.getType() == null) {
+            throw new InvalidField("The type is required");
+        }
+        if (patch.has("priority") && patch.getPriority() == null) {
+            throw new InvalidField("The priority is required");
+        }
+        Map<String, Object> custom = null;
+        if (patch.has("custom")) {
+            custom = new LinkedHashMap<>(issue.custom());
+            if (patch.getCustom() != null) {
+                custom.putAll(patch.getCustom());
+            }
+        }
+        List<String> labels = issue.labels();
+        if (patch.has("labels")) {
+            labels = patch.getLabels() == null ? List.of() : patch.getLabels();
+        }
+        return new IssueRequest(
+                patch.has("type") ? patch.getType() : issue.type().value(),
+                patch.has("summary") ? patch.getSummary() : issue.summary(),
+                patch.has("description") ? patch.getDescription() : issue.description(),
+                patch.has("priority") ? patch.getPriority() : issue.priority().value(),
+                patch.has("assignee") ? patch.getAssignee() : issue.assignee(),
+                patch.has("dueOn") ? patch.getDueOn() : issue.dueOn() == null ? null : issue.dueOn().toString(),
+                patch.has("startOn") ? patch.getStartOn() : issue.startOn() == null ? null : issue.startOn().toString(),
+                patch.has("reviewer") ? patch.getReviewer() : issue.reviewer(),
+                labels,
+                custom,
+                patch.has("originalEstimate") ? patch.getOriginalEstimate() : durations(issue.originalEstimate()),
+                patch.has("remainingEstimate") ? patch.getRemainingEstimate() : durations(issue.remainingEstimate()),
+                patch.has("team") ? patch.getTeam() : teamName(issue.teamId()),
+                patch.has("parent") ? (patch.getParent() == null ? "" : patch.getParent()) : null,
+                patch.getVersion());
     }
 
     /** The change that the request asks of the issue, checked; its version is the caller's to check. */

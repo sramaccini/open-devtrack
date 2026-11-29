@@ -198,6 +198,9 @@
     },
     "securityLevels": {
       "ref": "issues/securityLevels"
+    },
+    "ruleRuns": {
+      "ref": "issues/ruleRuns"
     }
   },
   "shortcuts": [
@@ -2932,6 +2935,43 @@
                           }
                         }
                       ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "issue-automation",
+              "type": "section",
+              "title": "{{ t('automation.recent_runs', 'Automation') }}",
+              "visibleIf": "{{ has(data.ruleRuns) && size(data.ruleRuns) > 0 }}",
+              "components": [
+                {
+                  "id": "rule-run-table",
+                  "type": "table",
+                  "source": "ruleRuns",
+                  "columns": [
+                    {
+                      "field": "rule",
+                      "label": "{{ t('automation.rule', 'Rule') }}",
+                      "tooltip": "{{ row.message }}"
+                    },
+                    {
+                      "field": "outcome",
+                      "label": "{{ t('automation.outcome', 'Outcome') }}",
+                      "format": "badge",
+                      "badges": {
+                        "success": "success",
+                        "no-match": "neutral",
+                        "failed": "danger",
+                        "skipped": "neutral"
+                      },
+                      "valueKey": "values.rule_outcome"
+                    },
+                    {
+                      "field": "at",
+                      "label": "{{ t('automation.at', 'When') }}",
+                      "format": "relative"
                     }
                   ]
                 }

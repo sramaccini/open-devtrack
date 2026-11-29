@@ -123,6 +123,12 @@
     "PUT /api/projects/{key}/permission-scheme" : {
       "$ref" : "#/components/schemas/SchemeChoice"
     },
+    "POST /api/projects/{key}/rules" : {
+      "$ref" : "#/components/schemas/RuleRequest"
+    },
+    "PUT /api/projects/{key}/rules/{id}" : {
+      "$ref" : "#/components/schemas/RuleRequest"
+    },
     "POST /api/projects/{key}/security-levels" : {
       "$ref" : "#/components/schemas/LevelRequest"
     },
@@ -784,6 +790,37 @@
         "properties" : {
           "confirm" : {
             "type" : "string"
+          }
+        }
+      },
+      "RuleRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "actions" : {
+            "type" : "string"
+          },
+          "condition" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "trigger" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

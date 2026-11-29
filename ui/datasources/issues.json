@@ -409,6 +409,11 @@
       "params": {
         "mine": true
       }
+    },
+    "ruleRuns": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/issues/{{params.issue}}/rule-runs"
     }
   }
 }

@@ -64,6 +64,29 @@ This is task T20 of the plan towards Jira.
   signed, to the allowed hosts (`ODT_WEBHOOKS_ALLOWED_HOSTS`). An action would need the same checks per rule.
   Alternative: add it, reusing the delivery and the allowed hosts of `integration`.
 
+## As built
+
+- **The actions are written one per line**, as the members of a security level (ADR-34), rather than in a repeater:
+  `transition done`, `assign reporter|actor|nobody|<user>`, `set priority|team|dueOn|custom.<key> <value>` (`none`
+  clears), `add label x`, `remove label x`, `comment <text>`. The API takes and answers that text in `actions`; the
+  table keeps them as JSON. A status, a priority, a member and a day are checked when the rule is saved; a team and a
+  custom field when it runs.
+- **`transition` names a status**, not a transition: the rule takes the first transition of the workflow from the
+  current status to it whose guard holds. Without one the run fails («No transition from todo to done…»).
+- The rule acts through `issue/IssueAutomation` and `collaboration/IssueComments.post`, with every permission of the
+  catalogue and a session of its actor in the tenant of the issue, so the checks of the fields, the required fields
+  (ADR-32) and the guards run as for a user. A run of a rule is one transaction: a failed action rolls back the
+  actions before it.
+- `change` is the first change of the event that the rule waits for (any, without `fields`), so a rule runs once per
+  change of the user even when several of its fields change. An edited comment starts nothing.
+- The limit of 100 runs a minute is counted per project in the memory of each instance of the backend.
+- The runs of a rule are in `GET /api/projects/{key}/rules/{id}/runs`; the screen shows only the runs on an issue
+  (`GET /api/issues/{key}/rule-runs`, empty for those who are not admins of the project). The tab of the rules is in
+  the screen of the project, shown to its admins. A change of a rule is `automation.rule_*` in the administration log,
+  under the kind «Automation».
+- A rule posts its comments without checking the security level (ADR-34) of who it mentions; the notifications still
+  leave out who cannot see the issue.
+
 ## Consequences
 
 - A new module with two tables, about ten endpoints and two screens (the tab of the project and the section of the

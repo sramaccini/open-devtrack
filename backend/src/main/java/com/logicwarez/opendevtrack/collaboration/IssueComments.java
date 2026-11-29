@@ -4,13 +4,17 @@
  */
 package com.logicwarez.opendevtrack.collaboration;
 
+import com.logicwarez.opendevtrack.collaboration.CommentEvents.CommentPosted;
 import com.logicwarez.opendevtrack.platform.CurrentUser;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The comments of an issue as the user sees them, with what they may do on each: for the API of the comments and for
@@ -21,10 +25,33 @@ public class IssueComments {
 
     private final CommentRepository comments;
     private final CurrentUser user;
+    private final Mentions mentions;
+    private final ApplicationEventPublisher events;
 
-    IssueComments(CommentRepository comments, CurrentUser user) {
+    IssueComments(CommentRepository comments, CurrentUser user, Mentions mentions, ApplicationEventPublisher events) {
         this.comments = comments;
         this.user = user;
+        this.mentions = mentions;
+        this.events = events;
+    }
+
+    /** The text of a comment, for the conditions of the automation rules (ADR-33). */
+    @Transactional(readOnly = true)
+    public Optional<String> body(UUID commentId) {
+        return comments.findById(commentId).map(CommentEntity::body);
+    }
+
+    /**
+     * A comment posted by an automation rule (ADR-33) under its own name, with its mentions and its event, as one of
+     * the API; the caller has checked the issue and the text (at most 5000 characters).
+     */
+    @Transactional
+    public void post(UUID issueId, UUID projectId, String issueKey, String author, String body) {
+        Instant now = Instant.now();
+        CommentEntity comment = comments.saveAndFlush(new CommentEntity(issueId, author, body.strip(), now));
+        List<String> mentioned = mentions.save(comment, projectId, now);
+        events.publishEvent(new CommentPosted(comment.id(), issueId, projectId, issueKey, author, now, false, mentioned,
+                CommentController.excerpt(comment.body())));
     }
 
     /** A comment, with {@code edit} and {@code delete} for the user. */

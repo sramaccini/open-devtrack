@@ -39,6 +39,7 @@ drawn as restricted Markdown, never as HTML; a file is always downloaded, never 
 | Webhooks: address and secret | Project, Secret | PostgreSQL `odt_integration.webhook` | The secret encrypted with `ODT_SECRET_KEY` (AES-GCM, ADR-23) or by the transit engine of Vault (ADR-24) | Until removed |
 | Webhook deliveries: the body sent, the status and the last error | Project, Personal | PostgreSQL `odt_integration.delivery` | Volume encryption | 30 days |
 | Events between modules | Project | PostgreSQL `odt.event_publication` | Volume encryption | Deleted once handled |
+| Automation rules and their runs: who made a rule, who made the change that started a run, the outcome and its reason | Project, Personal | PostgreSQL `odt_automation.rule`, `odt_automation.run` | Volume encryption | Rules until removed; runs 30 days |
 | Pseudonym counter of the users removed | Configuration | PostgreSQL `odt_privacy.pseudonym_counter` | Volume encryption | The last number per tenant; never which user had which |
 | Screens of `ui/` | Configuration | PostgreSQL `odt_uiregistry` | Volume encryption | Every published version |
 | Logs | Personal (user names, paths) | The log system of the installation | Its own | The installation's; OpenDevTrack logs no Secret, and its lines of refusals leave out the query |
@@ -65,7 +66,8 @@ module `privacy` asks them all, in one transaction for a removal.
   are assigned or review; their watches, votes and links; their comments, the metadata of their attachments (not the bytes,
   which are the project's and are read in the issue) and the comments that mention them; their changes in the
   histories; their actions in the audit log; their messages and preferences; their saved filters; their roles in
-  projects and their groups; the projects they lead or made; the webhooks they made, without secrets.
+  projects and their groups; the projects they lead or made; the webhooks they made, without secrets; the automation rules they made and the
+  runs their changes started.
 - **Removal.** `POST /api/admin/users/{username}/remove` with the name typed again (the row action «Remove from
   tenant» asks twice, then ends the user's sessions). Refused for the administrator themselves, and by authz-library
   for a user with global roles unless the administrator is global. In one transaction:
@@ -78,7 +80,7 @@ module `privacy` asks them all, in one transaction for a removal.
     projects and groups;
   - the name becomes the pseudonym `former-user-<n>` of the tenant (a counter, without a record of who it was) as
     reporter, assignee, reviewer and in custom fields of type user, author of comments and attachments, author and
-    values of the histories, creator of links, groups, projects and webhooks, lead, granter of roles, actor, target
+    values of the histories, creator of links, groups, projects, webhooks and automation rules, actor of the rule runs, lead, granter of roles, actor, target
     and values of the audit log, actor in the messages to others, in the search and report read models and in the
     bodies of the deliveries still kept. A form opened before gets a 412: the version of the issue or comment moves;
   - the audit log gets `user.removed` with the pseudonym only.

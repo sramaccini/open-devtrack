@@ -410,50 +410,13 @@ class IssueController {
         }
         IssueRequest request;
         try {
-            request = patched(found.get().issue(), body);
+            request = editor.patched(found.get().issue(), body);
         } catch (InvalidField e) {
             return Problems.badRequest(e.getMessage());
         }
         Optional<String> level = body.has("securityLevel")
                 ? Optional.of(body.getSecurityLevel() == null ? "" : body.getSecurityLevel()) : Optional.empty();
         return save(found.get(), request, permissions, reporter, level);
-    }
-
-    /** The issue as it is with the fields of a PATCH on top, as the request of a full change. */
-    private IssueRequest patched(IssueEntity issue, IssuePatch patch) throws InvalidField {
-        if (patch.has("type") && patch.getType() == null) {
-            throw new InvalidField("The type is required");
-        }
-        if (patch.has("priority") && patch.getPriority() == null) {
-            throw new InvalidField("The priority is required");
-        }
-        Map<String, Object> custom = null;
-        if (patch.has("custom")) {
-            custom = new LinkedHashMap<>(issue.custom());
-            if (patch.getCustom() != null) {
-                custom.putAll(patch.getCustom());
-            }
-        }
-        List<String> labels = issue.labels();
-        if (patch.has("labels")) {
-            labels = patch.getLabels() == null ? List.of() : patch.getLabels();
-        }
-        return new IssueRequest(
-                patch.has("type") ? patch.getType() : issue.type().value(),
-                patch.has("summary") ? patch.getSummary() : issue.summary(),
-                patch.has("description") ? patch.getDescription() : issue.description(),
-                patch.has("priority") ? patch.getPriority() : issue.priority().value(),
-                patch.has("assignee") ? patch.getAssignee() : issue.assignee(),
-                patch.has("dueOn") ? patch.getDueOn() : issue.dueOn() == null ? null : issue.dueOn().toString(),
-                patch.has("startOn") ? patch.getStartOn() : issue.startOn() == null ? null : issue.startOn().toString(),
-                patch.has("reviewer") ? patch.getReviewer() : issue.reviewer(),
-                labels,
-                custom,
-                patch.has("originalEstimate") ? patch.getOriginalEstimate() : editor.durations(issue.originalEstimate()),
-                patch.has("remainingEstimate") ? patch.getRemainingEstimate() : editor.durations(issue.remainingEstimate()),
-                patch.has("team") ? patch.getTeam() : editor.teamName(issue.teamId()),
-                patch.has("parent") ? (patch.getParent() == null ? "" : patch.getParent()) : null,
-                patch.getVersion());
     }
 
     /**

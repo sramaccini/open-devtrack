@@ -40,6 +40,7 @@ Each other tab is one part of the project, with the button that adds to it:
 - **Fields by type**: «Edit» on each type, for its hidden and required fields, its custom fields and its description
   template ([Issues](issues.md#fields-by-type)).
 - **Security levels**: «New level», and «Edit» and «Remove» on each one ([below](#security-levels)).
+- **Automation**, for the admins: «New rule», and «Edit» and «Remove» on each one ([below](#automation)).
 
 The buttons that change the project are shown only to whoever may change it.
 
@@ -103,8 +104,36 @@ A level restricts who sees the issues that have it ([Issues](issues.md#security-
 A project has no levels until an admin adds one, and at most 20, each with at most 50 members. A level that some
 issues have is not removed: give them another one first. The changes are in the administration log.
 
+## Automation
+
+A rule does something to an issue after a change, as Jira automation does
+([ADR-33](../adr-33-automation-rules.md)). The admins of the project write them in the tab **Automation**:
+
+| Part | What |
+| --- | --- |
+| When | Issue created, Field changed (only for some fields, when «Fields» names them: `status` for a transition), or Comment posted |
+| If | A CEL condition, as the guards of the workflows: `issue` (its fields after the change), `change` (`field`, `from`, `to`), `comment` (`text`, `author`) and `actor`, who made the change. Empty means always |
+| Then | Up to 10 actions, one per line, below |
+
+| Action | What |
+| --- | --- |
+| `transition done` | Moves the issue to that status through a transition of its workflow whose guard holds |
+| `assign reporter` | Assigns the reporter, the `actor`, `nobody` or a member of the project |
+| `set priority high` | Sets `priority`, `team`, `dueOn` (a day, or `none`) or a custom field (`custom.customer`) |
+| `add label triage`, `remove label triage` | Adds or removes a label |
+| `comment Thanks {actor}` | Posts a comment; `{key}`, `{summary}`, `{actor}` and `{status}` are replaced |
+
+For example: When Issue created, If `issue.type == "bug"`, Then `add label triage` and `set priority high`.
+
+A rule runs right after the change, on its own: the change of the user never fails because of it. It acts as
+«automation: name of the rule», with every permission of the project; the checks of the fields and the guards still
+apply. Its changes are in the history and the activity under that name, and go to the notifications and the webhooks
+as any other. A change made by a rule starts no rule. If one action fails, nothing of that rule stays, and the run
+says why. A project has up to 50 rules and runs up to 100 a minute; the others are skipped. The runs are kept 30
+days: the issue shows its recent ones to the admins, in the section Automation.
+
 ## The administration log
 
 «Administration log» shows the last 500 changes to the configuration of the project: members, groups, the permission
-scheme, workflows, boards, custom fields, security levels and webhooks. Each change has who made it, when, and the values before and
+scheme, workflows, boards, custom fields, security levels, automation rules and webhooks. Each change has who made it, when, and the values before and
 after. It is kept for two years. The work itself is not in it: issues, comments and sprints have their own history.

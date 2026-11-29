@@ -29,6 +29,14 @@ The entries are written by hand at each release from the commits ([docs/release.
   leave it out. Subtasks follow their parent; a move to another project clears the level. ODQL gets `level`. New API:
   `GET|POST /api/projects/{key}/security-levels`, `PUT|DELETE /api/projects/{key}/security-levels/{id}`, and
   `securityLevel` on an issue. Migrations V56, V57 and V58. The reports still count every issue (#77).
+- **Automation rules** (ADR-33), in a new tab of the project for its admins. A rule starts when an issue is created, a
+  field changes (optionally only some, such as `status`) or a comment is posted; checks a CEL condition on `issue`,
+  `change`, `comment` and `actor`; and runs up to 10 actions: transition to a status, assign, set the priority, the
+  team, the due date or a custom field, add or remove a label, comment. It runs after the change, as «automation:
+  name», in its own transaction; a change made by a rule starts no rule. Its runs are kept 30 days and shown on the
+  issue to the admins. New module and schema `odt_automation`, migration V59. New API:
+  `GET|POST /api/projects/{key}/rules`, `GET|PUT|DELETE /api/projects/{key}/rules/{id}`,
+  `GET /api/projects/{key}/rules/{id}/runs`, `GET /api/issues/{key}/rule-runs`.
 
 ### Changed
 

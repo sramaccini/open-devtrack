@@ -288,6 +288,13 @@ An issue can be seen by only some members of its project, as a restricted item o
 Neither the admin of the workspace nor the admins of the project see past a level they are not in; they can always
 change its members. The webhooks still send every event, and the reports still count every issue.
 
+## Automation
+
+The rules of the project ([Projects](projects.md#automation)) can change an issue right after a change: their work
+is in its history and activity under «automation: name of the rule». The admins of the project see the last 20
+runs on the issue in the section **Automation**, with their outcome (Done, Condition not met, Failed, Skipped); the
+tooltip of a failed run says why.
+
 ## Fields by type
 
 ![The tab Fields by type of a project](images/project-layouts.png)

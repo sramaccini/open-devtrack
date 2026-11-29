@@ -181,6 +181,43 @@
       "type": "rest",
       "method": "DELETE",
       "url": "/api/projects/{{params.key}}/security-levels/{{id}}"
+    },
+    "rules": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/rules"
+    },
+    "addRule": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/projects/{{params.key}}/rules",
+      "body": {
+        "name": "{{formFields.name}}",
+        "enabled": "{{formFields.enabled}}",
+        "trigger": "{{formFields.trigger}}",
+        "fields": "{{formFields.fields}}",
+        "condition": "{{formFields.condition}}",
+        "actions": "{{formFields.actions}}"
+      }
+    },
+    "saveRule": {
+      "type": "rest",
+      "method": "PUT",
+      "url": "/api/projects/{{params.key}}/rules/{{id}}",
+      "body": {
+        "name": "{{formFields.name}}",
+        "enabled": "{{formFields.enabled}}",
+        "trigger": "{{formFields.trigger}}",
+        "fields": "{{formFields.fields}}",
+        "condition": "{{formFields.condition}}",
+        "actions": "{{formFields.actions}}",
+        "version": "{{form.version}}"
+      }
+    },
+    "removeRule": {
+      "type": "rest",
+      "method": "DELETE",
+      "url": "/api/projects/{{params.key}}/rules/{{id}}"
     }
   }
 }
