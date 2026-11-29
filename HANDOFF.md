@@ -225,6 +225,8 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      (ADR-30) and teams (ADR-31). Green at the first run; image @sha256:89e9718a… with its signature and SBOM
      (234 components) verified by cosign. The demo is upgraded to it (old `.env` in /root/odt-demo-env.rc10.bak, log
      /var/log/odt-demo-upgrade-rc11.log); `watch.sh` ok.
+     The ZAP baseline signed in on the tag (`e2e/authz/run.sh zap`, 29 Nov): 0 medium or high, 11 kinds of low or
+     informational alerts, 61 rules passed.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
