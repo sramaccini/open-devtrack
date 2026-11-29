@@ -7,6 +7,14 @@ OpenDevTrack can be used from a program as well as from its screens:
   definition is [openapi.json](../openapi.json).
 - **Webhooks** tell another system what happens in a project, as it happens.
 
+## Webhooks of the code hosts
+
+A repository connected to a project ([Projects](projects.md#repositories)) posts its events to
+`POST /api/hooks/development/{id}`, without a session: the signature of the host is the authentication. The
+answer is 202 for every signed event (also those it does not read), 401 for a wrong signature, 404 for an unknown
+connection, 413 over 1 MB and 429 over 120 events a minute. `GET /api/projects/{key}/connections` lists them for
+the admins of the project; `GET /api/issues/{key}/development` is the panel of an issue.
+
 ## Webhooks
 
 The admins of a project manage its webhooks from «Webhooks» on the screen of the project. A project has up to 10.

@@ -7,6 +7,7 @@ package com.logicwarez.opendevtrack.search;
 import static com.logicwarez.opendevtrack.search.Docs.ASSIGNEE;
 import static com.logicwarez.opendevtrack.search.Docs.DUE_ON;
 import static com.logicwarez.opendevtrack.search.Docs.START_ON;
+import static com.logicwarez.opendevtrack.search.Docs.DEVELOPMENT;
 import static com.logicwarez.opendevtrack.search.Docs.FLAGGED;
 import static com.logicwarez.opendevtrack.search.Docs.CATEGORY;
 import static com.logicwarez.opendevtrack.search.Docs.CREATED_AT;
@@ -90,13 +91,16 @@ final class OdqlCompiler {
 
     /** The fields of the language, in the order the suggestions show them. */
     static final List<String> FIELDS = List.of("project", "key", "parent", "linked", "linkType", "type", "status",
-            "category", "priority", "assignee", "reviewer", "reporter", "team", "level", "labels", "flagged", "summary", "text", "created",
+            "category", "priority", "assignee", "reviewer", "reporter", "team", "level", "labels", "flagged",
+            "development", "summary", "text", "created",
             "updated", "resolved", "start", "due", "sprint", "points", "originalEstimate", "remainingEstimate", "timeSpent",
             "rank");
 
     static final List<String> TYPES = List.of("task", "bug", "story", "epic", "subtask");
     static final List<String> PRIORITIES = List.of("lowest", "low", "medium", "high", "highest");
     static final List<String> CATEGORIES = List.of("todo", "in_progress", "done");
+    /** What the repositories say of an issue (ADR-35), from the least to the most advanced. */
+    static final List<String> DEVELOPMENT_STATES = List.of("branch", "commit", "pr-open", "pr-merged");
 
     /** The one value of {@code flagged}, as Jira names it. */
     static final String IMPEDIMENT = "Impediment";
@@ -187,6 +191,7 @@ final class OdqlCompiler {
             case "team" -> team(c);
             case "level" -> level(c);
             case "labels" -> labels(c);
+            case "development" -> development(c);
             case "flagged" -> text(c, FLAGGED, v -> {
                 oneOf(c, v, List.of("impediment"), "flag");
                 return IMPEDIMENT;
@@ -402,6 +407,27 @@ final class OdqlCompiler {
             case "notempty" -> field("cardinality({0})", Integer.class, LABELS).gt(0);
             default -> throw notAllowed(c, "= != IN NOT IN IS EMPTY");
         };
+    }
+
+    /** {@code development = pr-open}: the issues with an open pull request (ADR-35); IS EMPTY, without anything. */
+    private Condition development(Clause c) {
+        return switch (c.op()) {
+            case "=" -> DEVELOPMENT.contains(new String[] {state(c, c.values().getFirst())});
+            case "!=" -> not(DEVELOPMENT.contains(new String[] {state(c, c.values().getFirst())}));
+            case "in" -> condition("{0} && {1}", DEVELOPMENT, val(states(c), DEVELOPMENT));
+            case "notin" -> not(condition("{0} && {1}", DEVELOPMENT, val(states(c), DEVELOPMENT)));
+            case "empty" -> field("cardinality({0})", Integer.class, DEVELOPMENT).eq(0);
+            case "notempty" -> field("cardinality({0})", Integer.class, DEVELOPMENT).gt(0);
+            default -> throw notAllowed(c, "= != IN NOT IN IS EMPTY");
+        };
+    }
+
+    private String state(Clause c, Value v) {
+        return oneOf(c, word(c, v), DEVELOPMENT_STATES, "development state");
+    }
+
+    private String[] states(Clause c) {
+        return c.values().stream().map(v -> state(c, v)).toArray(String[]::new);
     }
 
     private Condition summary(Clause c) {

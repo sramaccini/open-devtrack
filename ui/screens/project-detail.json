@@ -114,6 +114,15 @@
     },
     "removeRule": {
       "ref": "projects/removeRule"
+    },
+    "connections": {
+      "ref": "projects/connections"
+    },
+    "addConnection": {
+      "ref": "projects/addConnection"
+    },
+    "removeConnection": {
+      "ref": "projects/removeConnection"
     }
   },
   "components": [
@@ -2048,6 +2057,202 @@
                         },
                         {
                           "refresh": "rules"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "tab-development",
+              "label": "{{ t('development.repositories', 'Repositories') }}",
+              "visibleIf": "{{ data.project != null && data.project._perm.edit }}",
+              "components": [
+                {
+                  "id": "development-intro",
+                  "type": "text",
+                  "text": "{{ t('development.intro', 'Connect a repository of GitHub, GitLab or Gitea: give its webhook the address and the secret shown once, with the events push and pull (or merge) request. Branches, commits and pull requests that name the key of an issue appear on it.') }}"
+                },
+                {
+                  "id": "btn-add-connection",
+                  "type": "button",
+                  "label": "{{ t('development.connect', 'Connect a repository') }}",
+                  "icon": "plus",
+                  "onClick": [
+                    {
+                      "set": {
+                        "path": "state.secret",
+                        "value": "{{ null }}"
+                      }
+                    },
+                    {
+                      "dialog": {
+                        "title": "{{ t('development.connect', 'Connect a repository') }}",
+                        "submitLabel": "{{ t('development.connect_submit', 'Connect') }}",
+                        "initial": {
+                          "provider": "github"
+                        },
+                        "fields": [
+                          {
+                            "name": "provider",
+                            "type": "select",
+                            "label": "{{ t('development.provider', 'Host') }}",
+                            "required": true,
+                            "options": [
+                              "github",
+                              "gitlab",
+                              "gitea"
+                            ],
+                            "optionKey": "values.provider"
+                          },
+                          {
+                            "name": "repositoryUrl",
+                            "type": "text",
+                            "label": "{{ t('development.repository', 'Repository') }}",
+                            "required": true,
+                            "format": "url",
+                            "maxLength": 500,
+                            "tooltip": "{{ t('development.repository_help', 'Its web address, such as https://github.com/acme/shop') }}"
+                          }
+                        ],
+                        "onSubmit": [
+                          {
+                            "call": "addConnection",
+                            "as": "created",
+                            "onError": [
+                              {
+                                "if": "{{error.status == 409}}",
+                                "then": [
+                                  {
+                                    "toast": "{{ t('development.exists', 'The repository is already connected, or the project has ten') }}"
+                                  }
+                                ],
+                                "else": [
+                                  {
+                                    "if": "{{error.status == 400}}",
+                                    "then": [
+                                      {
+                                        "toast": "{{ t('development.invalid', 'Check the host and the address of the repository') }}"
+                                      }
+                                    ],
+                                    "else": [
+                                      {
+                                        "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "set": {
+                              "path": "state.secret",
+                              "value": "{{created.secret}}"
+                            }
+                          },
+                          {
+                            "set": {
+                              "path": "state.hookUrl",
+                              "value": "{{created.hookUrl}}"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "dialog": {
+                        "title": "{{ t('development.webhook', 'Webhook of the repository') }}",
+                        "submitLabel": "{{ t('webhooks.done', 'Done') }}",
+                        "initial": {
+                          "hookUrl": "{{ state.hookUrl }}",
+                          "secret": "{{ state.secret }}"
+                        },
+                        "fields": [
+                          {
+                            "name": "hookUrl",
+                            "type": "text",
+                            "label": "{{ t('development.hook_url', 'Payload URL') }}",
+                            "readOnlyIf": "{{true}}"
+                          },
+                          {
+                            "name": "secret",
+                            "type": "text",
+                            "label": "{{ t('development.secret', 'Secret') }}",
+                            "readOnlyIf": "{{true}}",
+                            "tooltip": "{{ t('development.secret_help', 'Copy it now into the webhook of the repository (GitLab: Secret token): it is not shown again') }}"
+                          }
+                        ],
+                        "onSubmit": [
+                          {
+                            "toast": "{{ t('webhooks.secret_kept', 'Keep the secret safe: it is not shown again') }}"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "set": {
+                        "path": "state.secret",
+                        "value": null
+                      }
+                    },
+                    {
+                      "refresh": "connections"
+                    }
+                  ]
+                },
+                {
+                  "id": "connection-table",
+                  "type": "table",
+                  "source": "connections",
+                  "columns": [
+                    {
+                      "field": "provider",
+                      "label": "{{ t('development.provider', 'Host') }}",
+                      "valueKey": "values.provider"
+                    },
+                    {
+                      "field": "repositoryUrl",
+                      "label": "{{ t('development.repository', 'Repository') }}"
+                    },
+                    {
+                      "field": "hookUrl",
+                      "label": "{{ t('development.hook_url', 'Payload URL') }}"
+                    },
+                    {
+                      "field": "createdAt",
+                      "label": "{{ t('development.connected_at', 'Connected') }}",
+                      "format": "relative"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-copy-hook-url",
+                      "label": "{{ t('development.copy_hook_url', 'Copy the payload URL') }}",
+                      "icon": "copy",
+                      "onClick": [
+                        {
+                          "copy": "{{ row.hookUrl }}"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "btn-remove-connection",
+                      "label": "{{ t('development.disconnect', 'Disconnect') }}",
+                      "icon": "delete",
+                      "onClick": [
+                        {
+                          "confirm": "{{ t('development.disconnect_confirm', 'Disconnect {repository}? Its branches, commits and pull requests leave the issues.', {'repository': row.repositoryUrl}) }}"
+                        },
+                        {
+                          "call": "removeConnection",
+                          "args": {
+                            "id": "{{row.id}}"
+                          }
+                        },
+                        {
+                          "refresh": "connections"
                         }
                       ]
                     }

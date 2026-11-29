@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,6 +19,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
  * One filter chain for the whole monolith: the BFF of authz-library (login, session, CSRF, Origin check), its RBAC
@@ -27,6 +29,9 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /** The webhooks of the code hosts (ADR-35), under /api so that the proxy of the runtime forwards them. */
+    public static final String DEVELOPMENT_HOOKS = "/api/hooks/development/*";
+
     @Bean
     SecurityFilterChain security(HttpSecurity http, MeterRegistry metrics,
                                  @Value("${management.server.port:-1}") int managementPort) throws Exception {
@@ -34,6 +39,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> RbacAdminSecurity.adminApi(auth
                     .requestMatchers(BffControllers.PUBLIC_PATHS).permitAll()
                     .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                    // The webhooks of the code hosts (ADR-35): no session, each checked by the signature of its
+                    // connection in the controller
+                    .requestMatchers(HttpMethod.POST, DEVELOPMENT_HOOKS).permitAll()
                     // The metrics only on the management port of the installation, never through the proxy (ADR-24)
                     .requestMatchers(request -> managementPort > 0 && request.getLocalPort() == managementPort
                             && "/actuator/prometheus".equals(request.getRequestURI())).permitAll())
@@ -49,7 +57,10 @@ public class SecurityConfig {
                 .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
                 .addHeaderWriter(new StaticHeadersWriter("Content-Disposition", "attachment")))
             // A log line for each refusal (ASVS 7.2.2), with the user and the tenant of the session just loaded
-            .addFilterAfter(new AccessRefusalLog(metrics), SecurityContextHolderFilter.class);
+            .addFilterAfter(new AccessRefusalLog(metrics), SecurityContextHolderFilter.class)
+            // A code host signs its webhook with the secret of the connection; it has no session, so no CSRF token
+            .csrf(csrf -> csrf.ignoringRequestMatchers(
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, DEVELOPMENT_HOOKS)));
         return http.build();
     }
 }

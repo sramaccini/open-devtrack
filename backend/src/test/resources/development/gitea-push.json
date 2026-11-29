@@ -1,0 +1,15 @@
+{
+  "ref": "refs/heads/main",
+  "before": "d0b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  "after": "d1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  "repository": { "id": 3, "full_name": "acme/shop", "html_url": "https://git.example.net/acme/shop" },
+  "commits": [
+    {
+      "id": "d1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "message": "Closes ODT-3: the title of the page\n",
+      "url": "https://git.example.net/acme/shop/commit/d1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "author": { "name": "Paola Bianchi", "email": "paola@example.org", "username": "paola" },
+      "timestamp": "2026-11-22T08:30:00+01:00"
+    }
+  ]
+}

@@ -49,6 +49,8 @@ final class Docs {
     static final Field<LocalDate> START_ON = field(name("start_on"), SQLDataType.LOCALDATE);
     static final Field<String> FLAGGED = field(name("flagged"), SQLDataType.VARCHAR);
     static final Field<String[]> LABELS = field(name("labels"), SQLDataType.CLOB.array());
+    /** What the connected repositories say of the issue (ADR-35): branch, commit, pr-open, pr-merged. */
+    static final Field<String[]> DEVELOPMENT = field(name("development"), SQLDataType.CLOB.array());
     static final Field<String> SUMMARY = field(name("summary"), SQLDataType.VARCHAR);
     static final Field<JSONB> CUSTOM = field(name("custom"), SQLDataType.JSONB);
     static final Field<OffsetDateTime> CREATED_AT = field(name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE);

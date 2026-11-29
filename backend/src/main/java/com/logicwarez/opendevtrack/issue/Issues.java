@@ -85,6 +85,23 @@ public class Issues {
                 IssueController.key(f.project(), f.issue())));
     }
 
+    /**
+     * The issue with this key in the project, without the session: its own key, or one it had before it moved here
+     * (ADR-27). For the webhooks of the code hosts (ADR-35), which name issues in free text.
+     */
+    public Optional<IssueRef> inProject(ProjectRef project, String issueKey) {
+        Matcher m = MovedKeys.ISSUE_KEY.matcher(issueKey);
+        if (!m.matches()) {
+            return Optional.empty();
+        }
+        long number = Long.parseLong(m.group(2));
+        Optional<IssueEntity> issue = m.group(1).equals(project.key())
+                ? issues.findByProjectIdAndNumber(project.id(), number)
+                : projects.byKey(project.tenantId(), m.group(1)).flatMap(old -> moved.issueOf(old.id(), number))
+                        .flatMap(issues::findById).filter(i -> i.projectId().equals(project.id()));
+        return issue.map(i -> new IssueRef(i.id(), project.id(), IssueController.key(project, i)));
+    }
+
     /** Whether the issue is a subtask (ADR-28), which has no story points. */
     public boolean subtask(UUID issueId) {
         return issues.findById(issueId).map(i -> i.type() == IssueType.SUBTASK).orElse(false);

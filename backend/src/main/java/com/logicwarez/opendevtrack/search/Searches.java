@@ -10,6 +10,7 @@ import static com.logicwarez.opendevtrack.search.Docs.CREATED_AT;
 import static com.logicwarez.opendevtrack.search.Docs.DUE_ON;
 import static com.logicwarez.opendevtrack.search.Docs.START_ON;
 import static com.logicwarez.opendevtrack.search.Docs.DOC;
+import static com.logicwarez.opendevtrack.search.Docs.DEVELOPMENT;
 import static com.logicwarez.opendevtrack.search.Docs.FLAGGED;
 import static com.logicwarez.opendevtrack.search.Docs.PARENT_KEY;
 import static com.logicwarez.opendevtrack.search.Docs.ISSUE_ID;
@@ -327,7 +328,7 @@ class Searches {
         LocalDate today = today();
         List<Record> records = new ArrayList<>(sql.select(ISSUE_KEY, PROJECT_KEY, TYPE, STATUS, CATEGORY, PRIORITY,
                         ASSIGNEE, REVIEWER, REPORTER, SUMMARY, DUE_ON, START_ON, UPDATED_AT, CREATED_AT, POINTS, SPRINT_ID,
-                        FLAGGED, PARENT_KEY, ORIGINAL_ESTIMATE, REMAINING_ESTIMATE, TIME_SPENT, TEAM_ID)
+                        FLAGGED, PARENT_KEY, ORIGINAL_ESTIMATE, REMAINING_ESTIMATE, TIME_SPENT, TEAM_ID, DEVELOPMENT)
                 .from(DOC).where(where).orderBy(order).limit(size).offset(page * size).fetch());
         Map<String, Map<String, Boolean>> perm = perm(records, visible);
         Map<UUID, String> teamNames = teams.names(records.stream().map(r -> r.get(TEAM_ID)).filter(Objects::nonNull)
@@ -519,6 +520,10 @@ class Searches {
         row.put("remainingEstimate", durations.textOrNull(r.get(REMAINING_ESTIMATE)));
         row.put("timeSpent", durations.textOrNull(r.get(TIME_SPENT)));
         row.put("team", r.get(TEAM_ID) == null ? null : teamNames.get(r.get(TEAM_ID)));
+        // The most advanced of what the repositories say of the issue (ADR-35), for the badge of the column
+        List<String> development = r.get(DEVELOPMENT) == null ? List.of() : List.of(r.get(DEVELOPMENT));
+        row.put("development", OdqlCompiler.DEVELOPMENT_STATES.reversed().stream().filter(development::contains)
+                .findFirst().orElse(null));
         Planning.Sprint sprint = columns.sprints.get(r.get(SPRINT_ID));
         row.put("sprint", sprint == null ? columns.backlog : sprint.name());
         row.put("sprintState", sprint == null ? null : sprint.state());

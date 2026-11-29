@@ -1,0 +1,16 @@
+{
+  "object_kind": "merge_request",
+  "event_type": "merge_request",
+  "project": { "id": 15, "web_url": "https://gitlab.example.com/acme/shop" },
+  "object_attributes": {
+    "iid": 3,
+    "title": "Draft: ODT-2 the export",
+    "state": "merged",
+    "draft": false,
+    "source_branch": "feature/ODT-2",
+    "target_branch": "main",
+    "url": "https://gitlab.example.com/acme/shop/-/merge_requests/3",
+    "updated_at": "2026-11-21 10:00:00 UTC",
+    "action": "merge"
+  }
+}

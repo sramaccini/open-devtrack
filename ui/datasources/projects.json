@@ -218,6 +218,25 @@
       "type": "rest",
       "method": "DELETE",
       "url": "/api/projects/{{params.key}}/rules/{{id}}"
+    },
+    "connections": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/connections"
+    },
+    "addConnection": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/projects/{{params.key}}/connections",
+      "body": {
+        "provider": "{{formFields.provider}}",
+        "repositoryUrl": "{{formFields.repositoryUrl}}"
+      }
+    },
+    "removeConnection": {
+      "type": "rest",
+      "method": "DELETE",
+      "url": "/api/projects/{{params.key}}/connections/{{id}}"
     }
   }
 }

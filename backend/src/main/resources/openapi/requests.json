@@ -96,6 +96,9 @@
     "POST /api/projects/{key}/boards" : {
       "$ref" : "#/components/schemas/BoardRequest"
     },
+    "POST /api/projects/{key}/connections" : {
+      "$ref" : "#/components/schemas/ConnectionRequest"
+    },
     "POST /api/projects/{key}/epic" : {
       "$ref" : "#/components/schemas/EpicRequest"
     },
@@ -256,6 +259,18 @@
         "additionalProperties" : false,
         "properties" : {
           "moveTo" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ConnectionRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "provider" : {
+            "type" : "string"
+          },
+          "repositoryUrl" : {
             "type" : "string"
           }
         }

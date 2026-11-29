@@ -39,6 +39,11 @@ public class Projects {
         return projects.findById(id).map(ProjectEntity::toRef);
     }
 
+    /** The project with this key in a tenant, without the session: for the webhooks of the code hosts (ADR-35). */
+    public Optional<ProjectRef> byKey(String tenantId, String key) {
+        return projects.findByTenantIdAndKey(tenantId, key).map(ProjectEntity::toRef);
+    }
+
     /** The projects of the tenant of the session, in the order of their keys. */
     public List<ProjectRef> all() {
         return projects.findByTenantIdOrderByKey(user.tenantId()).stream().map(ProjectEntity::toRef).toList();

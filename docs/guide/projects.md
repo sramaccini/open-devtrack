@@ -41,6 +41,8 @@ Each other tab is one part of the project, with the button that adds to it:
   template ([Issues](issues.md#fields-by-type)).
 - **Security levels**: «New level», and «Edit» and «Remove» on each one ([below](#security-levels)).
 - **Automation**, for the admins: «New rule», and «Edit» and «Remove» on each one ([below](#automation)).
+- **Repositories**, for the admins: «Connect a repository», and «Copy the payload URL» and «Disconnect» on each one
+  ([below](#repositories)).
 
 The buttons that change the project are shown only to whoever may change it.
 
@@ -132,8 +134,25 @@ as any other. A change made by a rule starts no rule. If one action fails, nothi
 says why. A project has up to 50 rules and runs up to 100 a minute; the others are skipped. The runs are kept 30
 days: the issue shows its recent ones to the admins, in the section Automation.
 
+## Repositories
+
+The admins of the project connect up to 10 repositories of GitHub, GitLab or Gitea (and Forgejo) in the tab
+**Repositories** ([ADR-35](../adr-35-development-panel.md)): the issues then show their branches, commits and pull
+requests ([Issues](issues.md#development)). «Connect a repository» asks the host and the web address of the
+repository, then shows the **Payload URL** and the **secret**, once. On the host, add a webhook to the repository:
+
+| Host | Where | Fields | Events |
+| --- | --- | --- | --- |
+| GitHub | Settings → Webhooks → Add webhook | Payload URL; Content type `application/json`; Secret | Pushes, Pull requests, Branch or tag creation and deletion |
+| GitLab | Settings → Webhooks → Add new webhook | URL; Secret token | Push events, Merge request events |
+| Gitea, Forgejo | Settings → Webhooks → Add webhook → Gitea | Target URL; POST; `application/json`; Secret | Push, Pull request, Create, Delete |
+
+OpenDevTrack only receives: it needs no token and cannot write to the repository. The host must reach the address
+of OpenDevTrack. «Disconnect» removes the connection with everything it brought; a lost secret is changed by
+disconnecting and connecting again.
+
 ## The administration log
 
 «Administration log» shows the last 500 changes to the configuration of the project: members, groups, the permission
-scheme, workflows, boards, custom fields, security levels, automation rules and webhooks. Each change has who made it, when, and the values before and
+scheme, workflows, boards, custom fields, security levels, automation rules, repositories and webhooks. Each change has who made it, when, and the values before and
 after. It is kept for two years. The work itself is not in it: issues, comments and sprints have their own history.

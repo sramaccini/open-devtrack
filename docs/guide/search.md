@@ -80,6 +80,7 @@ An empty query finds every issue. Without `ORDER BY`, the most recently updated 
 | `reporter` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
 | `labels` | One of the labels of the issue | `= != IN NOT IN IS EMPTY` |
 | `flagged` | `Impediment` when the issue is flagged, as in Jira, else empty | `= != IN NOT IN IS EMPTY` |
+| `development` | What the connected repositories say of it ([Issues](issues.md#development)): `branch`, `commit`, `pr-open` (an open or draft pull request), `pr-merged` | `= != IN NOT IN IS EMPTY` |
 | `summary` | The summary | `~ !~ = !=` |
 | `text` | The words of the summary, the description and the labels | `~ !~` |
 | `created` | The day it was created | `= != < <= > >= IS EMPTY` |

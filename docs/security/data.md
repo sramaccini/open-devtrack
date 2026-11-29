@@ -40,6 +40,7 @@ drawn as restricted Markdown, never as HTML; a file is always downloaded, never 
 | Webhook deliveries: the body sent, the status and the last error | Project, Personal | PostgreSQL `odt_integration.delivery` | Volume encryption | 30 days |
 | Events between modules | Project | PostgreSQL `odt.event_publication` | Volume encryption | Deleted once handled |
 | Automation rules and their runs: who made a rule, who made the change that started a run, the outcome and its reason | Project, Personal | PostgreSQL `odt_automation.rule`, `odt_automation.run` | Volume encryption | Rules until removed; runs 30 days |
+| Connected repositories and what their webhooks bring: who connected one; the branches, commits (the first line of the message, the author name the host sends, never an email) and pull requests that name an issue | Project, Personal | PostgreSQL `odt_development.*` | Volume encryption; the secret sealed with AES-GCM | Until the connection is removed; the newest 100 commits per issue |
 | Pseudonym counter of the users removed | Configuration | PostgreSQL `odt_privacy.pseudonym_counter` | Volume encryption | The last number per tenant; never which user had which |
 | Screens of `ui/` | Configuration | PostgreSQL `odt_uiregistry` | Volume encryption | Every published version |
 | Logs | Personal (user names, paths) | The log system of the installation | Its own | The installation's; OpenDevTrack logs no Secret, and its lines of refusals leave out the query |
@@ -67,7 +68,8 @@ module `privacy` asks them all, in one transaction for a removal.
   which are the project's and are read in the issue) and the comments that mention them; their changes in the
   histories; their actions in the audit log; their messages and preferences; their saved filters; their roles in
   projects and their groups; the projects they lead or made; the webhooks they made, without secrets; the automation rules they made and the
-  runs their changes started.
+  runs their changes started; the repositories they connected, without secrets. The author names of the commits are
+  those the hosts send, not users: they go with the connection.
 - **Removal.** `POST /api/admin/users/{username}/remove` with the name typed again (the row action «Remove from
   tenant» asks twice, then ends the user's sessions). Refused for the administrator themselves, and by authz-library
   for a user with global roles unless the administrator is global. In one transaction:

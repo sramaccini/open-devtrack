@@ -201,6 +201,18 @@
     },
     "ruleRuns": {
       "ref": "issues/ruleRuns"
+    },
+    "development": {
+      "ref": "issues/development"
+    },
+    "developmentBranches": {
+      "ref": "issues/developmentBranches"
+    },
+    "developmentCommits": {
+      "ref": "issues/developmentCommits"
+    },
+    "developmentPullRequests": {
+      "ref": "issues/developmentPullRequests"
     }
   },
   "shortcuts": [
@@ -2972,6 +2984,151 @@
                       "field": "at",
                       "label": "{{ t('automation.at', 'When') }}",
                       "format": "relative"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "issue-development",
+              "type": "section",
+              "title": "{{ t('development.title', 'Development') }}",
+              "visibleIf": "{{ has(data.development) && data.development.connected }}",
+              "components": [
+                {
+                  "id": "development-counts",
+                  "type": "text",
+                  "text": "{{ t('development.counts', '{branches} branches, {commits} commits, {pulls} pull requests', {'branches': data.development.branchCount, 'commits': data.development.commitCount, 'pulls': data.development.pullRequestCount}) }}"
+                },
+                {
+                  "id": "btn-create-branch",
+                  "type": "button",
+                  "label": "{{ t('development.create_branch', 'Create branch') }}",
+                  "icon": "copy",
+                  "display": "icon",
+                  "onClick": [
+                    {
+                      "copy": "{{ data.development.checkout }}",
+                      "copied": "{{ t('development.copied', 'Copied: {command}', {'command': data.development.checkout}) }}"
+                    }
+                  ]
+                },
+                {
+                  "id": "development-pull-requests",
+                  "type": "table",
+                  "source": "developmentPullRequests",
+                  "visibleIf": "{{ data.development.pullRequestCount > 0 }}",
+                  "columns": [
+                    {
+                      "field": "number",
+                      "label": "{{ t('development.number', '#') }}"
+                    },
+                    {
+                      "field": "title",
+                      "label": "{{ t('development.pull_request', 'Pull request') }}"
+                    },
+                    {
+                      "field": "state",
+                      "label": "{{ t('development.state', 'State') }}",
+                      "format": "badge",
+                      "badges": {
+                        "open": "primary",
+                        "draft": "neutral",
+                        "merged": "success",
+                        "closed": "danger"
+                      },
+                      "valueKey": "values.pr_state"
+                    },
+                    {
+                      "field": "updatedAt",
+                      "label": "{{ t('development.updated', 'Updated') }}",
+                      "format": "relative"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-copy-pull-request",
+                      "label": "{{ t('development.copy_link', 'Copy link') }}",
+                      "icon": "link",
+                      "visibleIf": "{{ row.url != null }}",
+                      "onClick": [
+                        {
+                          "copy": "{{ row.url }}"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "development-branches",
+                  "type": "table",
+                  "source": "developmentBranches",
+                  "visibleIf": "{{ data.development.branchCount > 0 }}",
+                  "columns": [
+                    {
+                      "field": "name",
+                      "label": "{{ t('development.branch', 'Branch') }}"
+                    },
+                    {
+                      "field": "deleted",
+                      "label": "{{ t('development.deleted', 'Deleted') }}",
+                      "format": "badge",
+                      "badges": {
+                        "true": "neutral",
+                        "false": "success"
+                      },
+                      "valueKey": "values.yes_no"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-copy-branch",
+                      "label": "{{ t('development.copy_link', 'Copy link') }}",
+                      "icon": "link",
+                      "visibleIf": "{{ row.url != null }}",
+                      "onClick": [
+                        {
+                          "copy": "{{ row.url }}"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "development-commits",
+                  "type": "table",
+                  "source": "developmentCommits",
+                  "visibleIf": "{{ data.development.commitCount > 0 }}",
+                  "columns": [
+                    {
+                      "field": "shortSha",
+                      "label": "{{ t('development.commit', 'Commit') }}"
+                    },
+                    {
+                      "field": "message",
+                      "label": "{{ t('development.message', 'Message') }}"
+                    },
+                    {
+                      "field": "author",
+                      "label": "{{ t('development.author', 'Author') }}"
+                    },
+                    {
+                      "field": "at",
+                      "label": "{{ t('development.at', 'When') }}",
+                      "format": "relative"
+                    }
+                  ],
+                  "rowActions": [
+                    {
+                      "id": "btn-copy-commit",
+                      "label": "{{ t('development.copy_link', 'Copy link') }}",
+                      "icon": "link",
+                      "visibleIf": "{{ row.url != null }}",
+                      "onClick": [
+                        {
+                          "copy": "{{ row.url }}"
+                        }
+                      ]
                     }
                   ]
                 }

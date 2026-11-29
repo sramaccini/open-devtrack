@@ -26,7 +26,7 @@ class ModularityTests {
         assertThat(MODULES.stream().map(ApplicationModule::getIdentifier).map(Object::toString))
             .containsExactlyInAnyOrder("identity", "access", "project", "workflow", "issue", "collaboration", "agile",
                 "search", "reporting", "notification", "integration", "audit", "uiregistry", "platform", "privacy",
-                "automation", "shared");
+                "automation", "development", "shared");
     }
 
     /** C4 and module canvases in target/spring-modulith-docs, published with the documentation. */

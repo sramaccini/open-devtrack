@@ -295,6 +295,18 @@ is in its history and activity under «automation: name of the rule». The admin
 runs on the issue in the section **Automation**, with their outcome (Done, Condition not met, Failed, Skipped); the
 tooltip of a failed run says why.
 
+## Development
+
+When the project has a connected repository ([Projects](projects.md#repositories)), the issue shows the section
+**Development** ([ADR-35](../adr-35-development-panel.md)): how many branches, commits and pull requests name it,
+and their lists, the newest first (20 each). A branch belongs to the issue when its name holds the key
+(`WEB-4-the-menu`, `feature/WEB-4`), a commit when its message or its branch does, a pull request when its title
+or its branch does. The rows show what the host sent, as text; «Copy link» copies the address on the host.
+
+«Create branch» copies `git checkout -b WEB-4-the-menu-does-not-open`, a name made from the key and the summary:
+OpenDevTrack writes nothing to the repositories. Only what happens after the connection is shown; the search finds
+it with `development = pr-open` and the others ([Search](search.md#odql)).
+
 ## Fields by type
 
 ![The tab Fields by type of a project](images/project-layouts.png)

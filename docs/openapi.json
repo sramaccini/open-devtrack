@@ -943,6 +943,78 @@
         "x-permissions" : [ "odt.project.admin" ]
       }
     },
+    "/api/hooks/development/{id}" : {
+      "post" : {
+        "operationId" : "development.hook",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Hub-Signature-256",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Gitea-Signature",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Gitlab-Token",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-GitHub-Event",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Gitea-Event",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Gitlab-Event",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "Receives the webhook of a code host: push, pull or merge request, branch created or deleted",
+        "tags" : [ "development" ]
+      }
+    },
     "/api/issues/{issueKey}" : {
       "delete" : {
         "operationId" : "issue.delete",
@@ -1607,6 +1679,80 @@
         "tags" : [ "collaboration" ],
         "x-permissions" : [ "odt.project.browse" ],
         "x-project-permissions" : [ "odt.issue.comment" ]
+      }
+    },
+    "/api/issues/{issueKey}/development" : {
+      "get" : {
+        "operationId" : "development.panel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "issueKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Panel"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "The branches, commits and pull requests of an issue, from the connected repositories",
+        "tags" : [ "development" ],
+        "x-project-permissions" : [ "odt.issue.browse" ]
+      }
+    },
+    "/api/issues/{issueKey}/development/{part}" : {
+      "get" : {
+        "operationId" : "development.part",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "issueKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "part",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "One list of the Development panel of an issue: branches, commits or pull-requests, newest first",
+        "tags" : [ "development" ],
+        "x-project-permissions" : [ "odt.issue.browse" ]
       }
     },
     "/api/issues/{issueKey}/export" : {
@@ -3952,6 +4098,132 @@
         "summary" : "Creates a board",
         "tags" : [ "agile" ],
         "x-permissions" : [ "odt.project.browse" ],
+        "x-project-permissions" : [ "odt.project.edit" ]
+      }
+    },
+    "/api/projects/{key}/connections" : {
+      "get" : {
+        "operationId" : "development.list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConnectionView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "The repositories connected to a project",
+        "tags" : [ "development" ],
+        "x-project-permissions" : [ "odt.project.edit" ]
+      },
+      "post" : {
+        "operationId" : "development.create",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConnectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionView"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "Connects a repository; the answer has the secret of its webhook, the only time it is shown",
+        "tags" : [ "development" ],
+        "x-project-permissions" : [ "odt.project.edit" ]
+      }
+    },
+    "/api/projects/{key}/connections/{id}" : {
+      "delete" : {
+        "operationId" : "development.delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          }
+        },
+        "summary" : "Disconnects a repository, and forgets its branches, commits and pull requests",
+        "tags" : [ "development" ],
         "x-project-permissions" : [ "odt.project.edit" ]
       }
     },
@@ -8537,6 +8809,20 @@
           }
         }
       },
+      "BranchRow" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
       "Candidate" : {
         "type" : "object",
         "properties" : {
@@ -8762,11 +9048,78 @@
           }
         }
       },
+      "CommitRow" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "sha" : {
+            "type" : "string"
+          },
+          "shortSha" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
       "CompleteRequest" : {
         "type" : "object",
         "additionalProperties" : false,
         "properties" : {
           "moveTo" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ConnectionRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "provider" : {
+            "type" : "string"
+          },
+          "repositoryUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ConnectionView" : {
+        "type" : "object",
+        "properties" : {
+          "_perm" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "boolean"
+            }
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "hookUrl" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "provider" : {
+            "type" : "string"
+          },
+          "repositoryUrl" : {
+            "type" : "string"
+          },
+          "secret" : {
             "type" : "string"
           }
         }
@@ -9875,6 +10228,50 @@
           }
         }
       },
+      "Panel" : {
+        "type" : "object",
+        "properties" : {
+          "branchCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "branchName" : {
+            "type" : "string"
+          },
+          "branches" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BranchRow"
+            }
+          },
+          "checkout" : {
+            "type" : "string"
+          },
+          "commitCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "commits" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CommitRow"
+            }
+          },
+          "connected" : {
+            "type" : "boolean"
+          },
+          "pullRequestCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pullRequests" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PullRequestRow"
+            }
+          }
+        }
+      },
       "ParentCandidate" : {
         "type" : "object",
         "properties" : {
@@ -10166,6 +10563,28 @@
           "version" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "PullRequestRow" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "url" : {
+            "type" : "string"
           }
         }
       },

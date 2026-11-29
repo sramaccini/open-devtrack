@@ -165,6 +165,7 @@ class Words {
             case "level" -> "level IS EMPTY";
             case "labels" -> "labels = backend";
             case "flagged" -> "flagged IS NOT EMPTY";
+            case "development" -> "development = pr-open";
             case "summary" -> "summary ~ checkout";
             case "text" -> "text ~ \"coupon code\"";
             case "created" -> "created >= -14d";
@@ -198,6 +199,7 @@ class Words {
             case "priority" -> values.addAll(OdqlCompiler.PRIORITIES);
             case "category" -> values.addAll(OdqlCompiler.CATEGORIES);
             case "flagged" -> values.add(OdqlCompiler.IMPEDIMENT);
+            case "development" -> values.addAll(OdqlCompiler.DEVELOPMENT_STATES);
             case "status" -> visible.forEach(p -> workflows.statuses(p.id()).forEach(s -> values.add(s.code())));
             case "assignee", "reviewer", "reporter" -> {
                 values.add("currentUser()");

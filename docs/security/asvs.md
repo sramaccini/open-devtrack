@@ -192,7 +192,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 4.1.3 | Least privilege | Met | odt: project roles and permission schemes; the admin scopes of authz |
 | 4.1.5 | Access control fails securely | Met | odt: refusal by default; an error ends with a Problem without data |
 | 4.2.1 | Protection against IDOR | Met | odt: each query filters by the tenant and checks the project role; tests of other tenants (ProjectApiTest and the others). An issue with a security level (ADR-34) is checked in the one lookup of an issue by key and in every list and search: SecurityLevelApiTest asks the endpoints under /api/issues/{key} as a member outside the level and gets 404 |
-| 4.2.2 | Strong anti-CSRF | Met | authz: CSRF token (`X-XSRF-TOKEN`) and the `Origin` check on writes |
+| 4.2.2 | Strong anti-CSRF | Met | authz: CSRF token (`X-XSRF-TOKEN`) and the `Origin` check on writes; odt: the one exception is `POST /api/hooks/development/{id}` (ADR-35), which has no session and is checked by the HMAC signature (or the token of GitLab) of its connection, in constant time |
 | 4.3.1 | MFA for administrative interfaces | Install | Keycloak OTP or WebAuthn required for the administrators |
 | 4.3.2 | No directory browsing | Met | quadrava: no listing; odt: no static files |
 | 4.3.3 | Step-up or segregation for high-value actions | Met | As 3.7.1: step-up by a new login in Keycloak |
@@ -245,7 +245,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 6.2.4 | Algorithms can be changed | Met | odt: the stored form `enc:<id>:…` names the key; a new form can be added next to it |
 | 6.2.5 | No insecure modes or ciphers | Met | odt: no ECB, DES or MD5 for security |
 | 6.2.6 | Nonces not reused | Met | odt: random 96-bit IV per encryption |
-| 6.3.1 | Random values from a CSPRNG | Met | odt: `SecureRandom` for the secrets of the webhooks; authz: for sessions and tokens |
+| 6.3.1 | Random values from a CSPRNG | Met | odt: `SecureRandom` for the secrets of the webhooks and of the connected repositories; authz: for sessions and tokens |
 | 6.3.2 | Random GUIDs are v4 from a CSPRNG | Met | odt: `UUID.randomUUID()` for event ids; the row ids (UUIDv7) are not secrets |
 | 6.4.1 | Secrets management solution | Install | The secret store of the platform |
 | 6.4.2 | Key material in an isolated module | Install | odt: `SecretBox` with the plugin `transit` (Vault or OpenBao): the key never leaves the service; `local` keeps it in memory |
@@ -316,7 +316,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 11.1.1 | Flows in order | Met | odt: the transitions of the workflows are checked by the server (ADR-10) |
 | 11.1.2 | Steps in realistic human time | N/A | No flow where speed is a risk (no purchases, no voting) |
 | 11.1.3 | Limits per user on business actions | Met | odt: 100 attachments per issue, file size, page sizes |
-| 11.1.4 | Anti-automation against excessive calls | Met | authz: 600 requests a minute per user with a token and across the sessions of a user, 20 logins a minute per IP |
+| 11.1.4 | Anti-automation against excessive calls | Met | authz: 600 requests a minute per user with a token and across the sessions of a user, 20 logins a minute per IP; odt: 120 events a minute per connected repository, at most 1 MB each (ADR-35) |
 | 11.1.5 | Business logic limits from threat modeling | Met | odt: the limits in [threat-model.md](threat-model.md), «Limits of the business logic» |
 | 11.1.6 | No TOCTOU on sensitive operations | Met | odt: optimistic versions on every edit, uniqueness by constraints, transactions |
 | 11.1.7 | Monitor unusual business events | Install | odt: metrics of refusals, logins, webhooks and attachments refused, with alert rules (`docs/operations`) |

@@ -414,6 +414,26 @@
       "type": "rest",
       "method": "GET",
       "url": "/api/issues/{{params.issue}}/rule-runs"
+    },
+    "development": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/issues/{{params.issue}}/development"
+    },
+    "developmentBranches": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/issues/{{params.issue}}/development/branches"
+    },
+    "developmentCommits": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/issues/{{params.issue}}/development/commits"
+    },
+    "developmentPullRequests": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/issues/{{params.issue}}/development/pull-requests"
     }
   }
 }

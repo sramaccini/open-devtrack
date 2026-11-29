@@ -11,6 +11,7 @@ import static com.logicwarez.opendevtrack.search.Docs.FLAGGED;
 import static com.logicwarez.opendevtrack.search.Docs.CATEGORY;
 import static com.logicwarez.opendevtrack.search.Docs.CREATED_AT;
 import static com.logicwarez.opendevtrack.search.Docs.CUSTOM;
+import static com.logicwarez.opendevtrack.search.Docs.DEVELOPMENT;
 import static com.logicwarez.opendevtrack.search.Docs.DOC;
 import static com.logicwarez.opendevtrack.search.Docs.ISSUE_ID;
 import static com.logicwarez.opendevtrack.search.Docs.ISSUE_KEY;
@@ -49,6 +50,8 @@ import static org.jooq.impl.DSL.when;
 import com.logicwarez.opendevtrack.agile.PlanEvents.IssuePlanned;
 import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.agile.Planning.IssuePlan;
+import com.logicwarez.opendevtrack.development.Developments;
+import com.logicwarez.opendevtrack.development.Developments.DevelopmentChanged;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
@@ -95,7 +98,11 @@ class IssueIndex {
     private final Workflows workflows;
     private final JsonMapper json;
 
-    IssueIndex(DSLContext sql, Issues issues, Planning planning, Workflows workflows, JsonMapper json) {
+    private final Developments developments;
+
+    IssueIndex(DSLContext sql, Issues issues, Planning planning, Workflows workflows, JsonMapper json,
+               Developments developments) {
+        this.developments = developments;
         this.json = json;
         this.sql = sql;
         this.issues = issues;
@@ -120,6 +127,12 @@ class IssueIndex {
 
     @ApplicationModuleListener
     void on(IssuePlanned event) {
+        index(event.issueId());
+    }
+
+    /** A branch, commit or pull request of the issue came or went (ADR-35). */
+    @ApplicationModuleListener
+    void on(DevelopmentChanged event) {
         index(event.issueId());
     }
 
@@ -169,6 +182,7 @@ class IssueIndex {
         Set<String> links = new LinkedHashSet<>();
         issue.links().forEach(l -> links.addAll(Docs.linkWords(l.type(), l.outward(), l.other())));
         String[] linkWords = links.toArray(String[]::new);
+        String[] development = developments.states(issueId).toArray(String[]::new);
         sql.insertInto(DOC)
                 .set(ISSUE_ID, issue.id())
                 .set(TENANT_ID, issue.tenantId())
@@ -196,6 +210,7 @@ class IssueIndex {
                 .set(FLAGGED, issue.flagged() ? OdqlCompiler.IMPEDIMENT : null)
                 .set(LABELS, issue.labels().toArray(String[]::new))
                 .set(LINKS, linkWords)
+                .set(DEVELOPMENT, development)
                 .set(SUMMARY, issue.summary())
                 .set(CUSTOM, JSONB.valueOf(json.writeValueAsString(issue.custom())))
                 .set(CREATED_AT, issue.createdAt().atOffset(ZoneOffset.UTC))
@@ -231,6 +246,7 @@ class IssueIndex {
                 .set(FLAGGED, issue.flagged() ? OdqlCompiler.IMPEDIMENT : null)
                 .set(LABELS, issue.labels().toArray(String[]::new))
                 .set(LINKS, linkWords)
+                .set(DEVELOPMENT, development)
                 .set(SUMMARY, issue.summary())
                 .set(CUSTOM, JSONB.valueOf(json.writeValueAsString(issue.custom())))
                 .set(UPDATED_AT, updated)

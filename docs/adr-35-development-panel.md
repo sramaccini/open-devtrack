@@ -66,6 +66,33 @@ the plan towards Jira.
 - **C. Deleted repositories and retention.** Proposal: the data of a connection is deleted with it, and commits keep
   the newest 100 per issue. Alternative: a retention in days for everything.
 
+## As built
+
+- **Module `development`**, schema `odt_development` (migration V60): `connection`, `branch`, `commit`,
+  `pull_request`; the search document gets `development text[]` (V61). The search listens to
+  `DevelopmentChanged` and writes the row of the issue again.
+- **The endpoint of the hosts is `POST /api/hooks/development/{id}`**, under `/api` so that the proxy of the
+  runtime forwards it. It has no session and no CSRF token: `SecurityConfig` lets it through and the controller
+  checks the signature of the connection — GitHub `X-Hub-Signature-256`, Gitea and Forgejo `X-Gitea-Signature`
+  (HMAC-SHA256 of the body), GitLab `X-Gitlab-Token` (the secret) — in constant time. It reads at most 1 MB and
+  120 events a minute per connection (413 and 429 beyond), answers 404 to an unknown connection, 401 to a wrong
+  signature and 202 to everything else, also to the events it does not read.
+- **Which issue.** A branch belongs to the issues whose keys its name holds; a commit to those of its message and
+  of its branch (as Jira does, a commit on `WEB-4-…` belongs to WEB-4); a pull request to those of its title and
+  of its source branch. Only keys of the project of the connection count, its own or one an issue had before it
+  moved there (ADR-27); at most 20 keys per text.
+- **The secret** is 32 random bytes in hex, sealed with the key of the webhooks (ADR-23), shown once in the answer
+  that creates the connection with the Payload URL (`odt.public-url`). A connection cannot be edited: it is
+  removed and made again, which also changes its secret.
+- **The panel** is `GET /api/issues/{key}/development` (counts, the branch name and its `git checkout -b`, the
+  newest 20 of each list) and `GET /api/issues/{key}/development/branches|commits|pull-requests`, one list each,
+  for the tables of Quadrava. The issue must be visible (ADR-34) and the user a member.
+- **Links to the host are copied, not opened**: a table of Quadrava 0.36.0 opens only paths of the application,
+  so each row has «Copy link» instead. Temporary, until Quadrava opens an external `https` address from a row
+  (requested, issue #78).
+- **The column «Development»** of the search shows the most advanced state: merged, open pull request, commit,
+  branch. It is not sortable.
+
 ## Consequences
 
 - A new module with four tables, a public endpoint with its own signature checks (reviewed in

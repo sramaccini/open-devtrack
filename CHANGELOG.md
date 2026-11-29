@@ -37,6 +37,15 @@ The entries are written by hand at each release from the commits ([docs/release.
   issue to the admins. New module and schema `odt_automation`, migration V59. New API:
   `GET|POST /api/projects/{key}/rules`, `GET|PUT|DELETE /api/projects/{key}/rules/{id}`,
   `GET /api/projects/{key}/rules/{id}/runs`, `GET /api/issues/{key}/rule-runs`.
+- **Development panel** (ADR-35). The admins of a project connect repositories of GitHub, GitLab or Gitea/Forgejo
+  in a new tab, Repositories: OpenDevTrack shows the Payload URL and a secret once, for the webhook of the
+  repository. Branches, commits and pull requests whose names, messages or titles hold the key of an issue appear
+  in its new section Development; «Create branch» copies `git checkout -b <key>-<summary>`. The search gets ODQL
+  `development = branch|commit|pr-open|pr-merged` and the column Development. New module and schema
+  `odt_development`, migrations V60 and V61. New API: `GET|POST /api/projects/{key}/connections`,
+  `DELETE /api/projects/{key}/connections/{id}`, `GET /api/issues/{key}/development` and its lists, and the
+  endpoint of the hosts `POST /api/hooks/development/{id}`, checked by the signature of each host. The links to the
+  host are copied rather than opened until Quadrava opens external addresses from a table (#78).
 
 ### Changed
 

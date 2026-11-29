@@ -219,6 +219,18 @@
           "groupable": true
         },
         {
+          "field": "development",
+          "label": "{{ t('development.title', 'Development') }}",
+          "format": "badge",
+          "badges": {
+            "branch": "neutral",
+            "commit": "neutral",
+            "pr-open": "primary",
+            "pr-merged": "success"
+          },
+          "valueKey": "values.development"
+        },
+        {
           "field": "start",
           "label": "{{ t('issues.start', 'Start') }}",
           "format": "date",
