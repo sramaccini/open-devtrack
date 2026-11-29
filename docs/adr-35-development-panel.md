@@ -1,6 +1,6 @@
 # ADR-35: The Development panel, branches, commits and pull requests of an issue
 
-Status: Proposed (29 November 2026) — F5
+Status: Accepted (29 November 2026; decided by the maintainer, each proposal of A to C accepted) — F5
 
 ## Context
 
@@ -54,7 +54,7 @@ the plan towards Jira.
    an open pull request), and the column «Development» of the search with the most advanced state. The search
    document gets one short text array.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. Inbound webhooks only, or apps with tokens.** Proposal: webhooks only. Nothing to store but a secret, nothing
   that can write to the repositories, and every host supports them, self-hosted too. The cost: only events after the

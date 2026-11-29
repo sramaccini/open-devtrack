@@ -1,6 +1,6 @@
 # ADR-33: Automation rules per project, with conditions in CEL
 
-Status: Proposed (29 November 2026) — F5
+Status: Accepted (29 November 2026; decided by the maintainer, each proposal of A to C accepted) — F5
 
 ## Context
 
@@ -52,7 +52,7 @@ This is task T20 of the plan towards Jira.
    `GET /api/projects/{key}/rules/{id}/runs`, `GET /api/issues/{key}/rule-runs`. A change to a rule goes into the log
    of the project.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. With which rights a rule acts.** Proposal: as its own actor, with no permission check beyond its project. The
   workflow guards still apply to its transitions. Whoever manages rules (`odt.project.edit`) can already change the

@@ -1,6 +1,6 @@
 # ADR-32: Field layout and description templates per issue type
 
-Status: Proposed (29 November 2026) — F5
+Status: Accepted (29 November 2026; decided by the maintainer, each proposal of A to C accepted) — F5
 
 ## Context
 
@@ -54,7 +54,7 @@ its order.
 5. **History and audit.** A change of a layout is written to the log of the project (`project-log`), not to the
    history of the issues.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. Order of the system fields.** Proposal: the system fields keep their order on the page and only the custom
   fields are ordered. A field order chosen at run time for the system fields would need Details built entirely from a

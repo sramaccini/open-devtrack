@@ -1,6 +1,6 @@
 # ADR-34: Security levels, to restrict who sees an issue
 
-Status: Proposed (29 November 2026) — F5
+Status: Accepted (29 November 2026; decided by the maintainer, each proposal of A to C accepted) — F5
 
 ## Context
 
@@ -55,7 +55,7 @@ Jira.
    - A tab «Security levels» of the project for its admin (`odt.project.edit`): the levels, with their members.
    - ODQL gets `level = "Internal"`, `level IS EMPTY`.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. Levels per project or shared schemes.** Proposal: per project, as the link types are per tenant and the
   fields per project, without the indirection of schemes. Alternative: security schemes of the tenant given to
