@@ -61,6 +61,7 @@ class ProjectPermissionsTest {
     @BeforeEach
     void setUp() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue CASCADE");
         SessionAuthentication mario = session("mario", "ALPHA", List.of("odt.project.browse", "odt.user.browse",
                 "odt.project.create"));
