@@ -262,7 +262,10 @@
     "newFields": {
       "type": "rest",
       "method": "GET",
-      "url": "/api/projects/{{params.key}}/fields"
+      "url": "/api/projects/{{params.key}}/fields",
+      "params": {
+        "type": "{{ form.type }}"
+      }
     },
     "fields": {
       "type": "rest",

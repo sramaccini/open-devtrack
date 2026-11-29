@@ -83,7 +83,15 @@
             "subtask"
           ],
           "optionKey": "values.issue_type",
-          "required": true
+          "required": true,
+          "onChange": [
+            {
+              "set": {
+                "path": "form.description",
+                "value": "{{ has(data.layouts) && (form.description == null || form.description == '' || data.layouts.exists(l, l.template != null && l.template == form.description)) ? (data.layouts.exists(l, l.type == value && l.template != null) ? data.layouts.filter(l, l.type == value)[0].template : '') : form.description }}"
+              }
+            }
+          ]
         },
         {
           "name": "parent",

@@ -72,12 +72,15 @@ its order.
 
 - **`custom` may be absent** (`NULL`): the type keeps every custom field of the project in its order, as a type without
   a layout. The API says it with `allCustom`; an empty list still means none.
-- **The template is applied by the service** while Quadrava cannot write a field of a form from steps (Q60, #74): a
-  new issue created without a description, from Create issue or from the quick dialog, gets the template of its type.
-  A clone keeps the description of its original. «Apply template» waits for Q60.
-- **A new issue shows every custom field** of the project while a data source cannot read the form (Q61, #75). The
-  issue page reads them by its type, in the order of the layout. `GET /api/projects/{key}/fields?type=` is ready for
-  the new issue.
+- **The template is applied in the form** (Quadrava 0.37.0, Q60): in a new issue, choosing a type puts its template
+  in a description that is empty or still holds the template of another type (`onChange` of the type, `set` on
+  `form.description`); «Apply template» in the «+» menu of the page appends it to the description and opens its
+  editor, without saving. The service still fills an empty description of a new issue with the template of its
+  type, for the first type of the form (Task, chosen before the user changes anything), the quick dialog and the
+  API. A clone keeps the description of its original.
+- **The custom fields of a new issue follow its type** (Quadrava 0.37.0, Q61): `issues/newFields` reads
+  `GET /api/projects/{key}/fields?type={{form.type}}`, again when the type changes. The issue page reads them by
+  its type, in the order of the layout.
 - **The story points are checked by Planning**, which keeps them: `PUT /api/issues/{key}/plan` refuses to clear them
   when the type requires them. A new issue has no points yet, so they are not asked on create. A subtask cannot
   require them.

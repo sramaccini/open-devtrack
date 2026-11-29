@@ -45,10 +45,14 @@ The entries are written by hand at each release from the commits ([docs/release.
   `odt_development`, migrations V60 and V61. New API: `GET|POST /api/projects/{key}/connections`,
   `DELETE /api/projects/{key}/connections/{id}`, `GET /api/issues/{key}/development` and its lists, and the
   endpoint of the hosts `POST /api/hooks/development/{id}`, checked by the signature of each host. The links to the
-  host are copied rather than opened until Quadrava opens external addresses from a table (#78).
+  host open in a new tab, `https` only (Quadrava 0.37.0, Q62).
 
 ### Changed
 
+- **Quadrava 0.37.0** (was 0.36.0). In a new issue, choosing a type puts its description template in a description
+  still empty or untouched, and the custom fields change with the type (ADR-32, Q60 and Q61). On an issue,
+  «Apply template» in the «+» menu adds the template to the description, saved only with Save. The rows of the
+  Development panel open their page on the code host (Q62). Closes #74, #75 and #78.
 - **Quadrava 0.36.0** (was 0.35.0): three suggested starts under the empty comment box of an issue («Who is working
   on this…?», «Status update…», «Thanks…»), in English and Italian (Q59).
 - **Issues**: the sections Attachments, Subtasks and Linked work items show their table only when there is something

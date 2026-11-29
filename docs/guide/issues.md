@@ -301,7 +301,8 @@ When the project has a connected repository ([Projects](projects.md#repositories
 **Development** ([ADR-35](../adr-35-development-panel.md)): how many branches, commits and pull requests name it,
 and their lists, the newest first (20 each). A branch belongs to the issue when its name holds the key
 (`WEB-4-the-menu`, `feature/WEB-4`), a commit when its message or its branch does, a pull request when its title
-or its branch does. The rows show what the host sent, as text; «Copy link» copies the address on the host.
+or its branch does. The rows show what the host sent, as text; «Open on the host» opens its page in a new tab, when it is an `https`
+address.
 
 «Create branch» copies `git checkout -b WEB-4-the-menu-does-not-open`, a name made from the key and the summary:
 OpenDevTrack writes nothing to the repositories. Only what happens after the connection is shown; the search finds
@@ -319,7 +320,7 @@ The admins of a project choose, in its tab **Fields by type**, what the issues o
 | Hidden | Reviewer, Team, Start date, Due date, Labels, Story points or Original estimate: not drawn on the issue and in a new issue. The value stays, and the search and the export still have it |
 | Required | Some of the same fields: an issue of the type is not saved without them, and clearing one is refused. A subtask has no story points |
 | Custom fields | The keys of the custom fields of the type, in the order shown; «All the custom fields» keeps every field of the project in its order |
-| Description template | Markdown, up to 10 000 characters: a new issue of the type created without a description starts from it |
+| Description template | Markdown, up to 10 000 characters: a new issue of the type starts from it, and «Apply template» adds it to an issue |
 
 Key, type, parent, priority, assignee, reporter, status and summary are always shown. A type that has never been
 edited shows every field and requires none of them.
@@ -328,5 +329,7 @@ The required fields are checked when the type changes and when an issue moves to
 The story points are checked by Planning when they change. The quick «Create issue» dialog has only type and summary:
 for a type that requires more, it says to create the issue from its project.
 
-For now a new issue shows every custom field of the project, whatever its type. The issue page shows only those of
-its type. The template is applied when the issue is created, not while it is typed: both wait for Quadrava (Q60, Q61).
+A new issue shows the custom fields of the type chosen, and changes them with the type. Choosing a type puts its
+template in the description while it is empty or still holds the template of the type before; a description the
+user wrote stays. On the issue page, «Apply template» in the «+» menu adds the template after the description and
+opens it for editing: nothing is saved until Save.

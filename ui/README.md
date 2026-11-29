@@ -1,7 +1,7 @@
 # OpenDevTrack screens
 
 The front end of OpenDevTrack is this Quadrava project: screens, navigation, themes and translations, as JSON documents
-validated by the schemas of the pinned Quadrava version (0.36.0, ADR-01). No Angular code: the runtime image of Quadrava
+validated by the schemas of the pinned Quadrava version (0.37.0, ADR-01). No Angular code: the runtime image of Quadrava
 loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 | Path | Registry kind | What |
@@ -88,14 +88,14 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 ## Publishing
 
-The Quadrava CLI (`@sramaccini/quadrava-cli@0.36.0`, the version of the runtime) is on GitHub Packages: the `.npmrc`
+The Quadrava CLI (`@sramaccini/quadrava-cli@0.37.0`, the version of the runtime) is on GitHub Packages: the `.npmrc`
 of the repository maps `@sramaccini` there, and npm needs a token with `read:packages` for `npm.pkg.github.com` in
 the user config (`~/.npmrc`; in CI, `NODE_AUTH_TOKEN`). From the root of the repository, with a Keycloak access token
 of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
 
 ```bash
-npx --yes @sramaccini/quadrava-cli@0.36.0 validate ui
-npx --yes @sramaccini/quadrava-cli@0.36.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
+npx --yes @sramaccini/quadrava-cli@0.37.0 validate ui
+npx --yes @sramaccini/quadrava-cli@0.37.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
 ```
 
 The same command publishes to `testing` and `production`: the registry has no protected environments (ADR-12), the
@@ -124,6 +124,15 @@ spaces. `issue-list` shows them in a column.
 `issue-new` and `issue-detail` have «Reviewer» (a lookup of the members, as «Assignee») and «Due date» (a `date` field)
 (ADR-19). `issue-list` and the results of `search` show «Due» and, past it and not done, a badge «Overdue» from the
 field `overdue` of the rows: the `badges` of a Quadrava column colour by value, so the back end gives the value.
+
+## Templates and fields by type
+
+`issue-new` follows the layout of the type chosen (ADR-32): the `onChange` of `type` writes `form.description` with
+the template of the type while the description is empty or still a template (Quadrava 0.37.0, Q60), and
+`issues/newFields` has `params.type` `{{ form.type }}`, so `fieldsFrom` reloads with the type (Q61). In
+`issue-detail`, «Apply template» in the «+» menu is a `set` with `form: "issue-description-form"`, which opens the
+inline editor with the template appended. The tables of the section Development open the pages on the host with a
+row action `externalHref` (Q62).
 
 ## Attachments
 
@@ -154,7 +163,7 @@ change in `brand/` or `brand/pack.json`, rebuild it from a zip of the folder (`z
 
 ```
 cd brand && zip -r ../odt-brand.zip pack.json svg png && cd ..
-npx --yes @sramaccini/quadrava-cli@0.36.0 assets add odt-brand.zip ui
+npx --yes @sramaccini/quadrava-cli@0.37.0 assets add odt-brand.zip ui
 ```
 
 ## Workflow

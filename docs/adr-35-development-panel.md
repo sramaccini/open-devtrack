@@ -87,9 +87,10 @@ the plan towards Jira.
 - **The panel** is `GET /api/issues/{key}/development` (counts, the branch name and its `git checkout -b`, the
   newest 20 of each list) and `GET /api/issues/{key}/development/branches|commits|pull-requests`, one list each,
   for the tables of Quadrava. The issue must be visible (ADR-34) and the user a member.
-- **Links to the host are copied, not opened**: a table of Quadrava 0.36.0 opens only paths of the application,
-  so each row has «Copy link» instead. Temporary, until Quadrava opens an external `https` address from a row
-  (requested, issue #78).
+- **Links to the host open in a new tab**: each row has «Open on the host», a row action with `externalHref`
+  (Quadrava 0.37.0, Q62, issue #78). Only an `https://` address without credentials opens, with
+  `noopener noreferrer`; any other address the host sent leaves the action disabled. From 0.36.0 to 0.37.0 the
+  rows had «Copy link» instead.
 - **The column «Development»** of the search shows the most advanced state: merged, open pull request, commit,
   branch. It is not sortable.
 

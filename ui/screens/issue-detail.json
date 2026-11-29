@@ -469,6 +469,20 @@
                           }
                         }
                       ]
+                    },
+                    {
+                      "id": "item-apply-template",
+                      "label": "{{ t('issues.apply_template', 'Apply template') }}",
+                      "visibleIf": "{{ has(data.issue) && data.issue._perm.edit && has(data.issue.layout) && has(data.issue.layout.template) && data.issue.layout.template != null && data.issue.layout.template != '' }}",
+                      "onClick": [
+                        {
+                          "set": {
+                            "form": "issue-description-form",
+                            "path": "form.description",
+                            "value": "{{ form.description == null || form.description == '' ? data.issue.layout.template : form.description + '\\n\\n' + data.issue.layout.template }}"
+                          }
+                        }
+                      ]
                     }
                   ],
                   "display": "icon"
@@ -3047,15 +3061,10 @@
                   ],
                   "rowActions": [
                     {
-                      "id": "btn-copy-pull-request",
-                      "label": "{{ t('development.copy_link', 'Copy link') }}",
-                      "icon": "link",
-                      "visibleIf": "{{ row.url != null }}",
-                      "onClick": [
-                        {
-                          "copy": "{{ row.url }}"
-                        }
-                      ]
+                      "id": "btn-open-pull-request",
+                      "label": "{{ t('development.open', 'Open on the host') }}",
+                      "icon": "external",
+                      "externalHref": "{{ row.url != null ? row.url : '' }}"
                     }
                   ]
                 },
@@ -3082,15 +3091,10 @@
                   ],
                   "rowActions": [
                     {
-                      "id": "btn-copy-branch",
-                      "label": "{{ t('development.copy_link', 'Copy link') }}",
-                      "icon": "link",
-                      "visibleIf": "{{ row.url != null }}",
-                      "onClick": [
-                        {
-                          "copy": "{{ row.url }}"
-                        }
-                      ]
+                      "id": "btn-open-branch",
+                      "label": "{{ t('development.open', 'Open on the host') }}",
+                      "icon": "external",
+                      "externalHref": "{{ row.url != null ? row.url : '' }}"
                     }
                   ]
                 },
@@ -3120,15 +3124,10 @@
                   ],
                   "rowActions": [
                     {
-                      "id": "btn-copy-commit",
-                      "label": "{{ t('development.copy_link', 'Copy link') }}",
-                      "icon": "link",
-                      "visibleIf": "{{ row.url != null }}",
-                      "onClick": [
-                        {
-                          "copy": "{{ row.url }}"
-                        }
-                      ]
+                      "id": "btn-open-commit",
+                      "label": "{{ t('development.open', 'Open on the host') }}",
+                      "icon": "external",
+                      "externalHref": "{{ row.url != null ? row.url : '' }}"
                     }
                   ]
                 }
