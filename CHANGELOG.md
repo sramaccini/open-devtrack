@@ -32,6 +32,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Changed
 
+- **Quadrava 0.36.0** (was 0.35.0): three suggested starts under the empty comment box of an issue («Who is working
+  on this…?», «Status update…», «Thanks…»), in English and Italian (Q59).
 - **Issues**: the sections Attachments, Subtasks and Linked work items show their table only when there is something
   in it, as in Jira; an empty one shows only its «Add» box.
 - authz-library 2.8.0 (was 2.6.0), with no change to the data or the behaviour of OpenDevTrack.

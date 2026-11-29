@@ -102,7 +102,8 @@ meantime, saving says so: reload it and make the change again, so that no change
 ### Comments and mentions
 
 Every member sees the comments, and the developers and admins write them. A comment takes the same simple formatting
-as the description, and Ctrl+Enter publishes it.
+as the description, and Ctrl+Enter publishes it. Under the empty box, «Who is working on this…?», «Status update…» and
+«Thanks…» start one, as in Jira: a click puts their text in the box, ready to be completed, and publishes nothing.
 
 Typing `@` offers the members of the project: a comment that names one with `@username` *mentions* them. They get a
 message ([Notifications](notifications.md)) and start watching the issue. A name that is not a member stays plain

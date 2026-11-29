@@ -957,6 +957,20 @@
                     "valueField": "username",
                     "labelField": "username"
                   },
+                  "starters": [
+                    {
+                      "label": "{{ t('issues.starter_who', 'Who is working on this…?') }}",
+                      "text": "{{ t('issues.starter_who_text', 'Who is working on this? ') }}"
+                    },
+                    {
+                      "label": "{{ t('issues.starter_status', 'Status update…') }}",
+                      "text": "{{ t('issues.starter_status_text', 'Status update: ') }}"
+                    },
+                    {
+                      "label": "{{ t('issues.starter_thanks', 'Thanks…') }}",
+                      "text": "{{ t('issues.starter_thanks_text', 'Thanks, ') }}"
+                    }
+                  ],
                   "onPost": [
                     {
                       "call": "postComment",
