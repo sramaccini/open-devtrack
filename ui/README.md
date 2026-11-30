@@ -83,7 +83,7 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   (`currentBy: "screen"`). Under it, the `box` `project-bar` holds only the `menuButton` «…» of the settings, for
   `data.project._perm.edit` (a bar of links holds no menu: Q67, #86). A project opens on `project-summary`, which reads
   `reports/overview`, `reports/breakdown` (one data source per `by`) and `reports/activity` (a `comments` feed by day,
-  with `item`), with `state.assignee` as the filter.
+  with `item`), with `state.assignee` as the filter; its parts are two `box` columns in a `grid`, as a grid stretches the cells of a row.
 - **Lanes of a board** (Quadrava 0.22.0, Q38): `board` has `moveAcrossLanes`; `moveIf` lets a card change lane
   only with `row._perm.lane` (`odt.issue.edit`), written as a change (`lane == fromLane || …`), and `onMove` asks
   for confirmation with `laneLabel` before sending `lane` (empty for the lane of nobody, null when it stays).

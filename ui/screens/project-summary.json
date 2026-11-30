@@ -184,142 +184,158 @@
       "columns": 2,
       "components": [
         {
-          "id": "section-status",
-          "type": "section",
-          "title": "{{ t('summary.status_overview', 'Status overview') }}",
+          "id": "summary-left",
+          "type": "box",
+          "direction": "column",
+          "gap": "medium",
           "components": [
             {
-              "id": "chart-status",
-              "type": "chart",
-              "kind": "pie",
-              "format": "number",
-              "source": "byStatus",
-              "categoryField": "value",
-              "categoryKey": "values.status",
-              "series": [
+              "id": "section-status",
+              "type": "section",
+              "title": "{{ t('summary.status_overview', 'Status overview') }}",
+              "components": [
                 {
-                  "field": "count",
-                  "label": "{{ t('summary.issues', 'Issues') }}"
-                }
-              ],
-              "centerLabel": "{{ t('summary.work_items', 'Work items') }}"
-            }
-          ]
-        },
-        {
-          "id": "section-activity",
-          "type": "section",
-          "title": "{{ t('summary.recent_activity', 'Recent activity') }}",
-          "components": [
-            {
-              "id": "activity-feed",
-              "type": "comments",
-              "source": "activity",
-              "kindField": "kind",
-              "textField": "text",
-              "authorField": "author",
-              "dateField": "at",
-              "changes": {
-                "fieldKey": "values.issue_field",
-                "valueKey": "values"
-              },
-              "order": "desc",
-              "groupBy": "day",
-              "item": {
-                "label": "{{ row.key + ' ' + row.summary }}",
-                "navigate": "issue-detail",
-                "params": {
-                  "key": "{{ row.key }}"
-                },
-                "statusField": "status",
-                "valueKey": "values.status"
-              }
-            }
-          ]
-        },
-        {
-          "id": "section-priority",
-          "type": "section",
-          "title": "{{ t('summary.priority_breakdown', 'Priority breakdown') }}",
-          "components": [
-            {
-              "id": "chart-priority",
-              "type": "chart",
-              "kind": "bar",
-              "format": "number",
-              "source": "byPriority",
-              "categoryField": "value",
-              "categoryKey": "values.priority",
-              "series": [
-                {
-                  "field": "count",
-                  "label": "{{ t('summary.issues', 'Issues') }}"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "section-types",
-          "type": "section",
-          "title": "{{ t('summary.types_of_work', 'Types of work') }}",
-          "components": [
-            {
-              "id": "types-table",
-              "type": "table",
-              "source": "byType",
-              "columns": [
-                {
-                  "field": "value",
-                  "label": "{{ t('issues.type', 'Type') }}",
-                  "valueKey": "values.issue_type"
-                },
-                {
-                  "field": "count",
-                  "label": "{{ t('summary.issues', 'Issues') }}",
+                  "id": "chart-status",
+                  "type": "chart",
+                  "kind": "pie",
                   "format": "number",
-                  "decimals": 0
-                },
-                {
-                  "field": "percent",
-                  "label": "{{ t('summary.distribution', 'Distribution') }}",
-                  "format": "progress",
-                  "decimals": 0
+                  "source": "byStatus",
+                  "categoryField": "value",
+                  "categoryKey": "values.status",
+                  "series": [
+                    {
+                      "field": "count",
+                      "label": "{{ t('summary.issues', 'Issues') }}"
+                    }
+                  ],
+                  "centerLabel": "{{ t('summary.work_items', 'Work items') }}"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "id": "section-workload",
-          "type": "section",
-          "title": "{{ t('summary.team_workload', 'Team workload') }}",
-          "components": [
-            {
-              "id": "workload-help",
-              "type": "text",
-              "text": "{{ t('summary.unassigned_help', 'An empty assignee: the issues assigned to nobody.') }}"
             },
             {
-              "id": "workload-table",
-              "type": "table",
-              "source": "byAssignee",
-              "columns": [
+              "id": "section-priority",
+              "type": "section",
+              "title": "{{ t('summary.priority_breakdown', 'Priority breakdown') }}",
+              "components": [
                 {
-                  "field": "value",
-                  "label": "{{ t('issues.assignee', 'Assignee') }}"
-                },
-                {
-                  "field": "count",
-                  "label": "{{ t('summary.issues', 'Issues') }}",
+                  "id": "chart-priority",
+                  "type": "chart",
+                  "kind": "bar",
                   "format": "number",
-                  "decimals": 0
+                  "source": "byPriority",
+                  "categoryField": "value",
+                  "categoryKey": "values.priority",
+                  "series": [
+                    {
+                      "field": "count",
+                      "label": "{{ t('summary.issues', 'Issues') }}"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "section-types",
+              "type": "section",
+              "title": "{{ t('summary.types_of_work', 'Types of work') }}",
+              "components": [
+                {
+                  "id": "types-table",
+                  "type": "table",
+                  "source": "byType",
+                  "columns": [
+                    {
+                      "field": "value",
+                      "label": "{{ t('issues.type', 'Type') }}",
+                      "valueKey": "values.issue_type"
+                    },
+                    {
+                      "field": "count",
+                      "label": "{{ t('summary.issues', 'Issues') }}",
+                      "format": "number",
+                      "decimals": 0
+                    },
+                    {
+                      "field": "percent",
+                      "label": "{{ t('summary.distribution', 'Distribution') }}",
+                      "format": "progress",
+                      "decimals": 0
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "section-workload",
+              "type": "section",
+              "title": "{{ t('summary.team_workload', 'Team workload') }}",
+              "components": [
+                {
+                  "id": "workload-help",
+                  "type": "text",
+                  "text": "{{ t('summary.unassigned_help', 'An empty assignee: the issues assigned to nobody.') }}"
                 },
                 {
-                  "field": "percent",
-                  "label": "{{ t('summary.distribution', 'Distribution') }}",
-                  "format": "progress",
-                  "decimals": 0
+                  "id": "workload-table",
+                  "type": "table",
+                  "source": "byAssignee",
+                  "columns": [
+                    {
+                      "field": "value",
+                      "label": "{{ t('issues.assignee', 'Assignee') }}"
+                    },
+                    {
+                      "field": "count",
+                      "label": "{{ t('summary.issues', 'Issues') }}",
+                      "format": "number",
+                      "decimals": 0
+                    },
+                    {
+                      "field": "percent",
+                      "label": "{{ t('summary.distribution', 'Distribution') }}",
+                      "format": "progress",
+                      "decimals": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "summary-right",
+          "type": "box",
+          "direction": "column",
+          "gap": "medium",
+          "components": [
+            {
+              "id": "section-activity",
+              "type": "section",
+              "title": "{{ t('summary.recent_activity', 'Recent activity') }}",
+              "components": [
+                {
+                  "id": "activity-feed",
+                  "type": "comments",
+                  "source": "activity",
+                  "kindField": "kind",
+                  "textField": "text",
+                  "authorField": "author",
+                  "dateField": "at",
+                  "changes": {
+                    "fieldKey": "values.issue_field",
+                    "valueKey": "values"
+                  },
+                  "order": "desc",
+                  "groupBy": "day",
+                  "item": {
+                    "label": "{{ row.key + ' ' + row.summary }}",
+                    "navigate": "issue-detail",
+                    "params": {
+                      "key": "{{ row.key }}"
+                    },
+                    "statusField": "status",
+                    "valueKey": "values.status"
+                  }
                 }
               ]
             }

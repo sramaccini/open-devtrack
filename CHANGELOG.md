@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Summary** of a project: Status overview keeps its own height, rather than that of Recent activity next to it; the
+  parts are in two columns, Recent activity on the right.
+
 ## [1.0.0-rc.13] - 2026-11-30
 
 ### Added
