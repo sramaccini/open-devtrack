@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.14] - 2026-11-30
+
 ### Changed
 
 - **The bar of a project** holds its «…» (Settings, Administration log, Webhooks) at its end, rather than a button
@@ -20,9 +22,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Upgrading
 
-- The Quadrava runtime and CLI move to 0.40.0 (`ghcr.io/sramaccini/quadrava-runtime:0.40.0`); the schema of the
-  navigation lets a bar of links be an object with `items`, `more` and `moreLabel` (0.39.0), and `comments` takes
-  `maxHeight`; the contracts are unchanged.
+From 1.0.0-rc.13: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.40.0,
+whose schema of the navigation lets a bar of links be an object with `items`, `more` and `moreLabel` (0.39.0), and
+whose `comments` takes `maxHeight`; the contracts are unchanged. There are no migrations, and the search documents
+need no rebuild.
 
 ## [1.0.0-rc.13] - 2026-11-30
 
