@@ -11,8 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The user in the read model of the reports (ADR-24, O13): the assignee and the reporter become the pseudonym; nothing
- * to export.
+ * The user in the read model of the reports (ADR-24, O13): the assignee, the reporter and the author of the work logs
+ * (ADR-36) become the pseudonym; nothing to export, the work logs are exported by {@code collaboration}.
  */
 @Component
 class ReportingPersonalData implements PersonalData {
@@ -33,6 +33,11 @@ class ReportingPersonalData implements PersonalData {
         jdbc.update("UPDATE odt_reporting.issue_state SET assignee = ? WHERE tenant_id = ? AND assignee = ?",
                 pseudonym, s.tenantId(), s.username());
         jdbc.update("UPDATE odt_reporting.issue_state SET reporter = ? WHERE tenant_id = ? AND reporter = ?",
+                pseudonym, s.tenantId(), s.username());
+        jdbc.update("""
+                UPDATE odt_reporting.worklog_day w SET author = ?
+                FROM odt_reporting.issue_state s
+                WHERE s.issue_id = w.issue_id AND s.tenant_id = ? AND w.author = ?""",
                 pseudonym, s.tenantId(), s.username());
     }
 }

@@ -137,7 +137,7 @@ class WorkLogController {
                 checked.started(now), checked.minutes(), checked.comment(), now));
         issues.logWork(issue.get().id(), w.minutes(), checked.remaining(), now);
         events.publishEvent(new WorkLogged(w.id(), issue.get().id(), issue.get().projectId(), issue.get().key(),
-                user.username(), now, w.minutes()));
+                user.username(), now, w.minutes(), w.author(), w.startedAt()));
         return ResponseEntity.status(HttpStatus.CREATED).body(view(shown.view(w, permissions)));
     }
 
@@ -174,7 +174,7 @@ class WorkLogController {
         IssueRef issue = found.get().issue();
         issues.logWork(issue.id(), w.minutes() - before, checked.remaining(), now);
         events.publishEvent(new WorkLogChanged(w.id(), issue.id(), issue.projectId(), issue.key(), user.username(), now,
-                w.minutes()));
+                w.minutes(), w.author(), w.startedAt()));
         return ResponseEntity.ok(view(shown.view(w, found.get().permissions())));
     }
 
@@ -196,7 +196,7 @@ class WorkLogController {
         IssueRef issue = found.get().issue();
         issues.logWork(issue.id(), -w.minutes(), null, now);
         events.publishEvent(new WorkLogDeleted(w.id(), issue.id(), issue.projectId(), issue.key(), user.username(), now,
-                w.minutes()));
+                w.minutes(), w.author(), w.startedAt()));
         return ResponseEntity.noContent().build();
     }
 

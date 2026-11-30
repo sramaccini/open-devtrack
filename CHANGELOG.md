@@ -13,6 +13,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Lanes by team** on a board (ADR-31), next to assignee, priority and type: one row per team, and a card moved to
   another row takes its team («No group» takes it away), after a confirmation. The cards of the API have `team`.
   Migration V63.
+- **Time reports** on the dashboard of a project (ADR-36): Time tracking of a sprint (each issue with its original
+  estimate, the time logged in all and during the sprint and the remaining estimate, in hours with totals, the
+  largest gap first and the issues over their estimate highlighted) and Logged time (hours per person and week, the
+  last 8 weeks). Every member sees them, counting the issues they see. API
+  `GET /api/projects/{key}/reports/time-tracking?sprint=` and `/reports/logged-time`. The events of the work logs
+  carry their `author` and `startedAt`.
 
 ### Fixed
 
@@ -25,6 +31,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 - The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
   the totals by level, from the data already there; nothing to rebuild.
 - The migration `V63` lets the lanes of a board follow the team.
+- The migration `V64` adds the estimates of the issues, the issues of each sprint and the work logs by day to the
+  read model of the reports, from the data already there; nothing to rebuild. The issues of a sprint completed
+  before it are those that ended it, done or carried.
 
 ## [1.0.0-rc.12] - 2026-11-29
 

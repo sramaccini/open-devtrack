@@ -36,8 +36,11 @@ Below them:
 | Velocity | The points committed at the start and the points done, for the last six completed sprints |
 | Cumulative flow | The issues per status category, day by day, for the last 30 days |
 | Created vs resolved | The issues created and resolved each day, for the last 30 days |
+| Time tracking | The issues of a sprint with their original estimate, the time logged on them in all and during the sprint, and the remaining estimate, in hours, with the totals. «Sprint» picks one, as for the burndown. The issue furthest beyond its estimate comes first, and an issue whose logged and remaining time exceed its original estimate is highlighted |
+| Logged time | The hours each person logged on the issues of the project, week by week (from Monday), for the last 8 weeks, grouped by person with the total of each. Grouped by week instead, it gives the total of each week |
 
 The days are counted in the time zone of the installation. The reports are updated a moment after each change, and
 once every night for the days with no change. They count only the issues you see: those of a security level you are
 not in are left out ([Issues](issues.md)). In the burndown, velocity and cumulative flow, an issue you see only as
-its reporter or assignee is left out too.
+its reporter or assignee is left out too. The time reports count the work logged on the issues you see, those of
+their level too; a work log counts on the day it started.

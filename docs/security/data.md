@@ -35,7 +35,7 @@ drawn as restricted Markdown, never as HTML; a file is always downloaded, never 
 | Notification preferences | Personal | PostgreSQL `odt_notification.preference` | Volume encryption | Until changed |
 | Search read model (copies of the texts) | Project, Personal | PostgreSQL `odt_search.issue_doc` | Volume encryption | With the issue |
 | Saved filters | Project, Personal (owner) | PostgreSQL `odt_search.filter` | Volume encryption | Until removed |
-| Report read models: the state of each issue (its assignee, reporter and security level) and the daily totals, with their parts by security level | Project, Personal | PostgreSQL `odt_reporting` | Volume encryption | Until the project is removed |
+| Report read models: the state of each issue (its assignee, reporter, security level and estimates), the daily totals with their parts by security level, the issues of each sprint, and the work logs by day with their author (ADR-36) | Project, Personal | PostgreSQL `odt_reporting` | Volume encryption | Until the project is removed |
 | Webhooks: address and secret | Project, Secret | PostgreSQL `odt_integration.webhook` | The secret encrypted with `ODT_SECRET_KEY` (AES-GCM, ADR-23) or by the transit engine of Vault (ADR-24) | Until removed |
 | Webhook deliveries: the body sent, the status and the last error | Project, Personal | PostgreSQL `odt_integration.delivery` | Volume encryption | 30 days |
 | Events between modules | Project | PostgreSQL `odt.event_publication` | Volume encryption | Deleted once handled |

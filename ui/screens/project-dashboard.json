@@ -40,6 +40,15 @@
     },
     "createdResolved": {
       "ref": "reports/createdResolved"
+    },
+    "timeTracking": {
+      "ref": "reports/timeTracking",
+      "params": {
+        "sprint": "{{ has(state.timeSprint) ? state.timeSprint : null }}"
+      }
+    },
+    "loggedTime": {
+      "ref": "reports/loggedTime"
     }
   },
   "components": [
@@ -229,6 +238,143 @@
                 }
               ],
               "caption": "{{ t('reports.created_resolved_caption', 'Issues created and resolved per day, last 30 days') }}"
+            }
+          ]
+        },
+        {
+          "id": "section-time-tracking",
+          "type": "section",
+          "span": 2,
+          "title": "{{ t('reports.time_tracking', 'Time tracking') }}",
+          "components": [
+            {
+              "id": "time-tracking-sprint",
+              "type": "input",
+              "bind": "state.timeSprint",
+              "field": {
+                "name": "timeSprint",
+                "type": "lookup",
+                "label": "{{ t('reports.burndown_sprint', 'Sprint') }}",
+                "width": "m",
+                "tooltip": "{{ t('reports.burndown_sprint_help', 'Empty: the active sprint, or the last one') }}",
+                "lookup": {
+                  "source": "sprints",
+                  "valueField": "id",
+                  "labelField": "name",
+                  "minChars": 0
+                }
+              }
+            },
+            {
+              "id": "table-time-tracking",
+              "type": "dataTable",
+              "source": "timeTracking",
+              "columns": [
+                {
+                  "field": "key",
+                  "label": "{{ t('issues.key', 'Key') }}",
+                  "onClick": [
+                    {
+                      "navigate": "issue-detail",
+                      "params": {
+                        "key": "{{ params.key }}",
+                        "issue": "{{ row.key }}"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "field": "summary",
+                  "label": "{{ t('issues.summary', 'Summary') }}"
+                },
+                {
+                  "field": "originalHours",
+                  "label": "{{ t('reports.original_hours', 'Original estimate (h)') }}",
+                  "format": "number",
+                  "decimals": 2,
+                  "aggregate": "sum",
+                  "sortable": true
+                },
+                {
+                  "field": "spentHours",
+                  "label": "{{ t('reports.spent_hours', 'Logged (h)') }}",
+                  "format": "number",
+                  "decimals": 2,
+                  "aggregate": "sum",
+                  "sortable": true
+                },
+                {
+                  "field": "spentInSprintHours",
+                  "label": "{{ t('reports.spent_in_sprint_hours', 'Logged in the sprint (h)') }}",
+                  "format": "number",
+                  "decimals": 2,
+                  "aggregate": "sum",
+                  "sortable": true
+                },
+                {
+                  "field": "remainingHours",
+                  "label": "{{ t('reports.remaining_hours', 'Remaining (h)') }}",
+                  "format": "number",
+                  "decimals": 2,
+                  "aggregate": "sum",
+                  "sortable": true
+                }
+              ],
+              "highlight": {
+                "when": "{{ row.over }}",
+                "label": "{{ t('reports.over_estimate', 'Over estimate') }}"
+              },
+              "pageSize": 20
+            },
+            {
+              "id": "time-tracking-caption",
+              "type": "text",
+              "text": "{{ t('reports.time_tracking_caption', 'The issues of the chosen sprint, else of the active or the last one, in hours: the largest gap from the estimate first, highlighted when logged and remaining exceed the original estimate') }}"
+            }
+          ]
+        },
+        {
+          "id": "section-logged-time",
+          "type": "section",
+          "span": 2,
+          "title": "{{ t('reports.logged_time', 'Logged time') }}",
+          "components": [
+            {
+              "id": "table-logged-time",
+              "type": "dataTable",
+              "source": "loggedTime",
+              "columns": [
+                {
+                  "field": "author",
+                  "label": "{{ t('reports.person', 'Person') }}",
+                  "groupable": true,
+                  "sortable": true
+                },
+                {
+                  "field": "week",
+                  "label": "{{ t('reports.week', 'Week from') }}",
+                  "format": "date",
+                  "groupable": true,
+                  "sortable": true
+                },
+                {
+                  "field": "hours",
+                  "label": "{{ t('reports.hours', 'Hours') }}",
+                  "format": "number",
+                  "decimals": 2,
+                  "aggregate": "sum",
+                  "sortable": true
+                }
+              ],
+              "groupBy": [
+                "author"
+              ],
+              "pageSize": 30
+            },
+            {
+              "id": "logged-time-caption",
+              "type": "text",
+              "text": "{{ t('reports.logged_time_caption', 'Hours logged per person and week on the issues you see, last 8 weeks; group by week for the totals of each week') }}"
             }
           ]
         }

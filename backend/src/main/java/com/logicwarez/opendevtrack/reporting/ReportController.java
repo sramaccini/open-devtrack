@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The reports of a project (ADR-17) for its dashboard: indicators, burndown, velocity, cumulative flow, created vs
- * resolved. For the members of the project (and the admin of the tenant), counting the issues they see (ADR-34).
+ * resolved, time tracking of a sprint and logged time (ADR-36). For the members of the project (and the admin of the tenant), counting the issues they see (ADR-34).
  */
 @RestController
 @PreAuthorize("hasAuthority('odt.project.browse')")
@@ -71,6 +71,26 @@ class ReportController {
             return Problems.badRequest("Not a sprint: " + sprint);
         }
         return of(key, (p, seen) -> reports.burndown(p.id(), sprintId, seen));
+    }
+
+    @ApiDoc(value = "Time tracking of a sprint: its issues with estimates and time logged (the active one, else the last)",
+            answer = Map.class, list = true, project = "odt.issue.browse")
+    @GetMapping("/api/projects/{key}/reports/time-tracking")
+    ResponseEntity<?> timeTracking(@PathVariable String key, @RequestParam(required = false) String sprint) {
+        UUID sprintId;
+        try {
+            sprintId = sprint == null || sprint.isBlank() ? null : UUID.fromString(sprint);
+        } catch (IllegalArgumentException e) {
+            return Problems.badRequest("Not a sprint: " + sprint);
+        }
+        return of(key, (p, seen) -> reports.timeTracking(p.id(), sprintId, seen));
+    }
+
+    @ApiDoc(value = "The time logged per person and week, the last 8 weeks",
+            answer = Map.class, list = true, project = "odt.issue.browse")
+    @GetMapping("/api/projects/{key}/reports/logged-time")
+    ResponseEntity<?> loggedTime(@PathVariable String key) {
+        return of(key, (p, seen) -> reports.loggedTime(p.id(), seen));
     }
 
     @ApiDoc(value = "The points committed and done in the last sprints",

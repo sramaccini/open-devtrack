@@ -11,24 +11,31 @@ import static org.jooq.impl.DSL.sum;
 import static org.jooq.impl.DSL.trueCondition;
 
 import com.logicwarez.opendevtrack.access.SecurityLevels;
+import com.logicwarez.opendevtrack.issue.Issues;
+import com.logicwarez.opendevtrack.reporting.Tables.Member;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
 import com.logicwarez.opendevtrack.reporting.Tables.ResultPart;
 import com.logicwarez.opendevtrack.reporting.Tables.Snapshot;
 import com.logicwarez.opendevtrack.reporting.Tables.SnapshotPart;
 import com.logicwarez.opendevtrack.reporting.Tables.State;
+import com.logicwarez.opendevtrack.reporting.Tables.WorkLog;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -42,7 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The reports of a project (ADR-17), all from the rows of {@code odt_reporting}: nothing is computed from the tables of
  * other modules when a report is opened. A day with no snapshot takes the one before (the nightly job had not run).
- * They count what the user sees ({@link Seen}, ADR-34).
+ * They count what the user sees ({@link Seen}, ADR-34). The time reports (ADR-36) read the key and the summary of the
+ * issues they list through {@link Issues}.
  */
 @Service
 @Transactional(readOnly = true)
@@ -50,12 +58,15 @@ class Reports {
 
     static final int DAYS = 30;
     static final int SPRINTS = 6;
+    static final int WEEKS = 8;
 
     private final DSLContext sql;
+    private final Issues issues;
     private final ZoneId zone;
 
-    Reports(DSLContext sql, @Value("${odt.reporting.zone:UTC}") String zone) {
+    Reports(DSLContext sql, Issues issues, @Value("${odt.reporting.zone:UTC}") String zone) {
         this.sql = sql;
+        this.issues = issues;
         this.zone = ZoneId.of(zone);
     }
 
@@ -181,13 +192,7 @@ class Reports {
      * points committed at the start to zero on its last day. The active sprint when none is given, else the last one.
      */
     List<Map<String, Object>> burndown(UUID projectId, UUID sprintId, Seen seen) {
-        Optional<Record> sprint = sprintId == null
-                ? active(projectId).or(() -> sql.select(Result.ALL).from(Result.TABLE)
-                        .where(Result.PROJECT_ID.eq(projectId)).orderBy(Result.COMPLETED_AT.desc().nullsLast())
-                        .limit(1).fetchOptional().map(r -> (Record) r))
-                : sql.select(Result.ALL).from(Result.TABLE)
-                        .where(Result.PROJECT_ID.eq(projectId)).and(Result.SPRINT_ID.eq(sprintId))
-                        .fetchOptional().map(r -> (Record) r);
+        Optional<Record> sprint = sprint(projectId, sprintId);
         if (sprint.isEmpty()) {
             return List.of();
         }
@@ -290,6 +295,105 @@ class Reports {
             days.add(row);
         }
         return days;
+    }
+
+    /** The sprint given, else the active one, else the last completed. */
+    private Optional<Record> sprint(UUID projectId, UUID sprintId) {
+        return sprintId == null
+                ? active(projectId).or(() -> sql.select(Result.ALL).from(Result.TABLE)
+                        .where(Result.PROJECT_ID.eq(projectId)).orderBy(Result.COMPLETED_AT.desc().nullsLast())
+                        .limit(1).fetchOptional().map(r -> (Record) r))
+                : sql.select(Result.ALL).from(Result.TABLE)
+                        .where(Result.PROJECT_ID.eq(projectId)).and(Result.SPRINT_ID.eq(sprintId))
+                        .fetchOptional().map(r -> (Record) r);
+    }
+
+    /**
+     * Time tracking of a sprint (ADR-36), the active one when none is given, else the last: each of its issues the user
+     * sees, with the original and the remaining estimate and the time logged on it, in all and during the sprint; the
+     * largest gap first (spent and remaining beyond the original), {@code over} when they exceed the original estimate.
+     * Minutes, and hours for the totals of the table.
+     */
+    List<Map<String, Object>> timeTracking(UUID projectId, UUID sprintId, Seen seen) {
+        Optional<Record> sprint = sprint(projectId, sprintId);
+        if (sprint.isEmpty()) {
+            return List.of();
+        }
+        Record s = sprint.get();
+        LocalDate start = s.get(Result.STARTS_ON);
+        LocalDate last = s.get(Result.COMPLETED_AT) == null ? today()
+                : s.get(Result.COMPLETED_AT).atZoneSameInstant(zone).toLocalDate();
+        Map<UUID, Integer[]> estimates = new LinkedHashMap<>();
+        sql.select(State.ISSUE_ID, State.ORIGINAL_ESTIMATE, State.REMAINING_ESTIMATE)
+                .from(Member.TABLE).join(State.TABLE).on(State.ISSUE_ID.eq(Member.ISSUE_ID))
+                .where(Member.SPRINT_ID.eq(s.get(Result.SPRINT_ID))).and(seen.issues())
+                .forEach(r -> estimates.put(r.value1(), new Integer[] {r.value2(), r.value3()}));
+        if (estimates.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, int[]> spent = new HashMap<>();
+        sql.select(WorkLog.ISSUE_ID, sum(WorkLog.MINUTES),
+                        sum(WorkLog.MINUTES).filterWhere(WorkLog.DAY.between(start, last)))
+                .from(WorkLog.TABLE).where(WorkLog.ISSUE_ID.in(estimates.keySet()))
+                .groupBy(WorkLog.ISSUE_ID)
+                .forEach(r -> spent.put(r.value1(), new int[] {r.get(1, Integer.class),
+                        r.get(2, Integer.class) == null ? 0 : r.get(2, Integer.class)}));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        estimates.forEach((issueId, e) -> issues.document(issueId).ifPresent(issue -> {
+            Integer original = e[0];
+            Integer remaining = e[1];
+            int[] logged = spent.getOrDefault(issueId, new int[2]);
+            int gap = logged[0] + (remaining == null ? 0 : remaining) - (original == null ? 0 : original);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", issue.key());
+            row.put("summary", issue.summary());
+            row.put("originalEstimate", original);
+            row.put("timeSpent", logged[0]);
+            row.put("timeSpentInSprint", logged[1]);
+            row.put("remainingEstimate", remaining);
+            row.put("originalHours", hours(original));
+            row.put("spentHours", hours(logged[0]));
+            row.put("spentInSprintHours", hours(logged[1]));
+            row.put("remainingHours", hours(remaining));
+            row.put("gap", gap);
+            row.put("over", original != null && gap > 0);
+            rows.add(row);
+        }));
+        rows.sort(Comparator.comparing((Map<String, Object> r) -> (Integer) r.get("gap")).reversed());
+        return rows;
+    }
+
+    /**
+     * Logged time (ADR-36): the minutes each person logged on the issues of the project the user sees, week by week
+     * (from Monday, in the zone of the reports), the last 8 weeks with this one; a row per person and week with time
+     * logged, by person and then by week.
+     */
+    List<Map<String, Object>> loggedTime(UUID projectId, Seen seen) {
+        LocalDate first = today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(WEEKS - 1);
+        Map<String, Map<LocalDate, Integer>> byAuthor = new TreeMap<>();
+        sql.select(WorkLog.AUTHOR, WorkLog.DAY, sum(WorkLog.MINUTES))
+                .from(WorkLog.TABLE).join(State.TABLE).on(State.ISSUE_ID.eq(WorkLog.ISSUE_ID))
+                .where(State.PROJECT_ID.eq(projectId)).and(seen.issues())
+                .and(WorkLog.DAY.between(first, today()))
+                .groupBy(WorkLog.AUTHOR, WorkLog.DAY)
+                .forEach(r -> byAuthor.computeIfAbsent(r.value1(), a -> new TreeMap<>())
+                        .merge(r.value2().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                                r.get(2, Integer.class), Integer::sum));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        byAuthor.forEach((author, weeks) -> weeks.forEach((week, minutes) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("author", author);
+            row.put("week", week);
+            row.put("minutes", minutes);
+            row.put("hours", hours(minutes));
+            rows.add(row);
+        }));
+        return rows;
+    }
+
+    private static BigDecimal hours(Integer minutes) {
+        return minutes == null ? null
+                : BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
     }
 
     private Optional<Record> active(UUID projectId) {

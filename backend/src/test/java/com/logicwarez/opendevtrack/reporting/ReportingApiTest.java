@@ -19,11 +19,13 @@ import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
 import jakarta.servlet.Filter;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -100,6 +102,7 @@ class ReportingApiTest {
                 + "odt_agile.sprint, odt_agile.sprint_issue, odt_agile.board, odt_agile.board_column, "
                 + "odt_search.issue_doc, odt_search.filter, odt_reporting.issue_state, odt_reporting.daily_snapshot, "
                 + "odt_reporting.sprint_result, odt_reporting.daily_snapshot_level, odt_reporting.sprint_result_level, "
+                + "odt_reporting.worklog_day, odt_reporting.sprint_issue, odt_collaboration.worklog, "
                 + "odt_access.security_level CASCADE");
         for (String project : List.of("ODT", "WEB")) {
             mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"" + project + "\",\"name\":\"" + project + "\"}"))
@@ -263,6 +266,70 @@ class ReportingApiTest {
         assertThat(read(luisa, reports + "velocity", "$"))
                 .isEqualTo(List.of(Map.of("sprint", "ODT Sprint 1", "committed", 5, "done", 0)));
         assertThat(read(luisa, reports + "burndown?sprint=" + sprint, "$[0].remaining")).isEqualTo(5);
+    }
+
+    private void estimate(String key, String original) throws Exception {
+        String body = mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(patch("/api/issues/" + key), mario).content("{\"originalEstimate\":\"" + original
+                        + "\",\"version\":" + JsonPath.read(body, "$.version") + "}"))
+                .andExpect(status().isOk());
+    }
+
+    private String logWork(String key, String spent) throws Exception {
+        return JsonPath.read(mvc.perform(as(post("/api/issues/" + key + "/worklogs"), mario)
+                        .content("{\"timeSpent\":\"" + spent + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    @Test
+    void theTimeReportsCountTheWorkOnTheIssuesTheUserSees() throws Exception {
+        String reports = "/api/projects/ODT/reports/";
+        assertThat(read(mario, reports + "time-tracking", "$")).isEqualTo(List.of());
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
+        String body = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(patch("/api/issues/ODT-2"), mario).content(
+                        "{\"securityLevel\":\"Staff\",\"version\":" + JsonPath.read(body, "$.version") + "}"))
+                .andExpect(status().isOk());
+        estimate("ODT-1", "4h");
+        estimate("ODT-2", "2h");
+        await(() -> count("SELECT count(*) FROM odt_reporting.issue_state WHERE original_estimate IS NOT NULL") == 2);
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), mario).content("{}"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        moveTo("ODT-1", sprint);
+        moveTo("ODT-2", sprint);
+        mvc.perform(as(post("/api/sprints/" + sprint + "/start"), mario)
+                        .content("{\"startsOn\":\"" + today + "\",\"endsOn\":\"" + today.plusDays(7) + "\"}"))
+                .andExpect(status().isOk());
+        await(() -> count("SELECT count(*) FROM odt_reporting.sprint_issue") == 2);
+        logWork("ODT-1", "1h 30m");
+        logWork("ODT-2", "3h");
+        String other = logWork("ODT-3", "1h");
+        await(() -> count("SELECT count(*) FROM odt_reporting.worklog_day") == 3);
+        TestInfrastructure.awaitListeners(jdbc);
+        // ODT-2 went beyond its estimate: it comes first. luisa is not in the level Staff of ODT-2.
+        assertThat(read(mario, reports + "time-tracking", "$[*].key")).isEqualTo(List.of("ODT-2", "ODT-1"));
+        assertThat(read(mario, reports + "time-tracking", "$[*].over")).isEqualTo(List.of(true, false));
+        assertThat(read(mario, reports + "time-tracking", "$[0].timeSpent")).isEqualTo(180);
+        assertThat(read(mario, reports + "time-tracking", "$[0].timeSpentInSprint")).isEqualTo(180);
+        assertThat(read(mario, reports + "time-tracking", "$[0].originalEstimate")).isEqualTo(120);
+        assertThat(read(mario, reports + "time-tracking", "$[1].spentHours")).isEqualTo(1.5);
+        assertThat(read(luisa, reports + "time-tracking?sprint=" + sprint, "$[*].key")).isEqualTo(List.of("ODT-1"));
+        String week = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString();
+        assertThat(read(mario, reports + "logged-time", "$"))
+                .isEqualTo(List.of(Map.of("author", "mario", "week", week, "minutes", 330, "hours", 5.5)));
+        assertThat(read(luisa, reports + "logged-time", "$[0].minutes")).isEqualTo(150);
+        mvc.perform(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/api/issues/ODT-3/worklogs/" + other), mario)).andExpect(status().isNoContent());
+        await(() -> count("SELECT count(*) FROM odt_reporting.worklog_day") == 2);
+        assertThat(read(luisa, reports + "logged-time", "$[0].minutes")).isEqualTo(90);
+        // The sprint completed: its issues stay those of its end, though they go back to the backlog.
+        mvc.perform(as(post("/api/sprints/" + sprint + "/complete"), mario).content("{\"moveTo\":\"backlog\"}"))
+                .andExpect(status().isOk());
+        await(() -> count("SELECT count(*) FROM odt_reporting.sprint_result WHERE completed_at IS NOT NULL") == 1);
+        TestInfrastructure.awaitListeners(jdbc);
+        assertThat(read(mario, reports + "time-tracking?sprint=" + sprint, "$[*].key")).isEqualTo(List.of("ODT-2", "ODT-1"));
+        mvc.perform(as(get(reports + "time-tracking?sprint=x"), luisa)).andExpect(status().isBadRequest());
     }
 
     @Test

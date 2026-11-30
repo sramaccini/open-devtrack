@@ -39,6 +39,8 @@ final class Tables {
         static final Field<LocalDate> RESOLVED_ON = column("resolved_on", SQLDataType.LOCALDATE);
         static final Field<UUID> SECURITY_LEVEL_ID = column("security_level_id", SQLDataType.UUID);
         static final Field<String> REPORTER = column("reporter", SQLDataType.VARCHAR);
+        static final Field<Integer> ORIGINAL_ESTIMATE = column("original_estimate", SQLDataType.INTEGER);
+        static final Field<Integer> REMAINING_ESTIMATE = column("remaining_estimate", SQLDataType.INTEGER);
 
         private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
             return field(name("odt_reporting", "issue_state", column), type);
@@ -125,6 +127,37 @@ final class Tables {
         }
 
         private ResultPart() {
+        }
+    }
+
+    /** {@code odt_reporting.worklog_day}: each work log by its day; project and level are its issue's. */
+    static final class WorkLog {
+        static final Table<?> TABLE = table(name("odt_reporting", "worklog_day"));
+        static final Field<UUID> WORKLOG_ID = column("worklog_id", SQLDataType.UUID);
+        static final Field<UUID> ISSUE_ID = column("issue_id", SQLDataType.UUID);
+        static final Field<String> AUTHOR = column("author", SQLDataType.VARCHAR);
+        static final Field<LocalDate> DAY = column("day", SQLDataType.LOCALDATE);
+        static final Field<Integer> MINUTES = column("minutes", SQLDataType.INTEGER);
+
+        private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
+            return field(name("odt_reporting", "worklog_day", column), type);
+        }
+
+        private WorkLog() {
+        }
+    }
+
+    /** {@code odt_reporting.sprint_issue}: the issues of a sprint, frozen at its completion (ADR-36). */
+    static final class Member {
+        static final Table<?> TABLE = table(name("odt_reporting", "sprint_issue"));
+        static final Field<UUID> SPRINT_ID = column("sprint_id", SQLDataType.UUID);
+        static final Field<UUID> ISSUE_ID = column("issue_id", SQLDataType.UUID);
+
+        private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
+            return field(name("odt_reporting", "sprint_issue", column), type);
+        }
+
+        private Member() {
         }
     }
 }

@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.reporting;
 
 import static org.jooq.impl.DSL.count;
+import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.sum;
 
 import com.logicwarez.opendevtrack.agile.PlanEvents.IssuePlanned;
@@ -12,18 +13,24 @@ import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintCompleted;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintIssue;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintStarted;
+import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogChanged;
+import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogDeleted;
+import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogged;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
 import com.logicwarez.opendevtrack.issue.Issues;
+import com.logicwarez.opendevtrack.reporting.Tables.Member;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
 import com.logicwarez.opendevtrack.reporting.Tables.ResultPart;
 import com.logicwarez.opendevtrack.reporting.Tables.Snapshot;
 import com.logicwarez.opendevtrack.reporting.Tables.SnapshotPart;
 import com.logicwarez.opendevtrack.reporting.Tables.State;
+import com.logicwarez.opendevtrack.reporting.Tables.WorkLog;
 import com.logicwarez.opendevtrack.workflow.Workflows;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -50,7 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and of the active sprint; a job writes the snapshot of every project each night, so a day with no event has its row.
  * Writers of one issue, and of the snapshots of one project, take turns on advisory locks. Next to each total, the
  * part of it that comes from the issues of each security level (ADR-34), which a report takes away for a user outside
- * that level.
+ * that level. The work logs by day and the issues of each sprint, for the time reports (ADR-36).
  */
 @Component
 class ReportModel {
@@ -103,6 +110,8 @@ class ReportModel {
     void on(IssueDeleted event) {
         lock("issue:" + event.issueId());
         sql.deleteFrom(State.TABLE).where(State.ISSUE_ID.eq(event.issueId())).execute();
+        sql.deleteFrom(WorkLog.TABLE).where(WorkLog.ISSUE_ID.eq(event.issueId())).execute();
+        sql.deleteFrom(Member.TABLE).where(Member.ISSUE_ID.eq(event.issueId())).execute();
         snapshot(event.projectId());
     }
 
@@ -132,6 +141,7 @@ class ReportModel {
                 .set(ResultPart.SECURITY_LEVEL_ID, level)
                 .set(ResultPart.COMMITTED_POINTS, points)
                 .execute());
+        members(event.sprintId(), event.issues());
         snapshot(event.projectId());
     }
 
@@ -148,6 +158,7 @@ class ReportModel {
                 .set(Result.COMPLETED_AT, event.at().atOffset(ZoneOffset.UTC))
                 .where(Result.SPRINT_ID.eq(event.sprintId()))
                 .execute();
+        members(event.sprintId(), event.issues());
         Map<UUID, UUID> levels = levels(event.issues());
         // For each level: the issues carried and done, the points carried and done.
         Map<UUID, int[]> parts = new HashMap<>();
@@ -177,6 +188,47 @@ class ReportModel {
         });
         write(event.projectId(), event.sprintId(), today(), event.carried(), 0, event.done(), event.carriedPoints(),
                 lastDay);
+    }
+
+    @ApplicationModuleListener
+    void on(WorkLogged event) {
+        workLog(event.workLogId(), event.issueId(), event.author(), event.startedAt(), event.minutes());
+    }
+
+    @ApplicationModuleListener
+    void on(WorkLogChanged event) {
+        workLog(event.workLogId(), event.issueId(), event.author(), event.startedAt(), event.minutes());
+    }
+
+    @ApplicationModuleListener
+    void on(WorkLogDeleted event) {
+        lock("issue:" + event.issueId());
+        sql.deleteFrom(WorkLog.TABLE).where(WorkLog.WORKLOG_ID.eq(event.workLogId())).execute();
+    }
+
+    /** The row of a work log as it is now; its project and level are those of its issue, in {@code issue_state}. */
+    private void workLog(UUID id, UUID issueId, String author, Instant startedAt, int minutes) {
+        lock("issue:" + issueId);
+        LocalDate day = startedAt.atZone(zone).toLocalDate();
+        sql.insertInto(WorkLog.TABLE)
+                .set(WorkLog.WORKLOG_ID, id)
+                .set(WorkLog.ISSUE_ID, issueId)
+                .set(WorkLog.AUTHOR, author)
+                .set(WorkLog.DAY, day)
+                .set(WorkLog.MINUTES, minutes)
+                .onConflict(WorkLog.WORKLOG_ID).doUpdate()
+                .set(WorkLog.DAY, day)
+                .set(WorkLog.MINUTES, minutes)
+                .execute();
+    }
+
+    /** The issues of a sprint, as the event of its start or of its completion gives them. */
+    private void members(UUID sprintId, List<SprintIssue> issues) {
+        sql.deleteFrom(Member.TABLE).where(Member.SPRINT_ID.eq(sprintId)).execute();
+        for (SprintIssue i : issues == null ? List.<SprintIssue>of() : issues) {
+            sql.insertInto(Member.TABLE).set(Member.SPRINT_ID, sprintId).set(Member.ISSUE_ID, i.issueId())
+                    .onConflictDoNothing().execute();
+        }
     }
 
     /** Each night the snapshot of every project with issues, each in its own transaction. */
@@ -227,9 +279,31 @@ class ReportModel {
                     .set(State.RESOLVED_ON, resolved)
                     .set(State.SECURITY_LEVEL_ID, issue.securityLevelId())
                     .set(State.REPORTER, issue.reporter())
+                    .set(State.ORIGINAL_ESTIMATE, issue.originalEstimate())
+                    .set(State.REMAINING_ESTIMATE, issue.remainingEstimate())
                     .execute();
+            sprint(issueId, issue.projectId(), plan.map(Planning.IssuePlan::sprintId).orElse(null));
         }
         snapshot(projectId);
+    }
+
+    /**
+     * The issue in the active sprint of its project it is planned in, and out of any other: under the lock of the
+     * project, as the events of the sprints write the same rows. The issues of a completed sprint stay as its
+     * completion left them; an issue moved out of an active sprint of another project leaves it at its completion.
+     */
+    private void sprint(UUID issueId, UUID projectId, UUID planned) {
+        lock("project:" + projectId);
+        Condition others = Member.SPRINT_ID.in(select(Result.SPRINT_ID).from(Result.TABLE)
+                .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNull()));
+        sql.deleteFrom(Member.TABLE).where(Member.ISSUE_ID.eq(issueId))
+                .and(planned == null ? others : others.and(Member.SPRINT_ID.ne(planned)))
+                .execute();
+        if (planned != null
+                && sql.fetchExists(Result.TABLE, Result.SPRINT_ID.eq(planned).and(Result.COMPLETED_AT.isNull()))) {
+            sql.insertInto(Member.TABLE).set(Member.SPRINT_ID, planned).set(Member.ISSUE_ID, issueId)
+                    .onConflictDoNothing().execute();
+        }
     }
 
     /** The snapshot of today of the project and of its active sprint, from the rows of the issues. */

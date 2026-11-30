@@ -36,6 +36,16 @@
       "method": "GET",
       "url": "/api/projects/{{params.key}}/reports/created-resolved"
     },
+    "timeTracking": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/reports/time-tracking"
+    },
+    "loggedTime": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/reports/logged-time"
+    },
     "mine": {
       "type": "rest",
       "method": "GET",

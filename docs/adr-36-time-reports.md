@@ -55,6 +55,26 @@ period and by person.
 - The guide of dashboards, the API guide, `docs/security/data.md` (the minutes per author) and the CHANGELOG.
 - No change to the work logs or to their permissions.
 
+## As built
+
+- **Both reports are lists** the dashboard shows as tables with a totals row, in hours with two decimals (the API also
+  gives the minutes): a screen of Quadrava has fixed columns, so a column per week is not possible. Logged time is a
+  row per person and week with time logged, grouped by person with the total of each; grouped by week instead (the
+  user picks it), it gives the total of each week. Time tracking gives, per issue, the time logged in all
+  (`timeSpent`) and during the sprint (`timeSpentInSprint`), so «over estimate» compares the whole work with the
+  original estimate; the totals of the sprint are the totals row.
+- **`worklog_day` keeps only the work log** (issue, author, day, minutes): the project and the security level are read
+  from `issue_state` at each report, so a change of level or a move of the issue needs nothing more, and the filter is
+  that of the counts of #77 (`Seen.issues`): the work on an issue one sees only as its reporter or assignee counts too.
+  The events `WorkLogged`, `WorkLogChanged` and `WorkLogDeleted` carry `author` and `startedAt`; `by` stays who
+  made the change.
+- **The issues of a sprint** are `odt_reporting.sprint_issue`: written at the start and rewritten at the completion
+  from the events of the sprint, and in between kept by the changes of the plan of each issue, under the lock of the
+  project. A sprint completed before V64 has the issues that ended it (done or carried, from `odt_agile.sprint_issue`).
+- **The key and the summary** of the listed issues are read through `Issues` when the report opens, as the module
+  `issue` gives them; the numbers are all from `odt_reporting`.
+- Migration V64; tests in `ReportingApiTest`.
+
 ## Options considered
 
 - **A report per person across projects** (my time this week). Useful, but it belongs to the dashboard of the user,
