@@ -87,9 +87,15 @@ Jira.
 - The notifications are dropped for the recipients outside the level, when they are written.
 - The field is in the details of the issue and in Create issue, rather than a lock in the header: the details are where
   Quadrava draws a lookup field. ODQL has `level`.
-- **Not filtered yet**: the reports, built from their own snapshot tables, count every issue of the project (counts
-  only, no keys), and an ODQL `linked = KEY` can tell whether a key one cannot see links to issues one sees. Both are
-  in issue #77.
+- **The reports** (#77): `odt_reporting.issue_state` keeps the level and the reporter of each issue, so the summary
+  and «Created vs resolved» count the issues the user sees, as the search does. The burndown, velocity and
+  cumulative flow are totals written as the issues change: next to each one, `daily_snapshot_level` and
+  `sprint_result_level` keep the part that comes from the issues of each level, and a report takes away the parts of
+  the levels the user is not in. The issues one sees only as their reporter or assignee are left out of those
+  totals for them, since a total cannot be split by person. The sprint events carry their issues with their points
+  for this. The parts of the days before migration `V62` come from the level the issues had then.
+- **ODQL `linked = KEY`** and `key IN linkedIssues(KEY)` reach KEY only when the user sees it (#77): a restricted
+  key is as one that does not exist.
 
 ## Consequences
 

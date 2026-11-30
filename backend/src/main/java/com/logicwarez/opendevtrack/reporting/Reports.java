@@ -7,9 +7,14 @@ package com.logicwarez.opendevtrack.reporting;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.percentileCont;
+import static org.jooq.impl.DSL.sum;
+import static org.jooq.impl.DSL.trueCondition;
 
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
+import com.logicwarez.opendevtrack.reporting.Tables.ResultPart;
 import com.logicwarez.opendevtrack.reporting.Tables.Snapshot;
+import com.logicwarez.opendevtrack.reporting.Tables.SnapshotPart;
 import com.logicwarez.opendevtrack.reporting.Tables.State;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,12 +22,15 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -34,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The reports of a project (ADR-17), all from the rows of {@code odt_reporting}: nothing is computed from the tables of
  * other modules when a report is opened. A day with no snapshot takes the one before (the nightly job had not run).
+ * They count what the user sees ({@link Seen}, ADR-34).
  */
 @Service
 @Transactional(readOnly = true)
@@ -54,18 +63,85 @@ class Reports {
         return LocalDate.now(zone);
     }
 
+    /**
+     * What a user sees of a project (ADR-34): {@code issues}, the condition on the rows of the issues, as the search
+     * has it; {@code hidden}, the levels the user is not in, whose parts are taken away from the totals. An issue the
+     * user sees only as its reporter or assignee is in the counts of the issues, not in those totals.
+     */
+    record Seen(Condition issues, Set<UUID> hidden) {
+
+        static final Seen ALL = new Seen(trueCondition(), Set.of());
+
+        static Seen of(SecurityLevels.Reach reach, Collection<UUID> levels, String username) {
+            Condition issues = State.SECURITY_LEVEL_ID.isNull();
+            if (!reach.always().isEmpty()) {
+                issues = issues.or(State.SECURITY_LEVEL_ID.in(reach.always()));
+            }
+            if (!reach.asReporter().isEmpty()) {
+                issues = issues.or(State.SECURITY_LEVEL_ID.in(reach.asReporter()).and(State.REPORTER.eq(username)));
+            }
+            if (!reach.asAssignee().isEmpty()) {
+                issues = issues.or(State.SECURITY_LEVEL_ID.in(reach.asAssignee()).and(State.ASSIGNEE.eq(username)));
+            }
+            Set<UUID> hidden = new java.util.HashSet<>(levels);
+            hidden.removeAll(reach.always());
+            return hidden.isEmpty() ? ALL : new Seen(issues, Set.copyOf(hidden));
+        }
+    }
+
+    /** The parts of the hidden levels in the snapshots of the project (or of a sprint), from this day, by day. */
+    private Map<LocalDate, int[]> hidden(Seen seen, UUID projectId, UUID sprintId, LocalDate from) {
+        Map<LocalDate, int[]> parts = new HashMap<>();
+        if (seen.hidden().isEmpty()) {
+            return parts;
+        }
+        sql.select(SnapshotPart.DAY, sum(SnapshotPart.TODO), sum(SnapshotPart.IN_PROGRESS), sum(SnapshotPart.DONE),
+                        sum(SnapshotPart.REMAINING_POINTS))
+                .from(SnapshotPart.TABLE)
+                .where(SnapshotPart.PROJECT_ID.eq(projectId))
+                .and(sprintId == null ? SnapshotPart.SPRINT_ID.isNull() : SnapshotPart.SPRINT_ID.eq(sprintId))
+                .and(SnapshotPart.SECURITY_LEVEL_ID.in(seen.hidden()))
+                .and(from == null ? trueCondition() : SnapshotPart.DAY.ge(from))
+                .groupBy(SnapshotPart.DAY)
+                .forEach(p -> parts.put(p.value1(), new int[] {p.get(1, Integer.class), p.get(2, Integer.class),
+                        p.get(3, Integer.class), p.get(4, Integer.class)}));
+        return parts;
+    }
+
+    /** The points of the hidden levels in a sprint: committed, done, carried. */
+    private int[] hidden(Seen seen, UUID sprintId) {
+        if (seen.hidden().isEmpty()) {
+            return new int[3];
+        }
+        Record p = sql.select(sum(ResultPart.COMMITTED_POINTS), sum(ResultPart.DONE_POINTS), sum(ResultPart.CARRIED_POINTS))
+                .from(ResultPart.TABLE)
+                .where(ResultPart.SPRINT_ID.eq(sprintId)).and(ResultPart.SECURITY_LEVEL_ID.in(seen.hidden()))
+                .fetchOne();
+        int[] points = new int[3];
+        for (int i = 0; i < 3; i++) {
+            Integer v = p == null ? null : p.get(i, Integer.class);
+            points[i] = v == null ? 0 : v;
+        }
+        return points;
+    }
+
+    private static int less(Integer total, int part) {
+        return Math.max((total == null ? 0 : total) - part, 0);
+    }
+
     /** Open, in progress, resolved in the last 30 days, the median days from start to resolution of those. */
-    Map<String, Object> summary(UUID projectId) {
+    Map<String, Object> summary(UUID projectId, Seen seen) {
         LocalDate since = today().minusDays(DAYS - 1);
         Record counts = sql.select(
                         count().filterWhere(State.CATEGORY.ne("done")),
                         count().filterWhere(State.CATEGORY.eq("in_progress")),
                         count().filterWhere(State.RESOLVED_ON.ge(since)))
-                .from(State.TABLE).where(State.PROJECT_ID.eq(projectId)).fetchOne();
+                .from(State.TABLE).where(State.PROJECT_ID.eq(projectId)).and(seen.issues()).fetchOne();
         Field<Integer> days = field("{0} - {1}", SQLDataType.INTEGER, State.RESOLVED_ON, State.STARTED_ON);
         BigDecimal median = sql.select(percentileCont(0.5).withinGroupOrderBy(days))
                 .from(State.TABLE)
-                .where(State.PROJECT_ID.eq(projectId)).and(State.RESOLVED_ON.ge(since)).and(State.STARTED_ON.isNotNull())
+                .where(State.PROJECT_ID.eq(projectId)).and(seen.issues()).and(State.RESOLVED_ON.ge(since))
+                .and(State.STARTED_ON.isNotNull())
                 .fetchOne(0, BigDecimal.class);
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("open", counts.get(0, Integer.class));
@@ -104,7 +180,7 @@ class Reports {
      * The remaining points of the sprint day by day, up to today or to its completion, and the ideal line from the
      * points committed at the start to zero on its last day. The active sprint when none is given, else the last one.
      */
-    List<Map<String, Object>> burndown(UUID projectId, UUID sprintId) {
+    List<Map<String, Object>> burndown(UUID projectId, UUID sprintId, Seen seen) {
         Optional<Record> sprint = sprintId == null
                 ? active(projectId).or(() -> sql.select(Result.ALL).from(Result.TABLE)
                         .where(Result.PROJECT_ID.eq(projectId)).orderBy(Result.COMPLETED_AT.desc().nullsLast())
@@ -124,7 +200,9 @@ class Reports {
         sql.select(Snapshot.DAY, Snapshot.REMAINING_POINTS).from(Snapshot.TABLE)
                 .where(Snapshot.PROJECT_ID.eq(projectId)).and(Snapshot.SPRINT_ID.eq(s.get(Result.SPRINT_ID)))
                 .forEach(r -> remaining.put(r.get(Snapshot.DAY), r.get(Snapshot.REMAINING_POINTS)));
-        int committed = s.get(Result.COMMITTED_POINTS);
+        hidden(seen, projectId, s.get(Result.SPRINT_ID), null)
+                .forEach((day, part) -> remaining.computeIfPresent(day, (d, total) -> less(total, part[3])));
+        int committed = less(s.get(Result.COMMITTED_POINTS), hidden(seen, s.get(Result.SPRINT_ID))[0]);
         long span = Math.max(ChronoUnit.DAYS.between(start, end), 1);
         List<Map<String, Object>> days = new ArrayList<>();
         Integer known = committed;
@@ -144,16 +222,17 @@ class Reports {
     }
 
     /** Committed and done points of the last completed sprints, the oldest first. */
-    List<Map<String, Object>> velocity(UUID projectId) {
-        List<Map<String, Object>> rows = sql.select(Result.NAME, Result.COMMITTED_POINTS, Result.DONE_POINTS)
+    List<Map<String, Object>> velocity(UUID projectId, Seen seen) {
+        List<Map<String, Object>> rows = sql.select(Result.SPRINT_ID, Result.NAME, Result.COMMITTED_POINTS, Result.DONE_POINTS)
                 .from(Result.TABLE)
                 .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNotNull())
                 .orderBy(Result.COMPLETED_AT.desc()).limit(SPRINTS)
                 .fetch(r -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("sprint", r.get(Result.NAME));
-                    row.put("committed", r.get(Result.COMMITTED_POINTS));
-                    row.put("done", r.get(Result.DONE_POINTS));
+                    int[] part = hidden(seen, r.get(Result.SPRINT_ID));
+                    row.put("committed", less(r.get(Result.COMMITTED_POINTS), part[0]));
+                    row.put("done", less(r.get(Result.DONE_POINTS), part[1]));
                     return row;
                 });
         List<Map<String, Object>> oldestFirst = new ArrayList<>(rows);
@@ -162,7 +241,7 @@ class Reports {
     }
 
     /** The issues of the project per status category, day by day, the last 30 days. */
-    List<Map<String, Object>> flow(UUID projectId) {
+    List<Map<String, Object>> flow(UUID projectId, Seen seen) {
         LocalDate first = today().minusDays(DAYS - 1);
         Map<LocalDate, Record> byDay = new HashMap<>();
         Record before = sql.select(Snapshot.ALL).from(Snapshot.TABLE)
@@ -171,6 +250,7 @@ class Reports {
         sql.select(Snapshot.ALL).from(Snapshot.TABLE)
                 .where(Snapshot.PROJECT_ID.eq(projectId)).and(Snapshot.SPRINT_ID.isNull()).and(Snapshot.DAY.ge(first))
                 .forEach(r -> byDay.put(r.get(Snapshot.DAY), r));
+        Map<LocalDate, int[]> parts = hidden(seen, projectId, null, before == null ? first : before.get(Snapshot.DAY));
         List<Map<String, Object>> days = new ArrayList<>();
         Record known = before;
         for (LocalDate day = first; !day.isAfter(today()); day = day.plusDays(1)) {
@@ -179,24 +259,27 @@ class Reports {
             }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("day", day);
-            row.put("todo", known == null ? 0 : known.get(Snapshot.TODO));
-            row.put("inProgress", known == null ? 0 : known.get(Snapshot.IN_PROGRESS));
-            row.put("done", known == null ? 0 : known.get(Snapshot.DONE));
+            int[] part = known == null ? new int[4] : parts.getOrDefault(known.get(Snapshot.DAY), new int[4]);
+            row.put("todo", known == null ? 0 : less(known.get(Snapshot.TODO), part[0]));
+            row.put("inProgress", known == null ? 0 : less(known.get(Snapshot.IN_PROGRESS), part[1]));
+            row.put("done", known == null ? 0 : less(known.get(Snapshot.DONE), part[2]));
             days.add(row);
         }
         return days;
     }
 
     /** Issues created and resolved per day, the last 30 days. */
-    List<Map<String, Object>> createdResolved(UUID projectId) {
+    List<Map<String, Object>> createdResolved(UUID projectId, Seen seen) {
         LocalDate first = today().minusDays(DAYS - 1);
         Map<LocalDate, Integer> created = new HashMap<>();
         Map<LocalDate, Integer> resolved = new HashMap<>();
         sql.select(State.CREATED_ON, count()).from(State.TABLE)
-                .where(State.PROJECT_ID.eq(projectId)).and(State.CREATED_ON.ge(first)).groupBy(State.CREATED_ON)
+                .where(State.PROJECT_ID.eq(projectId)).and(seen.issues()).and(State.CREATED_ON.ge(first))
+                .groupBy(State.CREATED_ON)
                 .forEach(r -> created.put(r.value1(), r.value2()));
         sql.select(State.RESOLVED_ON, count()).from(State.TABLE)
-                .where(State.PROJECT_ID.eq(projectId)).and(State.RESOLVED_ON.ge(first)).groupBy(State.RESOLVED_ON)
+                .where(State.PROJECT_ID.eq(projectId)).and(seen.issues()).and(State.RESOLVED_ON.ge(first))
+                .groupBy(State.RESOLVED_ON)
                 .forEach(r -> resolved.put(r.value1(), r.value2()));
         List<Map<String, Object>> days = new ArrayList<>();
         for (LocalDate day = first; !day.isAfter(today()); day = day.plusDays(1)) {

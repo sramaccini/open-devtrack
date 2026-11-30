@@ -49,6 +49,7 @@ import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.trueCondition;
 import static org.jooq.impl.DSL.val;
 
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.shared.Durations;
@@ -120,15 +121,18 @@ final class OdqlCompiler {
      */
     record Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
                    Map<String, String> statusNames, List<UUID> visible, List<Issues.LinkRelation> relations,
-                   Map<String, UUID> teams, Map<String, List<UUID>> levels, Durations durations) {
+                   Map<String, UUID> teams, Map<String, List<UUID>> levels, Durations durations,
+                   SecurityLevels.Reach reach) {
 
         /**
          * Without the projects the user sees and the link types of the tenant: the links find nothing, and a link
-         * type or relation is unknown; no team is known nor any security level; a day is 8 hours and a week 5 days.
+         * type or relation is unknown; no team is known nor any security level, and only the issues without one are
+         * reached by a link; a day is 8 hours and a week 5 days.
          */
         Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
                 Map<String, String> statusNames) {
-            this(username, today, zone, sprints, statusNames, List.of(), List.of(), Map.of(), Map.of(), new Durations(8, 5));
+            this(username, today, zone, sprints, statusNames, List.of(), List.of(), Map.of(), Map.of(), new Durations(8, 5),
+                    SecurityLevels.Reach.NONE);
         }
     }
 
@@ -370,15 +374,24 @@ final class OdqlCompiler {
 
     /**
      * The issues with a word in {@link Docs#LINKS} made of one of the prefixes and an issue these keys name (also by
-     * a key it had before it moved), of the tenant of the row and of a project the user sees.
+     * a key it had before it moved), of the tenant of the row and of a project the user sees, and which the user sees by
+     * its security level (ADR-34): a restricted key is not told apart from one that does not exist.
      */
     private Condition linkedTo(String[] keys, List<String> prefixes) {
+        SecurityLevels.Reach reach = context.reach();
         return condition("{0} && array(select p || l.issue_id::text from odt_search.issue_doc l, unnest({1}) p "
                         + "where l.tenant_id = issue_doc.tenant_id and l.project_id = any({2}) "
-                        + "and (l.issue_key = any({3}) or l.moved_keys && {3}))", LINKS,
+                        + "and (l.issue_key = any({3}) or l.moved_keys && {3}) "
+                        + "and (l.security_level_id is null or l.security_level_id = any({4}) "
+                        + "or l.security_level_id = any({5}) and l.reporter = {7} "
+                        + "or l.security_level_id = any({6}) and l.assignee = {7}))", LINKS,
                 val(prefixes.toArray(String[]::new), LINKS),
                 val(context.visible().toArray(UUID[]::new), SQLDataType.UUID.array()),
-                val(keys, MOVED_KEYS));
+                val(keys, MOVED_KEYS),
+                val(reach.always().toArray(UUID[]::new), SQLDataType.UUID.array()),
+                val(reach.asReporter().toArray(UUID[]::new), SQLDataType.UUID.array()),
+                val(reach.asAssignee().toArray(UUID[]::new), SQLDataType.UUID.array()),
+                val(context.username(), SQLDataType.VARCHAR));
     }
 
     private String[] keys(Clause c) {

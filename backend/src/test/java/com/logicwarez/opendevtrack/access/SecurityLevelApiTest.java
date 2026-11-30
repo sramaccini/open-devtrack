@@ -84,7 +84,8 @@ class SecurityLevelApiTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue, odt_access.security_level, "
-                + "odt_audit.issue_change, odt_audit.admin_event, odt_search.issue_doc, odt_notification.message CASCADE");
+                + "odt_audit.issue_change, odt_audit.admin_event, odt_search.issue_doc, odt_notification.message, "
+                + "odt_reporting.issue_state, odt_reporting.daily_snapshot, odt_reporting.daily_snapshot_level CASCADE");
         mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"))
                 .andExpect(status().isCreated());
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"luisa\",\"role\":\"developer\"}"))
@@ -250,5 +251,41 @@ class SecurityLevelApiTest {
         TestInfrastructure.awaitListeners(jdbc);
         assertThat(jdbc.queryForList("SELECT recipient FROM odt_notification.message WHERE kind = 'shared'",
                 String.class)).containsExactly("luisa");
+    }
+
+    private int report(SessionAuthentication who, String report, String path) throws Exception {
+        String body = mvc.perform(as(get("/api/projects/ODT/reports/" + report), who)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, path);
+    }
+
+    @Test
+    void theReportsAndTheLinksCountOnlyWhatTheUserSees() throws Exception {
+        level("Staff", "role:admin\\nreporter");
+        issue(luisa, "{\"summary\":\"Payment keys leaked\",\"type\":\"bug\"}");
+        issue(mario, "{\"summary\":\"Open work\",\"type\":\"task\"}");
+        mvc.perform(as(post("/api/issues/ODT-2/links"), mario).content("{\"relation\":\"blocks\",\"issue\":\"ODT-1\"}"))
+                .andExpect(status().is2xxSuccessful());
+        secure(mario, "ODT-1", "Staff", 200);
+        await(() -> jdbc.queryForObject("SELECT count(*) FROM odt_reporting.issue_state WHERE security_level_id IS NOT NULL",
+                Integer.class) == 1);
+        await(() -> jdbc.queryForObject("SELECT count(*) FROM odt_search.issue_doc WHERE security_level_id IS NOT NULL",
+                Integer.class) == 1);
+        TestInfrastructure.awaitListeners(jdbc);
+        // ODQL linked: a restricted key is as one that does not exist
+        assertThat(keys(paola, "linked = ODT-1")).isEmpty();
+        assertThat(keys(paola, "key IN linkedIssues(ODT-1)")).isEmpty();
+        assertThat(keys(mario, "linked = ODT-1")).containsExactly("ODT-2");
+        assertThat(keys(luisa, "linked = ODT-1")).containsExactly("ODT-2");
+        // the counts of the issues: the reporter sees hers
+        assertThat(report(mario, "summary", "$.open")).isEqualTo(2);
+        assertThat(report(luisa, "summary", "$.open")).isEqualTo(2);
+        assertThat(report(paola, "summary", "$.open")).isEqualTo(1);
+        assertThat(report(paola, "created-resolved", "$[29].created")).isEqualTo(1);
+        assertThat(report(mario, "created-resolved", "$[29].created")).isEqualTo(2);
+        // the totals: the part of the level is taken away for whoever is not in it, the reporter included
+        assertThat(report(mario, "flow", "$[29].todo")).isEqualTo(2);
+        assertThat(report(paola, "flow", "$[29].todo")).isEqualTo(1);
+        assertThat(report(luisa, "flow", "$[29].todo")).isEqualTo(1);
     }
 }

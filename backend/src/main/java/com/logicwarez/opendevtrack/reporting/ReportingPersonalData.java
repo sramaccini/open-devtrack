@@ -10,7 +10,10 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** The user in the read model of the reports (ADR-24, O13): the assignee becomes the pseudonym; nothing to export. */
+/**
+ * The user in the read model of the reports (ADR-24, O13): the assignee and the reporter become the pseudonym; nothing
+ * to export.
+ */
 @Component
 class ReportingPersonalData implements PersonalData {
 
@@ -28,6 +31,8 @@ class ReportingPersonalData implements PersonalData {
     @Override
     public void forget(Subject s, String pseudonym) {
         jdbc.update("UPDATE odt_reporting.issue_state SET assignee = ? WHERE tenant_id = ? AND assignee = ?",
+                pseudonym, s.tenantId(), s.username());
+        jdbc.update("UPDATE odt_reporting.issue_state SET reporter = ? WHERE tenant_id = ? AND reporter = ?",
                 pseudonym, s.tenantId(), s.username());
     }
 }

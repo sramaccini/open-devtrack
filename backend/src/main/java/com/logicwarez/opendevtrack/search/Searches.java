@@ -199,7 +199,8 @@ class Searches {
     Context context(List<ProjectRef> visible) {
         return new Context(user.username(), LocalDate.now(zone), zone,
                 planning.sprints(visible.stream().map(ProjectRef::id).toList()), statusNames,
-                visible.stream().map(ProjectRef::id).toList(), issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations);
+                visible.stream().map(ProjectRef::id).toList(), issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations,
+                levels.reach(visible.stream().map(ProjectRef::id).toList(), user.username()));
     }
 
     /** The names of the teams of the workspace, for the suggestions. */

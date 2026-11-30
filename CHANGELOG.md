@@ -8,6 +8,17 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Security levels** (ADR-34, #77): the reports of a project count only the issues the user sees, and ODQL
+  `linked = KEY` and `linkedIssues(KEY)` no longer reach a key the user may not see. The burndown, velocity and
+  cumulative flow leave out the issues of the levels the user is not in.
+
+### Upgrading
+
+- The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
+  the totals by level, from the data already there; nothing to rebuild.
+
 ## [1.0.0-rc.12] - 2026-11-29
 
 ### Added

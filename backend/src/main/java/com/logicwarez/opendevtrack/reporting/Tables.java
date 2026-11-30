@@ -37,6 +37,8 @@ final class Tables {
         static final Field<LocalDate> CREATED_ON = column("created_on", SQLDataType.LOCALDATE);
         static final Field<LocalDate> STARTED_ON = column("started_on", SQLDataType.LOCALDATE);
         static final Field<LocalDate> RESOLVED_ON = column("resolved_on", SQLDataType.LOCALDATE);
+        static final Field<UUID> SECURITY_LEVEL_ID = column("security_level_id", SQLDataType.UUID);
+        static final Field<String> REPORTER = column("reporter", SQLDataType.VARCHAR);
 
         private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
             return field(name("odt_reporting", "issue_state", column), type);
@@ -86,6 +88,43 @@ final class Tables {
         }
 
         private Result() {
+        }
+    }
+
+    /** {@code odt_reporting.daily_snapshot_level}: the part of a snapshot from the issues of one level (ADR-34). */
+    static final class SnapshotPart {
+        static final Table<?> TABLE = table(name("odt_reporting", "daily_snapshot_level"));
+        static final Field<UUID> PROJECT_ID = column("project_id", SQLDataType.UUID);
+        static final Field<UUID> SPRINT_ID = column("sprint_id", SQLDataType.UUID);
+        static final Field<LocalDate> DAY = column("day", SQLDataType.LOCALDATE);
+        static final Field<UUID> SECURITY_LEVEL_ID = column("security_level_id", SQLDataType.UUID);
+        static final Field<Integer> TODO = column("todo", SQLDataType.INTEGER);
+        static final Field<Integer> IN_PROGRESS = column("in_progress", SQLDataType.INTEGER);
+        static final Field<Integer> DONE = column("done", SQLDataType.INTEGER);
+        static final Field<Integer> REMAINING_POINTS = column("remaining_points", SQLDataType.INTEGER);
+
+        private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
+            return field(name("odt_reporting", "daily_snapshot_level", column), type);
+        }
+
+        private SnapshotPart() {
+        }
+    }
+
+    /** {@code odt_reporting.sprint_result_level}: the part of a sprint result from the issues of one level (ADR-34). */
+    static final class ResultPart {
+        static final Table<?> TABLE = table(name("odt_reporting", "sprint_result_level"));
+        static final Field<UUID> SPRINT_ID = column("sprint_id", SQLDataType.UUID);
+        static final Field<UUID> SECURITY_LEVEL_ID = column("security_level_id", SQLDataType.UUID);
+        static final Field<Integer> COMMITTED_POINTS = column("committed_points", SQLDataType.INTEGER);
+        static final Field<Integer> DONE_POINTS = column("done_points", SQLDataType.INTEGER);
+        static final Field<Integer> CARRIED_POINTS = column("carried_points", SQLDataType.INTEGER);
+
+        private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
+            return field(name("odt_reporting", "sprint_result_level", column), type);
+        }
+
+        private ResultPart() {
         }
     }
 }

@@ -9,11 +9,13 @@ import com.logicwarez.opendevtrack.agile.AgileApi.SprintRequest;
 import com.logicwarez.opendevtrack.agile.AgileApi.SprintRow;
 import com.logicwarez.opendevtrack.agile.Scopes.Scope;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintCompleted;
+import com.logicwarez.opendevtrack.agile.SprintEvents.SprintIssue;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintStarted;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.Problems;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -176,11 +178,14 @@ class SprintController {
         sprint.start(startsOn, endsOn, now);
         sprints.saveAndFlush(sprint);
         int committed = 0;
+        List<SprintIssue> held = new ArrayList<>();
         for (PlanEntity plan : planRepository.findBySprintId(sprint.id())) {
             history.save(new SprintIssueEntity(sprint.id(), plan.issueId(), plan.points(), now));
             committed += plan.points() == null ? 0 : plan.points();
+            held.add(new SprintIssue(plan.issueId(), plan.points() == null ? 0 : plan.points(), false));
         }
         events.publishEvent(new SprintStarted(sprint.id(), scope.projectId(), sprint.name(), startsOn, endsOn, committed,
+                held,
                 scopes.username(), now));
         return ResponseEntity.ok(row(scope, sprint, planRepository.findBySprintId(sprint.id())));
     }
@@ -230,10 +235,12 @@ class SprintController {
         int carried = 0;
         int donePoints = 0;
         int carriedPoints = 0;
+        List<SprintIssue> outcomes = new ArrayList<>();
         for (SprintIssueEntity held : history.findBySprintIdAndRemovedAtIsNull(sprint.id())) {
             boolean isDone = done.contains(statusOf.get(held.issueId()));
             held.out(isDone ? SprintIssueEntity.DONE : SprintIssueEntity.CARRIED, now);
             Integer points = pointsOf.containsKey(held.issueId()) ? pointsOf.get(held.issueId()) : held.points();
+            outcomes.add(new SprintIssue(held.issueId(), points == null ? 0 : points, isDone));
             if (isDone) {
                 finished++;
                 donePoints += points == null ? 0 : points;
@@ -250,7 +257,7 @@ class SprintController {
         sprint.complete(now);
         sprints.saveAndFlush(sprint);
         events.publishEvent(new SprintCompleted(sprint.id(), scope.projectId(), sprint.name(), finished, carried,
-                donePoints, carriedPoints, scopes.username(), now));
+                donePoints, carriedPoints, outcomes, scopes.username(), now));
         return ResponseEntity.ok(row(scope, sprint, List.of()));
     }
 

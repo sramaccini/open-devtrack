@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.reporting;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
@@ -13,7 +14,7 @@ import com.logicwarez.opendevtrack.project.Projects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The reports of a project (ADR-17) for its dashboard: indicators, burndown, velocity, cumulative flow, created vs
- * resolved. For the members of the project (and the admin of the tenant).
+ * resolved. For the members of the project (and the admin of the tenant), counting the issues they see (ADR-34).
  */
 @RestController
 @PreAuthorize("hasAuthority('odt.project.browse')")
@@ -35,25 +36,28 @@ class ReportController {
     private final Projects projects;
     private final ProjectAccess access;
     private final CurrentUser user;
+    private final SecurityLevels levels;
 
-    ReportController(Reports reports, Projects projects, ProjectAccess access, CurrentUser user) {
+    ReportController(Reports reports, Projects projects, ProjectAccess access, CurrentUser user,
+                     SecurityLevels levels) {
         this.reports = reports;
         this.projects = projects;
         this.access = access;
         this.user = user;
+        this.levels = levels;
     }
 
     @ApiDoc(value = "The indicators of a project", answer = Map.class, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/reports/summary")
     ResponseEntity<?> summary(@PathVariable String key) {
-        return of(key, p -> reports.summary(p.id()));
+        return of(key, (p, seen) -> reports.summary(p.id(), seen));
     }
 
     @ApiDoc(value = "The sprints of a project that match q, for the choice of the burndown",
             answer = Map.class, list = true, project = "odt.issue.browse", internal = true)
     @GetMapping("/api/projects/{key}/reports/sprints")
     ResponseEntity<?> sprints(@PathVariable String key, @RequestParam(required = false) String q) {
-        return of(key, p -> reports.sprints(p.id(), q));
+        return of(key, (p, seen) -> reports.sprints(p.id(), q));
     }
 
     @ApiDoc(value = "The burndown of a sprint, by day (the active one, else the last, without sprint)",
@@ -66,31 +70,31 @@ class ReportController {
         } catch (IllegalArgumentException e) {
             return Problems.badRequest("Not a sprint: " + sprint);
         }
-        return of(key, p -> reports.burndown(p.id(), sprintId));
+        return of(key, (p, seen) -> reports.burndown(p.id(), sprintId, seen));
     }
 
     @ApiDoc(value = "The points committed and done in the last sprints",
             answer = Map.class, list = true, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/reports/velocity")
     ResponseEntity<?> velocity(@PathVariable String key) {
-        return of(key, p -> reports.velocity(p.id()));
+        return of(key, (p, seen) -> reports.velocity(p.id(), seen));
     }
 
     @ApiDoc(value = "The issues of each status category, by day",
             answer = Map.class, list = true, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/reports/flow")
     ResponseEntity<?> flow(@PathVariable String key) {
-        return of(key, p -> reports.flow(p.id()));
+        return of(key, (p, seen) -> reports.flow(p.id(), seen));
     }
 
     @ApiDoc(value = "The issues created and resolved, by day",
             answer = Map.class, list = true, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/reports/created-resolved")
     ResponseEntity<?> createdResolved(@PathVariable String key) {
-        return of(key, p -> reports.createdResolved(p.id()));
+        return of(key, (p, seen) -> reports.createdResolved(p.id(), seen));
     }
 
-    private ResponseEntity<?> of(String key, Function<ProjectRef, Object> report) {
+    private ResponseEntity<?> of(String key, BiFunction<ProjectRef, Reports.Seen, Object> report) {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
             return Problems.notFound("Project not found");
@@ -98,6 +102,9 @@ class ReportController {
         if (!access.permissions(project.get().id(), user.username()).contains(BROWSE)) {
             return Problems.forbidden("Only the members of the project see its reports");
         }
-        return ResponseEntity.ok(report.apply(project.get()));
+        UUID id = project.get().id();
+        Reports.Seen seen = Reports.Seen.of(levels.reach(id, user.username()),
+                levels.of(id).stream().map(SecurityLevels.Level::id).toList(), user.username());
+        return ResponseEntity.ok(report.apply(project.get(), seen));
     }
 }

@@ -38,4 +38,6 @@ Below them:
 | Created vs resolved | The issues created and resolved each day, for the last 30 days |
 
 The days are counted in the time zone of the installation. The reports are updated a moment after each change, and
-once every night for the days with no change.
+once every night for the days with no change. They count only the issues you see: those of a security level you are
+not in are left out ([Issues](issues.md)). In the burndown, velocity and cumulative flow, an issue you see only as
+its reporter or assignee is left out too.

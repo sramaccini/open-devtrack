@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -98,7 +99,8 @@ class ReportingApiTest {
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue, odt_agile.issue_plan, "
                 + "odt_agile.sprint, odt_agile.sprint_issue, odt_agile.board, odt_agile.board_column, "
                 + "odt_search.issue_doc, odt_search.filter, odt_reporting.issue_state, odt_reporting.daily_snapshot, "
-                + "odt_reporting.sprint_result CASCADE");
+                + "odt_reporting.sprint_result, odt_reporting.daily_snapshot_level, odt_reporting.sprint_result_level, "
+                + "odt_access.security_level CASCADE");
         for (String project : List.of("ODT", "WEB")) {
             mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"" + project + "\",\"name\":\"" + project + "\"}"))
                     .andExpect(status().isCreated());
@@ -221,6 +223,46 @@ class ReportingApiTest {
         await(() -> state("ODT-1", "resolved_on") == null);
         assertThat(state("ODT-1", "started_on")).isEqualTo(today.toString());
         assertThat(read(luisa, reports + "summary", "$.open")).isEqualTo(3);
+    }
+
+    @Test
+    void theTotalsLeaveOutTheLevelsTheUserIsNotIn() throws Exception {
+        String reports = "/api/projects/ODT/reports/";
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
+        String body = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(patch("/api/issues/ODT-2"), mario).content(
+                        "{\"securityLevel\":\"Staff\",\"version\":" + JsonPath.read(body, "$.version") + "}"))
+                .andExpect(status().isOk());
+        await(() -> count("SELECT count(*) FROM odt_reporting.issue_state WHERE security_level_id IS NOT NULL") == 1);
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), mario).content("{}"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        moveTo("ODT-1", sprint);
+        moveTo("ODT-2", sprint);
+        mvc.perform(as(post("/api/sprints/" + sprint + "/start"), mario)
+                        .content("{\"startsOn\":\"" + today + "\",\"endsOn\":\"" + today.plusDays(7) + "\"}"))
+                .andExpect(status().isOk());
+        await(() -> count("SELECT count(*) FROM odt_reporting.sprint_result_level WHERE committed_points = 3") == 1);
+        // ODT-2, of the level Staff, is done: luisa, a developer, is not in it.
+        transition("ODT-2", "start");
+        transition("ODT-2", "finish");
+        await(() -> today.toString().equals(state("ODT-2", "resolved_on")));
+        TestInfrastructure.awaitListeners(jdbc);
+        assertThat(read(mario, reports + "burndown", "$[0].remaining")).isEqualTo(5);
+        assertThat(read(mario, reports + "burndown", "$[0].ideal")).isEqualTo(8.0);
+        assertThat(read(luisa, reports + "burndown", "$[0].remaining")).isEqualTo(5);
+        assertThat(read(luisa, reports + "burndown", "$[0].ideal")).isEqualTo(5.0);
+        assertThat(read(mario, reports + "flow", "$[29].done")).isEqualTo(1);
+        assertThat(read(luisa, reports + "flow", "$[29].done")).isEqualTo(0);
+        assertThat(read(luisa, reports + "summary", "$.resolved")).isEqualTo(0);
+        mvc.perform(as(post("/api/sprints/" + sprint + "/complete"), mario).content("{\"moveTo\":\"backlog\"}"))
+                .andExpect(status().isOk());
+        await(() -> count("SELECT count(*) FROM odt_reporting.sprint_result_level WHERE done_points = 3") == 1);
+        assertThat(read(mario, reports + "velocity", "$"))
+                .isEqualTo(List.of(Map.of("sprint", "ODT Sprint 1", "committed", 8, "done", 3)));
+        assertThat(read(luisa, reports + "velocity", "$"))
+                .isEqualTo(List.of(Map.of("sprint", "ODT Sprint 1", "committed", 5, "done", 0)));
+        assertThat(read(luisa, reports + "burndown?sprint=" + sprint, "$[0].remaining")).isEqualTo(5);
     }
 
     @Test

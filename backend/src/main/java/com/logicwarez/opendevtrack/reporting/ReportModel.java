@@ -10,6 +10,7 @@ import static org.jooq.impl.DSL.sum;
 import com.logicwarez.opendevtrack.agile.PlanEvents.IssuePlanned;
 import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintCompleted;
+import com.logicwarez.opendevtrack.agile.SprintEvents.SprintIssue;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintStarted;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
@@ -18,13 +19,17 @@ import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
+import com.logicwarez.opendevtrack.reporting.Tables.ResultPart;
 import com.logicwarez.opendevtrack.reporting.Tables.Snapshot;
+import com.logicwarez.opendevtrack.reporting.Tables.SnapshotPart;
 import com.logicwarez.opendevtrack.reporting.Tables.State;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jooq.Condition;
@@ -43,7 +48,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Keeps {@code odt_reporting} (ADR-17) from the events of {@code issue} and {@code agile}, after the commit. An issue
  * event rewrites the row of the issue, read again through the public APIs, and the snapshot of the day of its project
  * and of the active sprint; a job writes the snapshot of every project each night, so a day with no event has its row.
- * Writers of one issue, and of the snapshots of one project, take turns on advisory locks.
+ * Writers of one issue, and of the snapshots of one project, take turns on advisory locks. Next to each total, the
+ * part of it that comes from the issues of each security level (ADR-34), which a report takes away for a user outside
+ * that level.
  */
 @Component
 class ReportModel {
@@ -103,6 +110,7 @@ class ReportModel {
     void on(SprintStarted event) {
         lock("project:" + event.projectId());
         sql.deleteFrom(Result.TABLE).where(Result.SPRINT_ID.eq(event.sprintId())).execute();
+        sql.deleteFrom(ResultPart.TABLE).where(ResultPart.SPRINT_ID.eq(event.sprintId())).execute();
         sql.insertInto(Result.TABLE)
                 .set(Result.SPRINT_ID, event.sprintId())
                 .set(Result.PROJECT_ID, event.projectId())
@@ -111,6 +119,19 @@ class ReportModel {
                 .set(Result.ENDS_ON, event.endsOn())
                 .set(Result.COMMITTED_POINTS, event.committedPoints())
                 .execute();
+        Map<UUID, Integer> committed = new HashMap<>();
+        Map<UUID, UUID> levels = levels(event.issues());
+        for (SprintIssue i : event.issues()) {
+            UUID level = levels.get(i.issueId());
+            if (level != null) {
+                committed.merge(level, i.points(), Integer::sum);
+            }
+        }
+        committed.forEach((level, points) -> sql.insertInto(ResultPart.TABLE)
+                .set(ResultPart.SPRINT_ID, event.sprintId())
+                .set(ResultPart.SECURITY_LEVEL_ID, level)
+                .set(ResultPart.COMMITTED_POINTS, points)
+                .execute());
         snapshot(event.projectId());
     }
 
@@ -127,7 +148,35 @@ class ReportModel {
                 .set(Result.COMPLETED_AT, event.at().atOffset(ZoneOffset.UTC))
                 .where(Result.SPRINT_ID.eq(event.sprintId()))
                 .execute();
-        write(event.projectId(), event.sprintId(), today(), event.carried(), 0, event.done(), event.carriedPoints());
+        Map<UUID, UUID> levels = levels(event.issues());
+        // For each level: the issues carried and done, the points carried and done.
+        Map<UUID, int[]> parts = new HashMap<>();
+        for (SprintIssue i : event.issues()) {
+            UUID level = levels.get(i.issueId());
+            if (level != null) {
+                int[] p = parts.computeIfAbsent(level, l -> new int[4]);
+                p[i.done() ? 1 : 0]++;
+                p[i.done() ? 3 : 2] += i.points();
+            }
+        }
+        sql.update(ResultPart.TABLE).set(ResultPart.DONE_POINTS, 0).set(ResultPart.CARRIED_POINTS, 0)
+                .where(ResultPart.SPRINT_ID.eq(event.sprintId())).execute();
+        Map<UUID, int[]> lastDay = new HashMap<>();
+        parts.forEach((level, p) -> {
+            sql.insertInto(ResultPart.TABLE)
+                    .set(ResultPart.SPRINT_ID, event.sprintId())
+                    .set(ResultPart.SECURITY_LEVEL_ID, level)
+                    .set(ResultPart.COMMITTED_POINTS, 0)
+                    .set(ResultPart.DONE_POINTS, p[3])
+                    .set(ResultPart.CARRIED_POINTS, p[2])
+                    .onConflict(ResultPart.SPRINT_ID, ResultPart.SECURITY_LEVEL_ID).doUpdate()
+                    .set(ResultPart.DONE_POINTS, p[3])
+                    .set(ResultPart.CARRIED_POINTS, p[2])
+                    .execute();
+            lastDay.put(level, new int[] {p[0], 0, p[1], p[2]});
+        });
+        write(event.projectId(), event.sprintId(), today(), event.carried(), 0, event.done(), event.carriedPoints(),
+                lastDay);
     }
 
     /** Each night the snapshot of every project with issues, each in its own transaction. */
@@ -176,6 +225,8 @@ class ReportModel {
                     .set(State.CREATED_ON, issue.createdAt().atZone(zone).toLocalDate())
                     .set(State.STARTED_ON, started)
                     .set(State.RESOLVED_ON, resolved)
+                    .set(State.SECURITY_LEVEL_ID, issue.securityLevelId())
+                    .set(State.REPORTER, issue.reporter())
                     .execute();
         }
         snapshot(projectId);
@@ -210,10 +261,56 @@ class ReportModel {
                 remaining += points;
             }
         }
-        write(projectId, sprintId, day, todo, inProgress, done, remaining);
+        Map<UUID, int[]> parts = new HashMap<>();
+        for (Record r : sql.select(State.SECURITY_LEVEL_ID, State.CATEGORY, count(), sum(State.POINTS)).from(State.TABLE)
+                .where(issuesOf).and(State.SECURITY_LEVEL_ID.isNotNull())
+                .groupBy(State.SECURITY_LEVEL_ID, State.CATEGORY).fetch()) {
+            int[] p = parts.computeIfAbsent(r.get(State.SECURITY_LEVEL_ID), l -> new int[4]);
+            int n = r.get(2, Integer.class);
+            Integer points = r.get(3, Integer.class);
+            switch (r.get(State.CATEGORY)) {
+                case "done" -> p[2] = n;
+                case "in_progress" -> p[1] = n;
+                default -> p[0] = n;
+            }
+            if (!"done".equals(r.get(State.CATEGORY)) && points != null) {
+                p[3] += points;
+            }
+        }
+        write(projectId, sprintId, day, todo, inProgress, done, remaining, parts);
     }
 
-    private void write(UUID projectId, UUID sprintId, LocalDate day, int todo, int inProgress, int done, int remaining) {
+    /** The issues among these that have a security level, with it, by their id. */
+    private Map<UUID, UUID> levels(List<SprintIssue> issues) {
+        Map<UUID, UUID> levels = new HashMap<>();
+        if (issues == null || issues.isEmpty()) {
+            return levels;
+        }
+        sql.select(State.ISSUE_ID, State.SECURITY_LEVEL_ID).from(State.TABLE)
+                .where(State.ISSUE_ID.in(issues.stream().map(SprintIssue::issueId).toList()))
+                .and(State.SECURITY_LEVEL_ID.isNotNull())
+                .forEach(r -> levels.put(r.value1(), r.value2()));
+        return levels;
+    }
+
+    /** {@code parts}: for each level, todo, in progress, done and the remaining points of its issues. */
+    private void write(UUID projectId, UUID sprintId, LocalDate day, int todo, int inProgress, int done, int remaining,
+                       Map<UUID, int[]> parts) {
+        sql.deleteFrom(SnapshotPart.TABLE)
+                .where(SnapshotPart.PROJECT_ID.eq(projectId))
+                .and(sprintId == null ? SnapshotPart.SPRINT_ID.isNull() : SnapshotPart.SPRINT_ID.eq(sprintId))
+                .and(SnapshotPart.DAY.eq(day))
+                .execute();
+        parts.forEach((level, p) -> sql.insertInto(SnapshotPart.TABLE)
+                .set(SnapshotPart.PROJECT_ID, projectId)
+                .set(SnapshotPart.SPRINT_ID, sprintId)
+                .set(SnapshotPart.DAY, day)
+                .set(SnapshotPart.SECURITY_LEVEL_ID, level)
+                .set(SnapshotPart.TODO, p[0])
+                .set(SnapshotPart.IN_PROGRESS, p[1])
+                .set(SnapshotPart.DONE, p[2])
+                .set(SnapshotPart.REMAINING_POINTS, p[3])
+                .execute());
         sql.deleteFrom(Snapshot.TABLE)
                 .where(Snapshot.PROJECT_ID.eq(projectId))
                 .and(sprintId == null ? Snapshot.SPRINT_ID.isNull() : Snapshot.SPRINT_ID.eq(sprintId))
