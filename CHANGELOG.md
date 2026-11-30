@@ -31,9 +31,13 @@ The entries are written by hand at each release from the commits ([docs/release.
   `linked = KEY` and `linkedIssues(KEY)` no longer reach a key the user may not see. The burndown, velocity and
   cumulative flow leave out the issues of the levels the user is not in.
 - **Repositories** (ADR-35): the address of a repository is trimmed, so one pasted with spaces around it is accepted.
+- **Forms** (#79): the fields of the forms that are not edited in place (dialogs, the settings of a project, a new
+  issue) take the keys typed on the keyboard again, with the Quadrava runtime 0.37.1; only pasting worked.
 
 ### Upgrading
 
+- The Quadrava runtime and CLI move to 0.37.1 (`ghcr.io/sramaccini/quadrava-runtime:0.37.1`); schemas and contracts are
+  those of 0.37.0.
 - The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
   the totals by level, from the data already there; nothing to rebuild.
 - The migration `V63` lets the lanes of a board follow the team.
