@@ -1,6 +1,6 @@
 # ADR-37: The page of a project, a navigation bar and a Summary, as in Jira
 
-Status: Proposed (30 November 2026) — F5
+Status: Accepted (30 November 2026; decided by the maintainer, each proposal of A to D accepted) — F5
 
 ## Context
 
@@ -57,7 +57,7 @@ and no bar of percentage in a table cell.
    start and due date) can be a later task. Development (branches, commits and pull requests of the whole project) is
    per issue today (ADR-35) and stays so (question B).
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. Where a project opens.** Proposal: on its Summary, as in Jira. Alternative: on the settings as today, with
   Summary as one more tab.
