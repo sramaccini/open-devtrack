@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.13] - 2026-11-30
+
 ### Added
 
 - **Lanes by team** on a board (ADR-31), next to assignee, priority and type: one row per team, and a card moved to
@@ -40,9 +42,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Upgrading
 
-- The Quadrava runtime and CLI move to 0.38.0 (`ghcr.io/sramaccini/quadrava-runtime:0.38.0`); the schemas of the
-  navigation and the screens gain `tabBars`, `tabBar`, `centerLabel`, the format `progress` and `item` and
-  `groupBy` of `comments`; the contracts are unchanged.
+From 1.0.0-rc.12: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.38.0,
+whose schemas of the navigation and the screens gain `tabBars`, `tabBar`, `centerLabel`, the format `progress` and
+`item` and `groupBy` of `comments`; the contracts are unchanged. The schema changes by itself at start-up, and the
+search documents need no rebuild:
+
 - The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
   the totals by level, from the data already there; nothing to rebuild.
 - The migration `V63` lets the lanes of a board follow the team.
