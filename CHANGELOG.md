@@ -33,6 +33,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Repositories** (ADR-35): the address of a repository is trimmed, so one pasted with spaces around it is accepted.
 - **Forms** (#79): the fields of the forms that are not edited in place (dialogs, the settings of a project, a new
   issue) take the keys typed on the keyboard again, with the Quadrava runtime 0.37.1; only pasting worked.
+- **Backlog** (#85): the search grouped or sorted by sprint no longer fails with an error 500 in a project with no
+  sprint; all its issues are the backlog.
 
 ### Upgrading
 

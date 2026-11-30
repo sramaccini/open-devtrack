@@ -429,8 +429,10 @@ class Searches {
             visible.stream().filter(s -> "completed".equals(s.state())).forEach(ordered::add);
             ordered.forEach(s -> sprints.put(s.id(), s));
             if (ordered.isEmpty()) {
-                sprint = inline(backlog);
-                sprintOrder = inline(0);
+                // Cast, not bare literals: PostgreSQL refuses a constant in GROUP BY and reads one in ORDER BY as a
+                // position in the SELECT list.
+                sprint = DSL.cast(inline(backlog), SQLDataType.VARCHAR);
+                sprintOrder = DSL.cast(inline(0), SQLDataType.INTEGER);
                 return;
             }
             var name = DSL.case_(SPRINT_ID).when(inline(ordered.getFirst().id()), inline(ordered.getFirst().name()));

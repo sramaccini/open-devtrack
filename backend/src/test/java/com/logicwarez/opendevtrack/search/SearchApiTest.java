@@ -183,6 +183,16 @@ class SearchApiTest {
                 Integer.class) != null);
         assertThat(keys(mario, "points >= 3")).containsExactly("ODT-2");
 
+        // With no sprint yet every issue is in the backlog, as a group and as a sort.
+        mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"project = ODT\",\"groupBy\":[\"sprint\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groups.length()").value(1))
+                .andExpect(jsonPath("$.groups[0].value").value("Backlog"));
+        mvc.perform(as(post("/api/search"), mario).content("""
+                        {"query":"project = ODT","sort":{"field":"sprint","direction":"asc"}}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sprint").value("Backlog"));
+
         String sprint = mvc.perform(as(post("/api/projects/ODT/sprints"), mario).content("{}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String sprintId = JsonPath.read(sprint, "$.id");
