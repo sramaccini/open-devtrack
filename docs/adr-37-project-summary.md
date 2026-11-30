@@ -1,0 +1,84 @@
+# ADR-37: The page of a project, a navigation bar and a Summary, as in Jira
+
+Status: Proposed (30 November 2026) — F5
+
+## Context
+
+In Jira a project (a «space») opens on a header with its name, a «…» menu, and a row of tabs that are its views:
+Summary, List, Board, Backlog, Development, Forms, Timeline, Docs, Reports. The **Summary** is a dashboard of the
+project at a glance:
+
+- four indicators: completed, updated and created in the last 7 days, due in the next 7 days;
+- **Status overview**: a donut of the issues by status, with the total in the middle;
+- **Recent activity**: who changed what on which issue, newest first, by day;
+- **Priority breakdown**: a bar per priority;
+- **Types of work**: the share of each type, as a bar of percentage;
+- **Team workload**: the share of the issues of each assignee, unassigned included;
+- a filter by person above all of it.
+
+OpenDevTrack has these views, but as separate screens with no common header:
+
+- the list of projects opens `project-detail`, which is the settings of the project (General, Boards, Members…, ten
+  tabs). The other views are reached from buttons in its General tab: Dashboard, Issues, Backlog, Webhooks;
+- `issue-list`, `board`, `backlog` and `project-dashboard` (the reports of ADR-17 and ADR-36) each stand alone, and
+  going from one to another goes back through the settings or the menu.
+
+The data of the Summary is mostly in `odt_reporting.issue_state`: type, priority, status and category, assignee,
+created and resolved day, security level. It lacks the day of the last update and the due date. The activity exists
+per issue (`GET /api/issues/{key}/activity`), not per project.
+
+Quadrava 0.37.0 has `tabs` (inside one screen, with no icons), `stats`, `chart` (bar, line, pie), `progress` (one bar),
+`timeline` and the tables. It has no bar of links shared by several screens, no donut with its total in the middle
+and no bar of percentage in a table cell.
+
+## Decision
+
+1. **A navigation bar of the project**, the same on each of its views: the name of the project, a «…» menu, and
+   the tabs **Summary**, **List** (the issues of the project), **Board** (its boards), **Backlog**, **Reports** (today's
+   dashboard). The current one is highlighted. The settings move to the «…» menu (Settings, Log, Webhooks), for
+   those who may edit the project (question B).
+2. **Opening a project goes to its Summary** (question A), from the list of projects, from the menu and from the key
+   of a project anywhere. The settings stay where they are, one step away.
+3. **A new screen `project-summary`** with the parts of Jira listed above. It reads two new APIs:
+   - `GET /api/projects/{key}/reports/overview`: the four indicators and the counts by category and status, by
+     priority, by type and by assignee, from `issue_state`. `issue_state` gets `updated_on` and `due_on` (migration and
+     backfill). Same visibility as the other reports (ADR-34, #77), optionally for one assignee (the filter by person).
+   - `GET /api/projects/{key}/activity?days=30`: the changes and comments of the issues of the project, newest first, in
+     pages, only of the issues the user sees. It belongs to `audit`, next to the activity of an issue.
+4. **What Quadrava lacks is asked of Quadrava**, and the Summary first uses what 0.37.0 has (question C):
+   - **Q63**: a bar of links to screens with icons and the current one highlighted, defined once and shown on
+     several screens. Until then, the bar is a row of `link` components repeated on each view.
+   - **Q64**: a pie as a donut, with the total and a label in the middle. Until then, a pie with its legend.
+   - **Q65**: a column of a table that shows a number as a bar of percentage, for Types of work and Team workload.
+     Until then, the percentage as text.
+   - **Q66**: a feed of the activity across items, with who, what and a link to the item, grouped by day, like the
+     activity of an issue. Until then, `timeline`.
+5. **Not now**: Forms, Docs and Timeline are Jira features OpenDevTrack does not have. Timeline (a Gantt of epics by
+   start and due date) can be a later task. Development (branches, commits and pull requests of the whole project) is
+   per issue today (ADR-35) and stays so (question B).
+
+## Questions for the maintainer
+
+- **A. Where a project opens.** Proposal: on its Summary, as in Jira. Alternative: on the settings as today, with
+  Summary as one more tab.
+- **B. Which tabs.** Proposal: Summary, List, Board, Backlog and Reports, with the settings in «…». Alternative:
+  Development too, as a list of the branches and pull requests of the project (a new API on ADR-35's data).
+- **C. When.** Proposal: build it now with Quadrava 0.37.0 and the temporary solutions of point 4, and refine each
+  part as Q63–Q66 are released. Alternative: ask Q63–Q66 first and build once they are released.
+- **D. The filter by person.** Proposal: a choice of an assignee above the Summary (a `lookup` of the members), which
+  narrows indicators and charts, not the activity. Alternative: no filter in the first version.
+
+## Consequences
+
+- A migration in `reporting` (`updated_on`, `due_on`) with its backfill; the overview in `Reports`; the activity of a
+  project in `audit`, with a test of what a user outside a level does not see.
+- The new screen, the bar on `issue-list`, `board`, `backlog`, `project-dashboard`; the list of projects opens the
+  Summary; i18n en and it; the guide (a page on the Summary, the projects page updated), the API guide, the CHANGELOG.
+- Four requests to Quadrava, each with its issue here.
+
+## Options considered
+
+- **Summary as a tab of `project-detail`.** One screen less, but the settings and the views stay mixed, and a member
+  who may not edit the project would open a screen made of settings.
+- **Reusing `project-dashboard` as the Summary.** It answers another question (how the sprints go, over time); Jira
+  keeps the two apart, Summary and Reports.

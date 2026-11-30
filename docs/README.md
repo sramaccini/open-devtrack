@@ -42,6 +42,7 @@ The decisions D1–D9 of the project plan, all accepted by the maintainer on 31 
 | [34](adr-34-security-levels.md) | Security levels, to restrict who sees an issue (T13) | Levels per project with members (roles, groups, users, reporter, assignee); `security_level_id` on the issue, set with the new `odt.issue.secure`, inherited by subtasks; one check `IssueVisibility` for every endpoint (404 outside the level), the search and notifications filtered; ODQL `level` | Accepted |
 | [35](adr-35-development-panel.md) | The Development panel: branches, commits and pull requests (T19) | A module `development` receiving signed webhooks of GitHub, GitLab and Gitea per project, no token kept; keys matched in branches, commits and pull requests; a Development section on the issue, «Create branch» copies a name; ODQL `development` | Accepted |
 | [36](adr-36-time-reports.md) | Time reports: logged time per sprint and per person (T9) | Two reports on the dashboard of a project, Time tracking of a sprint and Logged time per person and week, from a read model of the work logs in `reporting`, filtered by security level | Accepted |
+| [37](adr-37-project-summary.md) | The page of a project: a navigation bar and a Summary, as in Jira | One bar on the views of a project (Summary, List, Board, Backlog, Reports; settings in «…»); a project opens on its Summary: indicators of 7 days, status, priority, type, workload and the recent activity, from `reporting` and `audit`, filtered by level; Q63–Q66 asked of Quadrava | Proposed |
 
 ## Requests to the dependencies
 
