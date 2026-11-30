@@ -4,6 +4,8 @@
  */
 package com.logicwarez.opendevtrack.audit;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
@@ -13,4 +15,8 @@ interface IssueChangeRepository extends JpaRepository<IssueChangeEntity, UUID> {
 
     /** Newest first; the identifiers are UUIDv7, so they also keep the order of the fields of one change. */
     List<IssueChangeEntity> findByIssueIdOrderByChangedAtDescIdAsc(UUID issueId, Limit limit);
+
+    /** The changes of these issues since then, newest first. */
+    List<IssueChangeEntity> findByIssueIdInAndChangedAtGreaterThanEqualOrderByChangedAtDescIdAsc(Collection<UUID> issueIds,
+                                                                                            Instant since, Limit limit);
 }

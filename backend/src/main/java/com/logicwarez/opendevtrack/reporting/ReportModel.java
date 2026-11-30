@@ -281,6 +281,8 @@ class ReportModel {
                     .set(State.REPORTER, issue.reporter())
                     .set(State.ORIGINAL_ESTIMATE, issue.originalEstimate())
                     .set(State.REMAINING_ESTIMATE, issue.remainingEstimate())
+                    .set(State.UPDATED_ON, day)
+                    .set(State.DUE_ON, issue.dueOn())
                     .execute();
             sprint(issueId, issue.projectId(), plan.map(Planning.IssuePlan::sprintId).orElse(null));
         }

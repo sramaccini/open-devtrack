@@ -83,7 +83,7 @@
               "toast": "{{ t('projects.created', 'Project created') }}"
             },
             {
-              "navigate": "project-detail",
+              "navigate": "project-summary",
               "params": {
                 "key": "{{created.key}}"
               }

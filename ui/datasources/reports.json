@@ -70,6 +70,24 @@
         "groupPath": "{{ request.groupPath }}",
         "distinct": "{{ request.distinct }}"
       }
+    },
+    "overview": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/reports/overview"
+    },
+    "breakdown": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/reports/breakdown",
+      "params": {
+        "by": "status"
+      }
+    },
+    "activity": {
+      "type": "rest",
+      "method": "GET",
+      "url": "/api/projects/{{params.key}}/activity"
     }
   }
 }

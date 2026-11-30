@@ -9,7 +9,7 @@
     },
     {
       "label": "{{ params.key }}",
-      "navigate": "project-detail",
+      "navigate": "project-summary",
       "params": {
         "key": "{{ params.key }}"
       }
@@ -20,6 +20,9 @@
   ],
   "requires": "odt.project.browse",
   "dataSources": {
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
     "project": {
       "ref": "projects/get"
     },
@@ -28,6 +31,146 @@
     }
   },
   "components": [
+    {
+      "id": "project-bar",
+      "type": "box",
+      "direction": "row",
+      "gap": "small",
+      "align": "center",
+      "wrap": true,
+      "components": [
+        {
+          "id": "tab-summary",
+          "type": "button",
+          "label": "{{ t('project.summary', 'Summary') }}",
+          "icon": "global",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "project-summary",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-list",
+          "type": "button",
+          "label": "{{ t('project.list', 'List') }}",
+          "icon": "unordered-list",
+          "tone": "neutral",
+          "pressed": "{{ true }}",
+          "onClick": [
+            {
+              "navigate": "issue-list",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-board",
+          "type": "button",
+          "label": "{{ t('project.board', 'Board') }}",
+          "icon": "project",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "board",
+              "params": {
+                "board": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '' }}"
+              }
+            }
+          ],
+          "visibleIf": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 }}"
+        },
+        {
+          "id": "tab-backlog",
+          "type": "button",
+          "label": "{{ t('agile.backlog', 'Backlog') }}",
+          "icon": "ordered-list",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "backlog",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-reports",
+          "type": "button",
+          "label": "{{ t('project.reports', 'Reports') }}",
+          "icon": "line-chart",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "project-dashboard",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "project-more",
+          "type": "menuButton",
+          "label": "{{ t('project.more', 'More actions') }}",
+          "icon": "ellipsis",
+          "display": "icon",
+          "visibleIf": "{{ has(data.project) && data.project._perm.edit }}",
+          "items": [
+            {
+              "id": "item-settings",
+              "label": "{{ t('project.settings', 'Settings') }}",
+              "icon": "settings",
+              "onClick": [
+                {
+                  "navigate": "project-detail",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "item-log",
+              "label": "{{ t('admin.config_log', 'Administration log') }}",
+              "icon": "history",
+              "onClick": [
+                {
+                  "navigate": "project-log",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "item-webhooks",
+              "label": "{{ t('webhooks.title', 'Webhooks') }}",
+              "icon": "api",
+              "onClick": [
+                {
+                  "navigate": "webhook-list",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "project-summary",
       "type": "form",
@@ -78,19 +221,6 @@
           ]
         },
         {
-          "id": "btn-backlog",
-          "label": "{{ t('agile.backlog', 'Backlog') }}",
-          "icon": "external",
-          "onClick": [
-            {
-              "navigate": "backlog",
-              "params": {
-                "key": "{{form.key}}"
-              }
-            }
-          ]
-        },
-        {
           "id": "btn-open-in-search",
           "label": "{{ t('issues.open_in_search', 'Open in search') }}",
           "icon": "search",
@@ -99,19 +229,6 @@
               "navigate": "search",
               "params": {
                 "q": "{{ 'project = ' + form.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "btn-project",
-          "label": "{{ t('issues.project_settings', 'Project and members') }}",
-          "icon": "settings",
-          "onClick": [
-            {
-              "navigate": "project-detail",
-              "params": {
-                "key": "{{form.key}}"
               }
             }
           ]

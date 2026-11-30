@@ -39,6 +39,10 @@ class IssueChangeEntity {
         this.newValue = to;
     }
 
+    UUID issueId() {
+        return issueId;
+    }
+
     String author() {
         return author;
     }

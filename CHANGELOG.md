@@ -19,6 +19,11 @@ The entries are written by hand at each release from the commits ([docs/release.
   last 8 weeks). Every member sees them, counting the issues they see. API
   `GET /api/projects/{key}/reports/time-tracking?sprint=` and `/reports/logged-time`. The events of the work logs
   carry their `author` and `startedAt`.
+- **The page of a project** as in Jira (ADR-37): every view of a project starts with the same bar, Summary, List,
+  Board, Backlog and Reports, with the settings, the administration log and the webhooks in «…»; a project opens on
+  its **Summary**: completed, updated and created in the last 7 days, due in the next 7, status overview, recent
+  activity, priority breakdown, types of work and team workload, narrowed by assignee if you like, counting the issues
+  you see. API `GET /api/projects/{key}/reports/overview`, `/reports/breakdown?by=` and `/activity`.
 
 ### Fixed
 
@@ -35,6 +40,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 - The migration `V64` adds the estimates of the issues, the issues of each sprint and the work logs by day to the
   read model of the reports, from the data already there; nothing to rebuild. The issues of a sprint completed
   before it are those that ended it, done or carried.
+- The migration `V65` adds the day of the last change and the due date of each issue to the read model of the
+  reports, from the data already there.
 
 ## [1.0.0-rc.12] - 2026-11-29
 

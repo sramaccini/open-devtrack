@@ -76,6 +76,30 @@ and no bar of percentage in a table cell.
   Summary; i18n en and it; the guide (a page on the Summary, the projects page updated), the API guide, the CHANGELOG.
 - Four requests to Quadrava, each with its issue here.
 
+## As built
+
+- **The bar** is a row of buttons with icon and label, the current view pressed, first on `project-summary`,
+  `issue-list`, `board`, `backlog`, `project-dashboard` and `project-detail` (the settings, where no tab is
+  pressed); «…» (Settings, Administration log, Webhooks) for those who may edit the project. Board opens the first
+  board of the project and is hidden when it has none; on a board the bar has no «…», as the board does not read its
+  project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
+  «Project» of the backlog, «Dashboard», «Issues» and «Backlog» of the General tab.
+- **A project opens on its Summary** from the list of projects, after its creation and from the key of the project in
+  every breadcrumb.
+- **The API** is three calls, not two: a data source of Quadrava is one list or one object, so the indicators are
+  `GET /api/projects/{key}/reports/overview` and the four charts read
+  `GET /api/projects/{key}/reports/breakdown?by=status|priority|type|assignee`, each row a value, its count and its
+  share in percent (every priority from the highest, the empty ones too; the unassigned issues with a blank assignee).
+  Both take `assignee` (blank: nobody). The activity is `GET /api/projects/{key}/activity?days=30` (1 to 90): the last
+  50 creations, changes of fields and comments of the issues the user sees, newest first; the values an issue was
+  created with are not changes.
+- **The temporary solutions** of point 4: Status overview is a pie with the total in a text above it (Q64, #81); Types
+  of work and Team workload are tables with the share as a percentage (Q65, #82); Recent activity is a table (when,
+  who, key, summary, what, field, status) rather than `timeline`, which cannot translate the names of the fields
+  (Q66, #83); the bar is repeated on each view (Q63, #80). The unassigned row of Team workload has an empty assignee
+  and a line under the table says so: Quadrava has no translation key for an empty value.
+- Migration V65 (`updated_on`, `due_on` in `issue_state`); tests in `ReportingApiTest`.
+
 ## Options considered
 
 - **Summary as a tab of `project-detail`.** One screen less, but the settings and the views stay mixed, and a member

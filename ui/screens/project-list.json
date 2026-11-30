@@ -89,7 +89,7 @@
           "icon": "external",
           "onClick": [
             {
-              "navigate": "project-detail",
+              "navigate": "project-summary",
               "params": {
                 "key": "{{row.key}}"
               }

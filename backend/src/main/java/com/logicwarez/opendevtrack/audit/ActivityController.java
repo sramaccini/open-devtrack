@@ -9,13 +9,19 @@ import com.logicwarez.opendevtrack.access.ProjectAccess;
 import com.logicwarez.opendevtrack.collaboration.IssueComments;
 import com.logicwarez.opendevtrack.collaboration.IssueWorkLogs;
 import com.logicwarez.opendevtrack.issue.IssueRef;
+import com.logicwarez.opendevtrack.issue.IssueSummary;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
+import com.logicwarez.opendevtrack.project.ProjectRef;
+import com.logicwarez.opendevtrack.project.Projects;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,11 +33,13 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The activity of an issue, as in Jira: its comments and the changes of its fields in one list, oldest first, for the
- * activity feed of Quadrava ({@code kind} says which is which).
+ * activity feed of Quadrava ({@code kind} says which is which). And the recent activity of a project, for its Summary
+ * (ADR-37).
  */
 @RestController
 @Transactional(readOnly = true)
@@ -42,6 +50,8 @@ class ActivityController {
     static final String CHANGE = "change";
     static final String WORKLOG = "worklog";
     private static final int MAX_CHANGES = 500;
+    static final int PROJECT_ROWS = 50;
+    static final int MAX_DAYS = 90;
 
     private final Issues issues;
     private final IssueChangeRepository changes;
@@ -49,9 +59,11 @@ class ActivityController {
     private final IssueWorkLogs workLogs;
     private final ProjectAccess access;
     private final CurrentUser user;
+    private final Projects projects;
 
     ActivityController(Issues issues, IssueChangeRepository changes, IssueComments comments, IssueWorkLogs workLogs,
-                       ProjectAccess access, CurrentUser user) {
+                       ProjectAccess access, CurrentUser user, Projects projects) {
+        this.projects = projects;
         this.workLogs = workLogs;
         this.issues = issues;
         this.changes = changes;
@@ -105,5 +117,53 @@ class ActivityController {
         }
         all.sort(Comparator.comparing(Activity::at));
         return ResponseEntity.ok(all);
+    }
+
+    /**
+     * A row of the activity of a project: on which issue ({@code key}, {@code summary}, {@code status}), by whom, when,
+     * and what: {@code created}, {@code commented} or the change of a field ({@code field}, {@code to}).
+     */
+    record ProjectActivity(String key, String summary, String status, String author, Instant at, String kind,
+                           String field, String to) {
+    }
+
+    @ApiDoc(value = "The changes and comments of the issues of a project the user sees, newest first (the last 50)",
+            answer = ProjectActivity.class, list = true, project = "odt.issue.browse")
+    @GetMapping("/api/projects/{key}/activity")
+    ResponseEntity<?> project(@PathVariable String key, @RequestParam(defaultValue = "30") int days) {
+        Optional<ProjectRef> project = projects.find(key);
+        if (project.isEmpty()) {
+            return Problems.notFound("Project not found");
+        }
+        if (!access.permissions(project.get().id(), user.username()).contains("odt.issue.browse")) {
+            return Problems.forbidden("Only the members of the project see its issues");
+        }
+        if (days < 1 || days > MAX_DAYS) {
+            return Problems.badRequest("days goes from 1 to " + MAX_DAYS);
+        }
+        // The issues the user sees, security levels included (ADR-34).
+        Map<UUID, IssueSummary> seen = new HashMap<>();
+        for (IssueSummary i : issues.ofProject(project.get())) {
+            seen.put(i.id(), i);
+        }
+        Instant since = Instant.now().minus(days, ChronoUnit.DAYS);
+        List<ProjectActivity> rows = new ArrayList<>();
+        for (IssueChangeEntity c : changes.findByIssueIdInAndChangedAtGreaterThanEqualOrderByChangedAtDescIdAsc(
+                seen.keySet(), since, Limit.of(MAX_CHANGES))) {
+            IssueSummary i = seen.get(c.issueId());
+            boolean created = Changelog.CREATED.equals(c.field());
+            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), c.author(), c.changedAt(),
+                    created ? "created" : CHANGE, created ? null : c.field(), created ? null : c.to()));
+        }
+        // The values an issue was created with are written at the same instant as its creation: not changes.
+        Set<String> creations = new HashSet<>();
+        rows.stream().filter(r -> r.kind().equals("created")).forEach(r -> creations.add(r.key() + "@" + r.at()));
+        rows.removeIf(r -> r.kind().equals(CHANGE) && creations.contains(r.key() + "@" + r.at()));
+        for (IssueComments.Posted p : comments.since(seen.keySet(), since, PROJECT_ROWS)) {
+            IssueSummary i = seen.get(p.issueId());
+            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), p.author(), p.at(), "commented", null, null));
+        }
+        rows.sort(Comparator.comparing(ProjectActivity::at).reversed());
+        return ResponseEntity.ok(rows.size() > PROJECT_ROWS ? rows.subList(0, PROJECT_ROWS) : rows);
     }
 }

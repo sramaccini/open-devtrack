@@ -229,6 +229,54 @@ class ReportingApiTest {
     }
 
     @Test
+    void theSummaryCountsAndListsWhatTheUserSees() throws Exception {
+        String reports = "/api/projects/ODT/reports/";
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
+        String body = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(patch("/api/issues/ODT-2"), mario).content("{\"securityLevel\":\"Staff\",\"dueOn\":\""
+                        + today.plusDays(3) + "\",\"version\":" + JsonPath.read(body, "$.version") + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(post("/api/issues/ODT-1/comments"), luisa).content("{\"body\":\"Seen with Chrome\"}"))
+                .andExpect(status().isCreated());
+        await(() -> count("SELECT count(*) FROM odt_reporting.issue_state WHERE due_on IS NOT NULL") == 1);
+        TestInfrastructure.awaitListeners(jdbc);
+
+        assertThat(read(mario, reports + "overview", "$")).isEqualTo(
+                Map.of("completed", 0, "updated", 3, "created", 3, "dueSoon", 1, "total", 3));
+        // ODT-2 is of the level Staff: luisa, a developer, does not see it.
+        assertThat(read(luisa, reports + "overview", "$.total")).isEqualTo(2);
+        assertThat(read(luisa, reports + "overview", "$.dueSoon")).isEqualTo(0);
+        assertThat(read(mario, reports + "overview?assignee=luisa", "$.total")).isEqualTo(1);
+        assertThat(read(mario, reports + "overview?assignee=", "$.total")).isEqualTo(2);
+        // Every priority from the highest, the empty ones too; the shares in percent.
+        assertThat(read(mario, reports + "breakdown?by=priority", "$[*].value"))
+                .isEqualTo(List.of("highest", "high", "medium", "low", "lowest"));
+        assertThat(read(mario, reports + "breakdown?by=priority", "$[0]"))
+                .isEqualTo(Map.of("value", "highest", "count", 1, "percent", 33));
+        assertThat(read(luisa, reports + "breakdown?by=type", "$[*].value")).isEqualTo(List.of("bug", "task"));
+        assertThat(read(luisa, reports + "breakdown?by=type", "$[0].percent")).isEqualTo(50);
+        assertThat(read(mario, reports + "breakdown?by=assignee", "$[0].count")).isEqualTo(2);
+        assertThat(read(mario, reports + "breakdown?by=assignee", "$[0].percent")).isEqualTo(67);
+        assertThat(read(mario, reports + "breakdown?by=assignee", "$[0].value")).isEqualTo("");
+        assertThat(read(mario, reports + "breakdown?by=status", "$[0].count")).isEqualTo(3);
+        mvc.perform(as(get(reports + "breakdown?by=reporter"), mario)).andExpect(status().isBadRequest());
+
+        // The activity: newest first, the comment of luisa, then the change of ODT-2 and the creations.
+        String activity = "/api/projects/ODT/activity";
+        assertThat(read(mario, activity, "$[0].kind")).isEqualTo("commented");
+        assertThat(read(mario, activity, "$[0].key")).isEqualTo("ODT-1");
+        assertThat(read(mario, activity, "$[0].author")).isEqualTo("luisa");
+        assertThat(read(mario, activity, "$[?(@.kind == 'created')].key")).isEqualTo(List.of("ODT-3", "ODT-2", "ODT-1"));
+        assertThat(read(mario, activity, "$[?(@.key == 'ODT-2' && @.kind == 'change')].field"))
+                .isEqualTo(List.of("due", "securityLevel"));
+        assertThat(read(luisa, activity, "$[?(@.key == 'ODT-2')]")).isEqualTo(List.of());
+        mvc.perform(as(get(activity), ugo)).andExpect(status().isOk());
+        mvc.perform(as(get(activity + "?days=0"), mario)).andExpect(status().isBadRequest());
+        mvc.perform(as(get("/api/projects/NOPE/activity"), mario)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void theTotalsLeaveOutTheLevelsTheUserIsNotIn() throws Exception {
         String reports = "/api/projects/ODT/reports/";
         mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)

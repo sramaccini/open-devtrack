@@ -9,7 +9,7 @@
     },
     {
       "label": "{{ params.key }}",
-      "navigate": "project-detail",
+      "navigate": "project-summary",
       "params": {
         "key": "{{ params.key }}"
       }

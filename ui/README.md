@@ -36,7 +36,9 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   reorders, `play` starts or sends a test, `check` completes or turns on, `close` signs out or turns off, `link`,
   `eye` and `eye-invisible` for links and watching, `download` exports, `reload` delivers again or renews a secret,
   `filter` and `search` for filters and the search, `settings` for the project, `back` to the page above, `external`
-  to another page, `clock-circle` (an Ant Design name, Quadrava 0.29.0, since the set has no clock) logs work.
+  to another page, `clock-circle` (an Ant Design name, Quadrava 0.29.0, since the set has no clock) logs work. The
+  views of the bar of a project (ADR-37) have Ant Design names too, as in Jira: `global` Summary, `unordered-list`
+  List, `project` Board, `ordered-list` Backlog, `line-chart` Reports.
 - **Issue page**: `issue-detail` is a `grid` of 12 columns, as the page of a work item in Jira: on the left (8)
   the summary and the description, two forms with `edit: inline` (Quadrava 0.27.0, Q43) on `issue`, between them the
   `menuButton` «+» (`display: icon`, T15: the popover of «Add subtask», a dialog with the dropzone of the attachments and a
@@ -74,6 +76,12 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 - **Project page**: `project-detail` has the tabs General (the form, its buttons and those of the permission scheme
   and the administration log), Boards, Members, Groups, Workflows and Custom fields, in a card (a `section` without a
   title). Each of the last five has the button that adds to it above its table; the label of the tab is its heading.
+- **Bar of a project** (ADR-37): `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and
+  `project-detail` start with the same `box` `project-bar`, buttons with icon and label (`pressed` on the current
+  view) and the `menuButton` «…» of the settings for `data.project._perm.edit`. It is repeated on each screen until
+  Quadrava has a bar shared by several screens (Q63); Board opens `data.projectBoards[0]` (`boards/ofProject`). A
+  project opens on `project-summary`, which reads `reports/overview`, `reports/breakdown` (one data source per `by`)
+  and `reports/activity`, with `state.assignee` as the filter.
 - **Lanes of a board** (Quadrava 0.22.0, Q38): `board` has `moveAcrossLanes`; `moveIf` lets a card change lane
   only with `row._perm.lane` (`odt.issue.edit`), written as a change (`lane == fromLane || …`), and `onMove` asks
   for confirmation with `laneLabel` before sending `lane` (empty for the lane of nobody, null when it stays).

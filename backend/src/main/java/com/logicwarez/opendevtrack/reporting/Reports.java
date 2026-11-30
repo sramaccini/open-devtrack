@@ -396,6 +396,92 @@ class Reports {
                 : BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
     }
 
+    /** What the Summary of a project groups the issues by (ADR-37). */
+    static final List<String> BREAKDOWNS = List.of("status", "priority", "type", "assignee");
+
+    /** The priorities from the highest, as Jira shows them. */
+    private static final List<String> PRIORITIES = List.of("highest", "high", "medium", "low", "lowest");
+
+    /** The issues of the project the user sees, of one assignee when given (blank: nobody's). */
+    private Condition issuesOf(UUID projectId, Seen seen, String assignee) {
+        Condition where = State.PROJECT_ID.eq(projectId).and(seen.issues());
+        if (assignee == null) {
+            return where;
+        }
+        return where.and(assignee.isBlank() ? State.ASSIGNEE.isNull() : State.ASSIGNEE.eq(assignee));
+    }
+
+    /**
+     * The indicators of the Summary (ADR-37): the issues resolved, updated and created in the last 7 days, those due in
+     * the next 7 and not done, and the total.
+     */
+    Map<String, Object> overview(UUID projectId, Seen seen, String assignee) {
+        LocalDate today = today();
+        LocalDate since = today.minusDays(6);
+        Record counts = sql.select(
+                        count().filterWhere(State.RESOLVED_ON.ge(since)),
+                        count().filterWhere(State.UPDATED_ON.ge(since)),
+                        count().filterWhere(State.CREATED_ON.ge(since)),
+                        count().filterWhere(State.DUE_ON.between(today, today.plusDays(7))
+                                .and(State.CATEGORY.ne("done"))),
+                        count())
+                .from(State.TABLE).where(issuesOf(projectId, seen, assignee)).fetchOne();
+        Map<String, Object> overview = new LinkedHashMap<>();
+        overview.put("completed", counts.get(0, Integer.class));
+        overview.put("updated", counts.get(1, Integer.class));
+        overview.put("created", counts.get(2, Integer.class));
+        overview.put("dueSoon", counts.get(3, Integer.class));
+        overview.put("total", counts.get(4, Integer.class));
+        return overview;
+    }
+
+    /**
+     * The issues per status, priority, type or assignee (ADR-37), with their share of the total in percent: the
+     * statuses from those to do, the priorities from the highest, the others from the largest. The assignee is blank
+     * for the unassigned issues, as in the filter.
+     */
+    List<Map<String, Object>> breakdown(UUID projectId, Seen seen, String by, String assignee) {
+        Field<String> field = switch (by) {
+            case "status" -> State.STATUS;
+            case "priority" -> State.PRIORITY;
+            case "type" -> State.TYPE;
+            default -> State.ASSIGNEE;
+        };
+        Map<String, int[]> counts = new LinkedHashMap<>();
+        Map<String, String> categories = new HashMap<>();
+        sql.select(field, State.CATEGORY, count()).from(State.TABLE).where(issuesOf(projectId, seen, assignee))
+                .groupBy(field, State.CATEGORY)
+                .forEach(r -> {
+                    counts.computeIfAbsent(r.value1(), k -> new int[1])[0] += r.value3();
+                    categories.putIfAbsent(r.value1(), r.value2());
+                });
+        int total = counts.values().stream().mapToInt(c -> c[0]).sum();
+        if (by.equals("priority")) {
+            // Every priority, as Jira shows the empty ones too.
+            PRIORITIES.forEach(p -> counts.putIfAbsent(p, new int[1]));
+        }
+        List<String> order = new ArrayList<>(counts.keySet());
+        List<String> categoryOrder = List.of("todo", "in_progress", "done");
+        Comparator<String> byCount = Comparator.comparing((String v) -> -counts.get(v)[0])
+                .thenComparing(Comparator.nullsLast(Comparator.naturalOrder()));
+        order.sort(switch (by) {
+            case "status" -> Comparator.comparing((String v) -> categoryOrder.indexOf(categories.get(v))).thenComparing(byCount);
+            case "priority" -> Comparator.comparing((String v) -> PRIORITIES.contains(v) ? PRIORITIES.indexOf(v) : PRIORITIES.size())
+                    .thenComparing(byCount);
+            default -> byCount;
+        });
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String value : order) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            int n = counts.get(value)[0];
+            row.put("value", value == null ? "" : value);
+            row.put("count", n);
+            row.put("percent", total == 0 ? 0 : Math.round(n * 100.0 / total));
+            rows.add(row);
+        }
+        return rows;
+    }
+
     private Optional<Record> active(UUID projectId) {
         return sql.select(Result.ALL).from(Result.TABLE)
                 .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNull())

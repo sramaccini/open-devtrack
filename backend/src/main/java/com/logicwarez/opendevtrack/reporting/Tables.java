@@ -41,6 +41,8 @@ final class Tables {
         static final Field<String> REPORTER = column("reporter", SQLDataType.VARCHAR);
         static final Field<Integer> ORIGINAL_ESTIMATE = column("original_estimate", SQLDataType.INTEGER);
         static final Field<Integer> REMAINING_ESTIMATE = column("remaining_estimate", SQLDataType.INTEGER);
+        static final Field<LocalDate> UPDATED_ON = column("updated_on", SQLDataType.LOCALDATE);
+        static final Field<LocalDate> DUE_ON = column("due_on", SQLDataType.LOCALDATE);
 
         private static <T> Field<T> column(String column, org.jooq.DataType<T> type) {
             return field(name("odt_reporting", "issue_state", column), type);

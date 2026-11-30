@@ -8,7 +8,7 @@ people of another tenant never see them.
 ![The list of projects](images/project-list.png)
 
 Projects › All projects lists the projects you are a member of, with your role in each one. «Issues» opens the issue
-list of a project, and «Open» opens the project itself.
+list of a project, and «Open» opens its [Summary](#the-summary).
 
 «New project» is shown to the users with the role «Project creator». A project needs:
 
@@ -18,15 +18,41 @@ list of a project, and «Open» opens the project itself.
 
 Whoever creates a project becomes its lead and its admin.
 
-## A project
+## The views of a project
+
+Each view of a project starts with the same bar, the current view highlighted:
+
+- **Summary**: the project at a glance (below);
+- **List**: its issues ([Issues](issues.md));
+- **Board**: its first board, when it has one, and **Backlog** ([Boards, backlog and sprints](boards.md));
+- **Reports**: the charts of the project ([Dashboards and reports](dashboards.md));
+- «…», for whoever may edit the project: **Settings** (below), the **Administration log** and the **Webhooks**.
+
+The key of the project in the path at the top of a screen also opens its Summary.
+
+## The Summary
+
+The Summary answers «how is the project doing now», as the Summary of a Jira space:
+
+- **Completed**, **Updated** and **Created** in the last 7 days, and **Due soon**: the issues not done that are due in
+  the next 7;
+- **Status overview**: the issues by status, with their total;
+- **Recent activity**: the last 50 creations, changes and comments of the last 30 days, newest first; the key opens the
+  issue;
+- **Priority breakdown**: the issues by priority, from the highest;
+- **Types of work** and **Team workload**: the issues by type and by assignee, each with its share (an empty assignee
+  stands for the issues assigned to nobody).
+
+«Assignee» above narrows the indicators and the charts to one person; the activity stays that of the whole project.
+Everything counts only the issues you see ([Security levels](#security-levels)).
+
+## The settings of a project
 
 ![A project, on its tab General](images/project-detail.png)
 
-The screen of a project is in tabs. **General** has its fields (name, lead, description, permission scheme) and the
+The settings of a project are in tabs. **General** has its fields (name, lead, description, permission scheme) and the
 buttons that lead to the rest:
 
-- «Dashboard»: the charts of the project ([Dashboards and reports](dashboards.md));
-- «Issues» and «Backlog»: the work ([Issues](issues.md), [Boards, backlog and sprints](boards.md));
 - «Webhooks»: what other systems are told ([The public API and webhooks](api.md));
 - «Change the permission scheme» and «Administration log»: who changed what in the configuration of the project, for
   its admins.

@@ -100,6 +100,24 @@ class ReportController {
         return of(key, (p, seen) -> reports.velocity(p.id(), seen));
     }
 
+    @ApiDoc(value = "The indicators of the Summary: resolved, updated and created in the last 7 days, due in the next 7",
+            answer = Map.class, project = "odt.issue.browse")
+    @GetMapping("/api/projects/{key}/reports/overview")
+    ResponseEntity<?> overview(@PathVariable String key, @RequestParam(required = false) String assignee) {
+        return of(key, (p, seen) -> reports.overview(p.id(), seen, assignee));
+    }
+
+    @ApiDoc(value = "The issues per status, priority, type or assignee, with their share in percent",
+            answer = Map.class, list = true, project = "odt.issue.browse")
+    @GetMapping("/api/projects/{key}/reports/breakdown")
+    ResponseEntity<?> breakdown(@PathVariable String key, @RequestParam String by,
+                                @RequestParam(required = false) String assignee) {
+        if (!Reports.BREAKDOWNS.contains(by)) {
+            return Problems.badRequest("Not a breakdown: " + by);
+        }
+        return of(key, (p, seen) -> reports.breakdown(p.id(), seen, by, assignee));
+    }
+
     @ApiDoc(value = "The issues of each status category, by day",
             answer = Map.class, list = true, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/reports/flow")

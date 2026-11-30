@@ -7,12 +7,14 @@ package com.logicwarez.opendevtrack.collaboration;
 import com.logicwarez.opendevtrack.collaboration.CommentEvents.CommentPosted;
 import com.logicwarez.opendevtrack.platform.CurrentUser;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +59,20 @@ public class IssueComments {
     /** A comment, with {@code edit} and {@code delete} for the user. */
     public record Comment(UUID id, String author, String body, Instant createdAt, Instant updatedAt, boolean edited,
                           long version, Map<String, Boolean> perm) {
+    }
+
+    /** A comment as the activity of a project shows it (ADR-37): on which issue, by whom, when. */
+    public record Posted(UUID issueId, String author, Instant at) {
+    }
+
+    /** The comments posted on these issues since then, newest first, at most {@code limit}. */
+    @Transactional(readOnly = true)
+    public List<Posted> since(Collection<UUID> issueIds, Instant since, int limit) {
+        if (issueIds.isEmpty()) {
+            return List.of();
+        }
+        return comments.findByIssueIdInAndCreatedAtGreaterThanEqualOrderByCreatedAtDesc(issueIds, since, Limit.of(limit))
+                .stream().map(c -> new Posted(c.issueId(), c.author(), c.createdAt())).toList();
     }
 
     /** Oldest first; {@code permissions} are those of the user in the project of the issue. */

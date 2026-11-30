@@ -1,0 +1,440 @@
+{
+  "schemaVersion": "1.0",
+  "screen": "project-summary",
+  "title": "{{ has(data.project) ? data.project.name : params.key }}",
+  "breadcrumb": [
+    {
+      "label": "{{ t('nav.projects', 'Projects') }}",
+      "navigate": "project-list"
+    },
+    {
+      "label": "{{ params.key }}"
+    }
+  ],
+  "requires": "odt.project.browse",
+  "dataSources": {
+    "project": {
+      "ref": "projects/get"
+    },
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
+    "members": {
+      "ref": "projects/members"
+    },
+    "overview": {
+      "ref": "reports/overview",
+      "params": {
+        "assignee": "{{ has(state.assignee) ? state.assignee : null }}"
+      }
+    },
+    "byStatus": {
+      "ref": "reports/breakdown",
+      "params": {
+        "by": "status",
+        "assignee": "{{ has(state.assignee) ? state.assignee : null }}"
+      }
+    },
+    "byPriority": {
+      "ref": "reports/breakdown",
+      "params": {
+        "by": "priority",
+        "assignee": "{{ has(state.assignee) ? state.assignee : null }}"
+      }
+    },
+    "byType": {
+      "ref": "reports/breakdown",
+      "params": {
+        "by": "type",
+        "assignee": "{{ has(state.assignee) ? state.assignee : null }}"
+      }
+    },
+    "byAssignee": {
+      "ref": "reports/breakdown",
+      "params": {
+        "by": "assignee",
+        "assignee": "{{ has(state.assignee) ? state.assignee : null }}"
+      }
+    },
+    "activity": {
+      "ref": "reports/activity"
+    }
+  },
+  "components": [
+    {
+      "id": "project-bar",
+      "type": "box",
+      "direction": "row",
+      "gap": "small",
+      "align": "center",
+      "wrap": true,
+      "components": [
+        {
+          "id": "tab-summary",
+          "type": "button",
+          "label": "{{ t('project.summary', 'Summary') }}",
+          "icon": "global",
+          "tone": "neutral",
+          "pressed": "{{ true }}",
+          "onClick": [
+            {
+              "navigate": "project-summary",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-list",
+          "type": "button",
+          "label": "{{ t('project.list', 'List') }}",
+          "icon": "unordered-list",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "issue-list",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-board",
+          "type": "button",
+          "label": "{{ t('project.board', 'Board') }}",
+          "icon": "project",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "board",
+              "params": {
+                "board": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '' }}"
+              }
+            }
+          ],
+          "visibleIf": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 }}"
+        },
+        {
+          "id": "tab-backlog",
+          "type": "button",
+          "label": "{{ t('agile.backlog', 'Backlog') }}",
+          "icon": "ordered-list",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "backlog",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tab-reports",
+          "type": "button",
+          "label": "{{ t('project.reports', 'Reports') }}",
+          "icon": "line-chart",
+          "tone": "neutral",
+          "pressed": "{{ false }}",
+          "onClick": [
+            {
+              "navigate": "project-dashboard",
+              "params": {
+                "key": "{{ params.key }}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "project-more",
+          "type": "menuButton",
+          "label": "{{ t('project.more', 'More actions') }}",
+          "icon": "ellipsis",
+          "display": "icon",
+          "visibleIf": "{{ has(data.project) && data.project._perm.edit }}",
+          "items": [
+            {
+              "id": "item-settings",
+              "label": "{{ t('project.settings', 'Settings') }}",
+              "icon": "settings",
+              "onClick": [
+                {
+                  "navigate": "project-detail",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "item-log",
+              "label": "{{ t('admin.config_log', 'Administration log') }}",
+              "icon": "history",
+              "onClick": [
+                {
+                  "navigate": "project-log",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "item-webhooks",
+              "label": "{{ t('webhooks.title', 'Webhooks') }}",
+              "icon": "api",
+              "onClick": [
+                {
+                  "navigate": "webhook-list",
+                  "params": {
+                    "key": "{{ params.key }}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "summary-assignee",
+      "type": "input",
+      "bind": "state.assignee",
+      "field": {
+        "name": "assignee",
+        "type": "lookup",
+        "label": "{{ t('summary.assignee', 'Assignee') }}",
+        "width": "m",
+        "tooltip": "{{ t('summary.assignee_help', 'Empty: everyone. The indicators and the charts follow it, the activity does not') }}",
+        "lookup": {
+          "source": "members",
+          "valueField": "username",
+          "labelField": "username",
+          "minChars": 0
+        }
+      }
+    },
+    {
+      "id": "summary-numbers",
+      "type": "stats",
+      "source": "overview",
+      "items": [
+        {
+          "id": "kpi-completed",
+          "label": "{{ t('summary.completed', 'Completed') }}",
+          "field": "completed",
+          "format": "number",
+          "decimals": 0,
+          "tone": "success",
+          "caption": "{{ t('summary.last_7_days', 'in the last 7 days') }}"
+        },
+        {
+          "id": "kpi-updated",
+          "label": "{{ t('summary.updated', 'Updated') }}",
+          "field": "updated",
+          "format": "number",
+          "decimals": 0,
+          "caption": "{{ t('summary.last_7_days', 'in the last 7 days') }}"
+        },
+        {
+          "id": "kpi-created",
+          "label": "{{ t('summary.created', 'Created') }}",
+          "field": "created",
+          "format": "number",
+          "decimals": 0,
+          "tone": "primary",
+          "caption": "{{ t('summary.last_7_days', 'in the last 7 days') }}"
+        },
+        {
+          "id": "kpi-due-soon",
+          "label": "{{ t('summary.due_soon', 'Due soon') }}",
+          "field": "dueSoon",
+          "format": "number",
+          "decimals": 0,
+          "caption": "{{ t('summary.next_7_days', 'in the next 7 days') }}"
+        }
+      ]
+    },
+    {
+      "id": "summary-parts",
+      "type": "grid",
+      "columns": 2,
+      "components": [
+        {
+          "id": "section-status",
+          "type": "section",
+          "title": "{{ t('summary.status_overview', 'Status overview') }}",
+          "components": [
+            {
+              "id": "status-total",
+              "type": "text",
+              "text": "{{ t('summary.total', 'Total work items: {n}', {'n': has(data.overview) ? data.overview.total : 0}) }}"
+            },
+            {
+              "id": "chart-status",
+              "type": "chart",
+              "kind": "pie",
+              "format": "number",
+              "source": "byStatus",
+              "categoryField": "value",
+              "categoryKey": "values.status",
+              "series": [
+                {
+                  "field": "count",
+                  "label": "{{ t('summary.issues', 'Issues') }}"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "section-activity",
+          "type": "section",
+          "title": "{{ t('summary.recent_activity', 'Recent activity') }}",
+          "components": [
+            {
+              "id": "activity-table",
+              "type": "table",
+              "source": "activity",
+              "columns": [
+                {
+                  "field": "at",
+                  "label": "{{ t('summary.when', 'When') }}",
+                  "format": "relative"
+                },
+                {
+                  "field": "author",
+                  "label": "{{ t('summary.who', 'Who') }}"
+                },
+                {
+                  "field": "key",
+                  "label": "{{ t('issues.key', 'Key') }}",
+                  "onClick": [
+                    {
+                      "navigate": "issue-detail",
+                      "params": {
+                        "key": "{{ row.key }}"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "field": "summary",
+                  "label": "{{ t('issues.summary', 'Summary') }}"
+                },
+                {
+                  "field": "kind",
+                  "label": "{{ t('summary.what', 'What') }}",
+                  "valueKey": "values.activity_kind"
+                },
+                {
+                  "field": "field",
+                  "label": "{{ t('summary.field', 'Field') }}",
+                  "valueKey": "values.issue_field"
+                },
+                {
+                  "field": "status",
+                  "label": "{{ t('issues.status', 'Status') }}",
+                  "valueKey": "values.status"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "section-priority",
+          "type": "section",
+          "title": "{{ t('summary.priority_breakdown', 'Priority breakdown') }}",
+          "components": [
+            {
+              "id": "chart-priority",
+              "type": "chart",
+              "kind": "bar",
+              "format": "number",
+              "source": "byPriority",
+              "categoryField": "value",
+              "categoryKey": "values.priority",
+              "series": [
+                {
+                  "field": "count",
+                  "label": "{{ t('summary.issues', 'Issues') }}"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "section-types",
+          "type": "section",
+          "title": "{{ t('summary.types_of_work', 'Types of work') }}",
+          "components": [
+            {
+              "id": "types-table",
+              "type": "table",
+              "source": "byType",
+              "columns": [
+                {
+                  "field": "value",
+                  "label": "{{ t('issues.type', 'Type') }}",
+                  "valueKey": "values.issue_type"
+                },
+                {
+                  "field": "count",
+                  "label": "{{ t('summary.issues', 'Issues') }}",
+                  "format": "number",
+                  "decimals": 0
+                },
+                {
+                  "field": "percent",
+                  "label": "{{ t('summary.distribution', 'Distribution') }}",
+                  "format": "percent",
+                  "decimals": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "section-workload",
+          "type": "section",
+          "title": "{{ t('summary.team_workload', 'Team workload') }}",
+          "components": [
+            {
+              "id": "workload-help",
+              "type": "text",
+              "text": "{{ t('summary.unassigned_help', 'An empty assignee: the issues assigned to nobody.') }}"
+            },
+            {
+              "id": "workload-table",
+              "type": "table",
+              "source": "byAssignee",
+              "columns": [
+                {
+                  "field": "value",
+                  "label": "{{ t('issues.assignee', 'Assignee') }}"
+                },
+                {
+                  "field": "count",
+                  "label": "{{ t('summary.issues', 'Issues') }}",
+                  "format": "number",
+                  "decimals": 0
+                },
+                {
+                  "field": "percent",
+                  "label": "{{ t('summary.distribution', 'Distribution') }}",
+                  "format": "percent",
+                  "decimals": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
