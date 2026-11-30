@@ -52,6 +52,10 @@ class IssueApiTest {
     private static final String ORIGIN = "http://localhost:8090";
     private static final List<String> MEMBER = List.of("odt.project.browse", "odt.user.browse");
     private static final List<String> CREATOR = List.of("odt.project.browse", "odt.user.browse", "odt.project.create");
+    /**
+     * The history of the issues of this class: setUp empties the issues, not the history the other classes leave behind.
+     */
+    private static final String HISTORY = "odt_audit.issue_change JOIN odt_issue.issue ON issue.id = issue_change.issue_id";
 
     @Autowired
     WebApplicationContext context;
@@ -284,7 +288,7 @@ class IssueApiTest {
                 .andExpect(status().isNotFound());
         // Only what changed goes in the history.
         TestInfrastructure.awaitListeners(jdbc);
-        assertThat(jdbc.queryForList("SELECT field FROM odt_audit.issue_change WHERE old_value IS NOT NULL"
+        assertThat(jdbc.queryForList("SELECT field FROM " + HISTORY + " WHERE old_value IS NOT NULL"
                 + " ORDER BY field",
                 String.class)).contains("assignee", "labels", "priority").doesNotContain("summary", "description", "type");
     }
@@ -314,7 +318,7 @@ class IssueApiTest {
         mvc.perform(as(get("/api/issues/ODT-1/watchers"), mario))
                 .andExpect(jsonPath("$[*].username").value(org.hamcrest.Matchers.hasItem("paola")));
         TestInfrastructure.awaitListeners(jdbc);
-        assertThat(jdbc.queryForList("SELECT old_value || '>' || new_value FROM odt_audit.issue_change"
+        assertThat(jdbc.queryForList("SELECT old_value || '>' || new_value FROM " + HISTORY
                 + " WHERE field = 'reporter'", String.class)).containsExactly("luisa>paola");
     }
 
@@ -350,7 +354,7 @@ class IssueApiTest {
         mvc.perform(as(get("/api/projects/ODT/issues"), paola))
                 .andExpect(jsonPath("$[0].overdue").doesNotExist());
         TestInfrastructure.awaitListeners(jdbc);
-        assertThat(jdbc.queryForList("SELECT field FROM odt_audit.issue_change WHERE new_value IS NULL OR field = 'reviewer'"
+        assertThat(jdbc.queryForList("SELECT field FROM " + HISTORY + " WHERE new_value IS NULL OR field = 'reviewer'"
                 + " ORDER BY field", String.class)).contains("due", "reviewer");
     }
 
@@ -370,7 +374,7 @@ class IssueApiTest {
                 .andExpect(jsonPath("$.startOn").value("2026-12-05"))
                 .andExpect(jsonPath("$.dueOn").value("2026-12-10"));
         TestInfrastructure.awaitListeners(jdbc);
-        assertThat(jdbc.queryForList("SELECT old_value || '>' || new_value FROM odt_audit.issue_change"
+        assertThat(jdbc.queryForList("SELECT old_value || '>' || new_value FROM " + HISTORY
                 + " WHERE field = 'start' AND old_value IS NOT NULL", String.class))
                 .containsExactly("2026-12-01>2026-12-05");
     }
