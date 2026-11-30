@@ -246,6 +246,20 @@ class AgileApiTest {
         moveToLane(byType + "ODT-2/move", "0", "bug", luisa, 200);
         mvc.perform(as(get("/api/issues/ODT-2"), paola)).andExpect(jsonPath("$.type").value("bug"));
 
+        // Lanes by team: the card shows its team; the lane of nobody takes it away; an unknown team is refused.
+        jdbc.update("DELETE FROM odt_access.team WHERE tenant_id = 'ALPHA'");
+        jdbc.update("INSERT INTO odt_access.team (id, tenant_id, name, created_by, created_at) "
+                + "VALUES (gen_random_uuid(), 'ALPHA', 'Platform', 'mario', now())");
+        String byTeam = laneBoard("team");
+        moveToLane(byTeam + "ODT-4/move", "0", "Platform", luisa, 200);
+        mvc.perform(as(get("/api/issues/ODT-4"), paola)).andExpect(jsonPath("$.team").value("Platform"));
+        mvc.perform(as(get(byTeam.replaceAll("/$", "")), paola))
+                .andExpect(jsonPath("$[?(@.key == 'ODT-4')].team").value("Platform"));
+        moveToLane(byTeam + "ODT-4/move", "0", "platform", luisa, 200);
+        moveToLane(byTeam + "ODT-4/move", "0", "Nobody", luisa, 400);
+        moveToLane(byTeam + "ODT-4/move", "0", "", luisa, 200);
+        mvc.perform(as(get("/api/issues/ODT-4"), paola)).andExpect(jsonPath("$.team").doesNotExist());
+
         // Lanes by nothing: the lane of the request is not a field.
         moveToLane("/api/boards/" + board() + "/cards/ODT-3/move", "0", "highest", luisa, 200);
         mvc.perform(as(get("/api/issues/ODT-3"), paola)).andExpect(jsonPath("$.priority").value("medium"));

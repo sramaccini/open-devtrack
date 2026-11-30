@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * A board of a project (ADR-15): {@code scrum} shows the issues of the active sprint, {@code kanban} every issue; the
- * lanes are by {@code none}, {@code assignee}, {@code priority} or {@code type}. Without columns of its own it has one
+ * lanes are by {@code none}, {@code assignee}, {@code priority}, {@code type} or {@code team}. Without columns of its own it has one
  * column per status of the workflow, so it follows the workflow as it changes. An ODQL filter (ADR-16) keeps only the
  * issues it finds.
  */
@@ -34,7 +34,7 @@ import org.hibernate.type.SqlTypes;
 class BoardEntity {
 
     static final List<String> KINDS = List.of("kanban", "scrum");
-    static final List<String> LANES = List.of("none", "assignee", "priority", "type");
+    static final List<String> LANES = List.of("none", "assignee", "priority", "type", "team");
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)

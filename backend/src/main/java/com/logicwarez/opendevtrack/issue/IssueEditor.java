@@ -467,6 +467,11 @@ class IssueEditor {
         return teamId == null ? null : teams.names(List.of(teamId)).get(teamId);
     }
 
+    /** The names of these teams, by their identifier, in one read. */
+    Map<UUID, String> teamNames(List<UUID> teamIds) {
+        return teamIds.isEmpty() ? Map.of() : teams.names(teamIds);
+    }
+
     /** Labels in lower case, without repetitions, in the order given. */
     private static List<String> labels(List<String> given) throws InvalidField {
         if (given == null) {

@@ -407,7 +407,8 @@
                               "none",
                               "assignee",
                               "priority",
-                              "type"
+                              "type",
+                              "team"
                             ],
                             "optionKey": "values.board_lane",
                             "required": true
@@ -536,7 +537,8 @@
                                   "none",
                                   "assignee",
                                   "priority",
-                                  "type"
+                                  "type",
+                                  "team"
                                 ],
                                 "optionKey": "values.board_lane",
                                 "required": true

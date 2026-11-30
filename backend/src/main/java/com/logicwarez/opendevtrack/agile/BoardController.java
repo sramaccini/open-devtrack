@@ -278,6 +278,9 @@ class BoardController {
         if (board.lane().equals("assignee")) {
             rows = rows.stream().sorted(Comparator.comparing(CardRow::assignee, Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
+        } else if (board.lane().equals("team")) {
+            rows = rows.stream().sorted(Comparator.comparing(CardRow::team, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
         }
         return ResponseEntity.ok(rows);
     }
@@ -285,7 +288,7 @@ class BoardController {
     /**
      * A card dropped on a column, between two cards: to another column it runs a transition (409 when none can run now,
      * and the card goes back), then it takes its place in the order of the project. With {@code lane}, on a board whose
-     * lanes follow the assignee, the priority or the type, the card was dropped in that lane: the field of the issue
+     * lanes follow the assignee, the priority, the type or the team, the card was dropped in that lane: the field of the issue
      * changes with the rules of its form (403 without {@code odt.issue.edit}, 400 when the value is not valid), in the
      * same change as the transition.
      */

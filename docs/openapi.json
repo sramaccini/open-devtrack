@@ -8874,6 +8874,9 @@
           "summary" : {
             "type" : "string"
           },
+          "team" : {
+            "type" : "string"
+          },
           "type" : {
             "type" : "string"
           }

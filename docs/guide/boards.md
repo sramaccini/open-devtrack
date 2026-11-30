@@ -14,7 +14,7 @@ the tab **Boards** of the project («New board»):
 | --- | --- |
 | Board | Its name |
 | Kind | **Kanban**: every issue of the project, except those done more than 14 days ago. **Scrum**: the issues of the active sprint |
-| Lanes by | None, Assignee, Priority or Type: one row of the board for each value |
+| Lanes by | None, Assignee, Priority, Type or Team: one row of the board for each value |
 | Columns | One column per status, when empty. Otherwise one line per column, below |
 | Filter | An ODQL query: only the issues it finds are cards ([Search and ODQL](search.md)). Empty for every issue |
 
@@ -41,8 +41,8 @@ that shows each user their own cards. The board says when it has a filter.
   that column and can run now. When none can, the card goes back and the board says why
   ([Workflows](workflows.md#conditions)).
 - **Up or down in its column**: the issue changes its place in the order of the project.
-- **To another row**, on a board with lanes by assignee, priority or type: the issue takes the assignee, the priority
-  or the type of that row («No group» takes the assignee away). The board asks first, for example «The assignee will
+- **To another row**, on a board with lanes by assignee, priority, type or team: the issue takes the assignee, the
+  priority, the type or the team of that row («No group» takes the assignee or the team away). The board asks first, for example «The assignee will
   be changed to luisa. Move the card?»; the change follows the rules of the issue form (an assignee who is a member and
   not the reviewer, the custom fields a new type requires) and, when the card also goes to another column, the
   transition sees the issue as changed: either both happen or neither. The «Move» menu of a card has the other rows

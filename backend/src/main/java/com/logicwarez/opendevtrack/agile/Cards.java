@@ -48,7 +48,7 @@ class Cards {
 
         CardRow card(String column, Map<String, Boolean> perm) {
             return new CardRow(issue.key(), issue.summary(), issue.type(), issue.priority(), issue.assignee(), issue.status(),
-                    issue.labels(), points(), column, issue.flagged() ? FLAG : null, perm);
+                    issue.labels(), points(), column, issue.flagged() ? FLAG : null, issue.team(), perm);
         }
     }
 

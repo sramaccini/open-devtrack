@@ -170,9 +170,11 @@ public class Issues {
 
     /** The issues of the project, in the order of their numbers, at most {@link #MAX_PLANNED}. */
     public List<IssueSummary> ofProject(ProjectRef project) {
-        return issues.findByProjectIdOrderByNumber(project.id(), Limit.of(MAX_PLANNED)).stream()
-                .filter(visibleIn(project.id()))
-                .map(i -> summary(project, i)).toList();
+        List<IssueEntity> found = issues.findByProjectIdOrderByNumber(project.id(), Limit.of(MAX_PLANNED)).stream()
+                .filter(visibleIn(project.id())).toList();
+        Map<UUID, String> teamNames = editor.teamNames(found.stream().map(IssueEntity::teamId).filter(Objects::nonNull)
+                .distinct().toList());
+        return found.stream().map(i -> summary(project, i, teamNames)).toList();
     }
 
     /** Outcome of {@link #moveTo}: the status of the issue after it, and why the issue did not move. */
@@ -188,11 +190,11 @@ public class Issues {
     }
 
     /** The fields of the issue that the lanes of a board may follow, and a move between them changes. */
-    public static final List<String> LANE_FIELDS = List.of("assignee", "priority", "type");
+    public static final List<String> LANE_FIELDS = List.of("assignee", "priority", "type", "team");
 
     /**
      * The lane a card is dropped in: the field of the lanes of the board (one of {@link #LANE_FIELDS}) and its value,
-     * which for the assignee is null or blank for nobody.
+     * which for the assignee and the team is null or blank for nobody; a team by its name (ADR-31).
      */
     public record Lane(String field, String value) {
     }
@@ -271,9 +273,11 @@ public class Issues {
     }
 
     /** Whether the issue is already in the lane: the same assignee, priority or type. */
-    private static boolean sameLane(IssueEntity issue, Lane lane) {
+    private boolean sameLane(IssueEntity issue, Lane lane) {
         String value = IssueEditor.blankToNull(lane.value());
         return switch (lane.field()) {
+            case "team" -> value == null ? issue.teamId() == null
+                    : value.equalsIgnoreCase(Objects.requireNonNullElse(editor.teamName(issue.teamId()), ""));
             case "assignee" -> Objects.equals(issue.assignee(), value);
             case "priority" -> value != null && Priority.parse(value).map(p -> p == issue.priority()).orElse(false);
             case "type" -> value != null && IssueType.parse(value).map(t -> t == issue.type()).orElse(false);
@@ -290,6 +294,9 @@ public class Issues {
             case "assignee" -> new IssueRequest(now.type(), now.summary(), now.description(), now.priority(), value,
                     now.dueOn(), now.startOn(), now.reviewer(), now.labels(), null, now.originalEstimate(),
                     now.remainingEstimate(), now.team(), null, now.version());
+            case "team" -> new IssueRequest(now.type(), now.summary(), now.description(), now.priority(), now.assignee(),
+                    now.dueOn(), now.startOn(), now.reviewer(), now.labels(), null, now.originalEstimate(),
+                    now.remainingEstimate(), given, null, now.version());
             case "priority" -> new IssueRequest(now.type(), now.summary(), now.description(), given, now.assignee(),
                     now.dueOn(), now.startOn(), now.reviewer(), now.labels(), null, now.originalEstimate(),
                     now.remainingEstimate(), now.team(), null, now.version());
@@ -387,8 +394,9 @@ public class Issues {
                 issue.assignee(), user.username());
     }
 
-    private static IssueSummary summary(ProjectRef project, IssueEntity i) {
+    private static IssueSummary summary(ProjectRef project, IssueEntity i, Map<UUID, String> teamNames) {
         return new IssueSummary(i.id(), IssueController.key(project, i), i.number(), i.type().value(), i.summary(), i.status(),
-                i.priority().value(), i.assignee(), i.labels(), i.updatedAt(), i.flagged());
+                i.priority().value(), i.assignee(), i.labels(), i.updatedAt(), i.flagged(),
+                i.teamId() == null ? null : teamNames.get(i.teamId()));
     }
 }

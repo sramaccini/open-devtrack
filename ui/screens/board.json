@@ -173,6 +173,22 @@
           ]
         },
         {
+          "if": "{{ lane != fromLane && data.board.lane == 'team' && lane == null }}",
+          "then": [
+            {
+              "confirm": "{{ t('agile.confirm_no_team', 'The team will be removed. Move the card?') }}"
+            }
+          ]
+        },
+        {
+          "if": "{{ lane != fromLane && data.board.lane == 'team' && lane != null }}",
+          "then": [
+            {
+              "confirm": "{{ t('agile.confirm_team', 'The team will be changed to {lane}. Move the card?', {'lane': laneLabel}) }}"
+            }
+          ]
+        },
+        {
           "if": "{{ lane != fromLane && data.board.lane == 'priority' }}",
           "then": [
             {

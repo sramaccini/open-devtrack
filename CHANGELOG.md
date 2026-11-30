@@ -8,6 +8,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Lanes by team** on a board (ADR-31), next to assignee, priority and type: one row per team, and a card moved to
+  another row takes its team («No group» takes it away), after a confirmation. The cards of the API have `team`.
+  Migration V63.
+
 ### Fixed
 
 - **Security levels** (ADR-34, #77): the reports of a project count only the issues the user sees, and ODQL
@@ -18,6 +24,7 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
   the totals by level, from the data already there; nothing to rebuild.
+- The migration `V63` lets the lanes of a board follow the team.
 
 ## [1.0.0-rc.12] - 2026-11-29
 

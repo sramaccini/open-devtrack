@@ -55,6 +55,8 @@ start date, the other half of T10 of the plan towards Jira, is done (b68a700); t
   an error, as an unknown sprint. The tables of the search and of the backlog have the column Team, which sorts,
   filters and groups by the name: as the sprint, the column is a `CASE` on `team_id` with the teams of the workspace
   written in the SQL of each request (#72).
+- **Lanes by team** on a board (T10, after the decision): `lane: team` draws a row per team of the cards, and a
+  card moved to another row changes its team by name, with the rules of the form, as the other lanes do (V63).
 - The screen «Teams» is in the administration for every user, since everyone reads the teams and a lead who is not an
   admin manages the members there; the buttons follow `_perm`.
 
