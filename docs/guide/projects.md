@@ -40,7 +40,7 @@ The Summary answers «how is the project doing now», as the Summary of a Jira s
   the next 7;
 - **Status overview**: the issues by status, with their total in the middle;
 - **Recent activity**: the last 50 creations, changes and comments of the last 30 days, newest first and by day, each
-  with its issue and status; the issue opens with a click;
+  with its issue and status, scrolling when they are many; the issue opens with a click;
 - **Priority breakdown**: the issues by priority, from the highest;
 - **Types of work** and **Team workload**: the issues by type and by assignee, each with its share as a bar (an empty assignee
   stands for the issues assigned to nobody).

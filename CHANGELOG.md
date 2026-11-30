@@ -16,12 +16,13 @@ The entries are written by hand at each release from the commits ([docs/release.
 ### Fixed
 
 - **Summary** of a project: Status overview keeps its own height, rather than that of Recent activity next to it; the
-  parts are in two columns, Recent activity on the right.
+  parts are in two columns, Recent activity on the right, whose rows scroll past 600 pixels.
 
 ### Upgrading
 
-- The Quadrava runtime and CLI move to 0.39.0 (`ghcr.io/sramaccini/quadrava-runtime:0.39.0`); the schema of the
-  navigation lets a bar of links be an object with `items`, `more` and `moreLabel`; the contracts are unchanged.
+- The Quadrava runtime and CLI move to 0.40.0 (`ghcr.io/sramaccini/quadrava-runtime:0.40.0`); the schema of the
+  navigation lets a bar of links be an object with `items`, `more` and `moreLabel` (0.39.0), and `comments` takes
+  `maxHeight`; the contracts are unchanged.
 
 ## [1.0.0-rc.13] - 2026-11-30
 

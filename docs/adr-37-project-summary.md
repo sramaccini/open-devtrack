@@ -106,7 +106,7 @@ and no bar of percentage in a table cell.
 - **Two columns of sections**, not a grid of five cells: a grid of Quadrava stretches the cells of a row to the
   tallest, so Status overview took the height of Recent activity. The grid has two cells, each a `box` column: Status
   overview, Priority breakdown, Types of work and Team workload on the left, Recent activity on the right (below them
-  on a narrow screen). The feed grows with its 50 rows: a maximum height with a scrollbar is asked as Q68 (#87).
+  on a narrow screen). Past 600 pixels the rows of the feed scroll inside it (`maxHeight`, Quadrava 0.40.0, Q68, #87).
 - Migration V65 (`updated_on`, `due_on` in `issue_state`); tests in `ReportingApiTest`.
 
 ## Options considered

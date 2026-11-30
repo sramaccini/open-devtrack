@@ -270,6 +270,7 @@
                   },
                   "order": "desc",
                   "groupBy": "day",
+                  "maxHeight": 600,
                   "item": {
                     "label": "{{ row.key + ' ' + row.summary }}",
                     "navigate": "issue-detail",
