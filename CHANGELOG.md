@@ -25,6 +25,7 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Security levels** (ADR-34, #77): the reports of a project count only the issues the user sees, and ODQL
   `linked = KEY` and `linkedIssues(KEY)` no longer reach a key the user may not see. The burndown, velocity and
   cumulative flow leave out the issues of the levels the user is not in.
+- **Repositories** (ADR-35): the address of a repository is trimmed, so one pasted with spaces around it is accepted.
 
 ### Upgrading
 

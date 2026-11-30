@@ -2114,6 +2114,9 @@
                             "label": "{{ t('development.repository', 'Repository') }}",
                             "required": true,
                             "format": "url",
+                            "transform": [
+                              "trim"
+                            ],
                             "maxLength": 500,
                             "tooltip": "{{ t('development.repository_help', 'Its web address, such as https://github.com/acme/shop') }}"
                           }
