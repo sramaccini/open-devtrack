@@ -227,6 +227,17 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      /var/log/odt-demo-upgrade-rc11.log); `watch.sh` ok.
      The ZAP baseline signed in on the tag (`e2e/authz/run.sh zap`, 29 Nov): 0 medium or high, 11 kinds of low or
      informational alerts, 61 rules passed.
+   - `v1.0.0-rc.12` tagged on 8403d10 with Quadrava 0.37.0: fields by type (ADR-32), security levels (ADR-34),
+     automation rules (ADR-33) and the Development panel (ADR-35). Green; image @sha256:258d0c1b…. The demo is
+     upgraded to it (checkout of the tag, new digest in `.env`, `demo.sh upgrade`); `watch.sh` ok.
+   - `v1.0.0-rc.13` tagged on 967976b with Quadrava 0.38.0: lanes by team (ADR-31), time reports (ADR-36), the page
+     of a project with its bar and Summary (ADR-37), and the fixes #77, #79 and #85. Image @sha256:9b8471fb… with its
+     signature verified by cosign. The demo is upgraded to it (old `.env` in /root/odt-demo-env.rc12.bak, log
+     /var/log/odt-demo-upgrade-rc13.log); `watch.sh` ok.
+   - `v1.0.0-rc.14` tagged on aaa9a14 with Quadrava 0.40.0: the «…» of a project in its bar (Q67), the Summary in two
+     columns and Recent activity that scrolls past 600 pixels (Q68); no migrations. Green at the first run; image
+     @sha256:38446985… with its signature verified by cosign. The demo is upgraded to it (old `.env` in
+     /root/odt-demo-env.rc13.bak, log /var/log/odt-demo-upgrade-rc14.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
