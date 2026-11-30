@@ -1,6 +1,6 @@
 # ADR-36: Time reports, logged time per sprint and per person
 
-Status: Proposed (30 November 2026) — F5
+Status: Accepted (30 November 2026; decided by the maintainer, each proposal of A to C accepted) — F5
 
 ## Context
 
@@ -37,7 +37,7 @@ period and by person.
 5. **The API**: `GET /api/projects/{key}/reports/time-tracking?sprint=` and `GET /api/projects/{key}/reports/logged-time`,
    in the OpenAPI document; the screen `project-dashboard` gets two cards, with i18n en/it.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. Which reports.** Proposal: both, Time tracking of a sprint and Logged time per person and week. Alternative:
   only Time tracking, as the built-in report of Jira; the timesheet stays a search (`worklogAuthor` would then be an
