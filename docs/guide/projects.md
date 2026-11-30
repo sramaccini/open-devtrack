@@ -34,6 +34,8 @@ The key of the project in the path at the top of a screen also opens its Summary
 
 ## The Summary
 
+![The Summary of a project, under the bar of its views](images/project-summary.png)
+
 The Summary answers «how is the project doing now», as the Summary of a Jira space:
 
 - **Completed**, **Updated** and **Created** in the last 7 days, and **Due soon**: the issues not done that are due in

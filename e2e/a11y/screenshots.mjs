@@ -45,6 +45,7 @@ const query = encodeURIComponent(
 const shots = [
   ['dashboard', '/home/dashboard', false],
   ['project-list', '/projects/project-list', false],
+  ['project-summary', `/projects/project-summary?key=${key}`, true],
   ['project-detail', `/projects/project-detail?key=${key}`, true],
   ['project-layouts', `/projects/project-detail?key=${key}`, false,
     () => page.getByRole('tab', { name: 'Fields by type' }).click()],
