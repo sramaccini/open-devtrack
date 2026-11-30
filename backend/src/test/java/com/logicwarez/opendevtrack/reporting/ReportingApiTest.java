@@ -267,6 +267,12 @@ class ReportingApiTest {
         assertThat(read(mario, activity, "$[0].kind")).isEqualTo("commented");
         assertThat(read(mario, activity, "$[0].key")).isEqualTo("ODT-1");
         assertThat(read(mario, activity, "$[0].author")).isEqualTo("luisa");
+        // What the rows that are not changes say, for the feed, in the language of the request.
+        assertThat(read(mario, activity, "$[0].text")).isEqualTo("commented");
+        assertThat(read(mario, activity, "$[?(@.kind == 'created')].text")).isEqualTo(List.of("created the issue",
+                "created the issue", "created the issue"));
+        mvc.perform(as(get(activity), mario).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[0].text").value("ha commentato"));
         assertThat(read(mario, activity, "$[?(@.kind == 'created')].key")).isEqualTo(List.of("ODT-3", "ODT-2", "ODT-1"));
         assertThat(read(mario, activity, "$[?(@.key == 'ODT-2' && @.kind == 'change')].field"))
                 .isEqualTo(List.of("due", "securityLevel"));

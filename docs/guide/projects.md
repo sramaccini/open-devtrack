@@ -20,13 +20,15 @@ Whoever creates a project becomes its lead and its admin.
 
 ## The views of a project
 
-Each view of a project starts with the same bar, the current view highlighted:
+Under the title of each view of a project there is the same bar, the current view underlined:
 
 - **Summary**: the project at a glance (below);
 - **List**: its issues ([Issues](issues.md));
 - **Board**: its first board, when it has one, and **Backlog** ([Boards, backlog and sprints](boards.md));
 - **Reports**: the charts of the project ([Dashboards and reports](dashboards.md));
-- «…», for whoever may edit the project: **Settings** (below), the **Administration log** and the **Webhooks**.
+
+«…» on the right, under the bar, for whoever may edit the project: **Settings** (below), the **Administration log**
+and the **Webhooks**.
 
 The key of the project in the path at the top of a screen also opens its Summary.
 
@@ -36,11 +38,11 @@ The Summary answers «how is the project doing now», as the Summary of a Jira s
 
 - **Completed**, **Updated** and **Created** in the last 7 days, and **Due soon**: the issues not done that are due in
   the next 7;
-- **Status overview**: the issues by status, with their total;
-- **Recent activity**: the last 50 creations, changes and comments of the last 30 days, newest first; the key opens the
-  issue;
+- **Status overview**: the issues by status, with their total in the middle;
+- **Recent activity**: the last 50 creations, changes and comments of the last 30 days, newest first and by day, each
+  with its issue and status; the issue opens with a click;
 - **Priority breakdown**: the issues by priority, from the highest;
-- **Types of work** and **Team workload**: the issues by type and by assignee, each with its share (an empty assignee
+- **Types of work** and **Team workload**: the issues by type and by assignee, each with its share as a bar (an empty assignee
   stands for the issues assigned to nobody).
 
 «Assignee» above narrows the indicators and the charts to one person; the activity stays that of the whole project.

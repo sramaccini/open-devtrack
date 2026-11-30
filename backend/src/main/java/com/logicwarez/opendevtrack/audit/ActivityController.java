@@ -27,6 +27,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.NoSuchMessageException;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -49,6 +52,8 @@ class ActivityController {
     static final String COMMENT = "comment";
     static final String CHANGE = "change";
     static final String WORKLOG = "worklog";
+    static final String CREATED = "created";
+    static final String COMMENTED = "commented";
     private static final int MAX_CHANGES = 500;
     static final int PROJECT_ROWS = 50;
     static final int MAX_DAYS = 90;
@@ -60,6 +65,7 @@ class ActivityController {
     private final ProjectAccess access;
     private final CurrentUser user;
     private final Projects projects;
+    private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     ActivityController(Issues issues, IssueChangeRepository changes, IssueComments comments, IssueWorkLogs workLogs,
                        ProjectAccess access, CurrentUser user, Projects projects) {
@@ -70,6 +76,9 @@ class ActivityController {
         this.comments = comments;
         this.access = access;
         this.user = user;
+        texts.setBasename("audit/texts");
+        texts.setDefaultEncoding("UTF-8");
+        texts.setFallbackToSystemLocale(false);
     }
 
     /**
@@ -121,10 +130,11 @@ class ActivityController {
 
     /**
      * A row of the activity of a project: on which issue ({@code key}, {@code summary}, {@code status}), by whom, when,
-     * and what: {@code created}, {@code commented} or the change of a field ({@code field}, {@code to}).
+     * and what: {@code created}, {@code commented} or the change of a field ({@code field}, {@code from}, {@code to}),
+     * as the feed of Quadrava reads it; {@code text} says the first two in the language of the request.
      */
     record ProjectActivity(String key, String summary, String status, String author, Instant at, String kind,
-                           String field, String to) {
+                           String field, String from, String to, String text) {
     }
 
     @ApiDoc(value = "The changes and comments of the issues of a project the user sees, newest first (the last 50)",
@@ -153,17 +163,28 @@ class ActivityController {
             IssueSummary i = seen.get(c.issueId());
             boolean created = Changelog.CREATED.equals(c.field());
             rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), c.author(), c.changedAt(),
-                    created ? "created" : CHANGE, created ? null : c.field(), created ? null : c.to()));
+                    created ? CREATED : CHANGE, created ? null : c.field(), created ? null : c.from(),
+                    created ? null : c.to(), created ? text(CREATED, "created the issue") : null));
         }
         // The values an issue was created with are written at the same instant as its creation: not changes.
         Set<String> creations = new HashSet<>();
-        rows.stream().filter(r -> r.kind().equals("created")).forEach(r -> creations.add(r.key() + "@" + r.at()));
+        rows.stream().filter(r -> r.kind().equals(CREATED)).forEach(r -> creations.add(r.key() + "@" + r.at()));
         rows.removeIf(r -> r.kind().equals(CHANGE) && creations.contains(r.key() + "@" + r.at()));
         for (IssueComments.Posted p : comments.since(seen.keySet(), since, PROJECT_ROWS)) {
             IssueSummary i = seen.get(p.issueId());
-            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), p.author(), p.at(), "commented", null, null));
+            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), p.author(), p.at(), COMMENTED, null, null, null,
+                    text(COMMENTED, "commented")));
         }
         rows.sort(Comparator.comparing(ProjectActivity::at).reversed());
         return ResponseEntity.ok(rows.size() > PROJECT_ROWS ? rows.subList(0, PROJECT_ROWS) : rows);
+    }
+
+    /** What a row of the activity of a project says, in the language of the request. */
+    private String text(String kind, String otherwise) {
+        try {
+            return texts.getMessage("activity." + kind, null, LocaleContextHolder.getLocale());
+        } catch (NoSuchMessageException e) {
+            return otherwise;
+        }
     }
 }

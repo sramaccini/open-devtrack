@@ -23,7 +23,9 @@ The entries are written by hand at each release from the commits ([docs/release.
   Board, Backlog and Reports, with the settings, the administration log and the webhooks in «…»; a project opens on
   its **Summary**: completed, updated and created in the last 7 days, due in the next 7, status overview, recent
   activity, priority breakdown, types of work and team workload, narrowed by assignee if you like, counting the issues
-  you see. API `GET /api/projects/{key}/reports/overview`, `/reports/breakdown?by=` and `/activity`.
+  you see. API `GET /api/projects/{key}/reports/overview`, `/reports/breakdown?by=` and `/activity`. With Quadrava
+  0.38.0 the bar is a row of links under the title, the status overview a ring with the total in the middle, the
+  shares bars, and the recent activity a feed by day, each row with its issue and status.
 
 ### Fixed
 
@@ -38,8 +40,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Upgrading
 
-- The Quadrava runtime and CLI move to 0.37.1 (`ghcr.io/sramaccini/quadrava-runtime:0.37.1`); schemas and contracts are
-  those of 0.37.0.
+- The Quadrava runtime and CLI move to 0.38.0 (`ghcr.io/sramaccini/quadrava-runtime:0.38.0`); the schemas of the
+  navigation and the screens gain `tabBars`, `tabBar`, `centerLabel`, the format `progress` and `item` and
+  `groupBy` of `comments`; the contracts are unchanged.
 - The migration `V62` adds the security level and the reporter to the read model of the reports, and the parts of
   the totals by level, from the data already there; nothing to rebuild.
 - The migration `V63` lets the lanes of a board follow the team.

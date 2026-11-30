@@ -10673,6 +10673,9 @@
           "field" : {
             "type" : "string"
           },
+          "from" : {
+            "type" : "string"
+          },
           "key" : {
             "type" : "string"
           },
@@ -10683,6 +10686,9 @@
             "type" : "string"
           },
           "summary" : {
+            "type" : "string"
+          },
+          "text" : {
             "type" : "string"
           },
           "to" : {

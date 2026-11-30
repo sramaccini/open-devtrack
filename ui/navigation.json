@@ -33,6 +33,57 @@
   "topBar": {
     "screen": "top-bar"
   },
+  "tabBars": {
+    "project": [
+      {
+        "id": "summary",
+        "label": "{{ t('project.summary', 'Summary') }}",
+        "icon": "global",
+        "screen": "project-summary",
+        "params": {
+          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+        }
+      },
+      {
+        "id": "list",
+        "label": "{{ t('project.list', 'List') }}",
+        "icon": "unordered-list",
+        "screen": "issue-list",
+        "params": {
+          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+        }
+      },
+      {
+        "id": "board",
+        "label": "{{ t('project.board', 'Board') }}",
+        "icon": "project",
+        "screen": "board",
+        "params": {
+          "board": "{{ has(params.board) ? params.board : (has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '') }}"
+        },
+        "visibleIf": "{{ has(params.board) || (has(data.projectBoards) && size(data.projectBoards) > 0) }}",
+        "currentBy": "screen"
+      },
+      {
+        "id": "backlog",
+        "label": "{{ t('agile.backlog', 'Backlog') }}",
+        "icon": "ordered-list",
+        "screen": "backlog",
+        "params": {
+          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+        }
+      },
+      {
+        "id": "reports",
+        "label": "{{ t('project.reports', 'Reports') }}",
+        "icon": "line-chart",
+        "screen": "project-dashboard",
+        "params": {
+          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+        }
+      }
+    ]
+  },
   "areas": [
     {
       "id": "home",

@@ -2,6 +2,7 @@
   "schemaVersion": "1.0",
   "screen": "project-detail",
   "title": "{{ t('projects.project', 'Project') }}",
+  "tabBar": "project",
   "breadcrumb": [
     {
       "label": "{{ t('nav.projects', 'Projects') }}",
@@ -133,86 +134,8 @@
       "id": "project-bar",
       "type": "box",
       "direction": "row",
-      "gap": "small",
-      "align": "center",
-      "wrap": true,
+      "justify": "end",
       "components": [
-        {
-          "id": "tab-summary",
-          "type": "button",
-          "label": "{{ t('project.summary', 'Summary') }}",
-          "icon": "global",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "project-summary",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-list",
-          "type": "button",
-          "label": "{{ t('project.list', 'List') }}",
-          "icon": "unordered-list",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "issue-list",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-board",
-          "type": "button",
-          "label": "{{ t('project.board', 'Board') }}",
-          "icon": "project",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "board",
-              "params": {
-                "board": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '' }}"
-              }
-            }
-          ],
-          "visibleIf": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 }}"
-        },
-        {
-          "id": "tab-backlog",
-          "type": "button",
-          "label": "{{ t('agile.backlog', 'Backlog') }}",
-          "icon": "ordered-list",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "backlog",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-reports",
-          "type": "button",
-          "label": "{{ t('project.reports', 'Reports') }}",
-          "icon": "line-chart",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "project-dashboard",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
         {
           "id": "project-more",
           "type": "menuButton",

@@ -78,12 +78,13 @@ and no bar of percentage in a table cell.
 
 ## As built
 
-- **The bar** is a row of buttons with icon and label, the current view a filled button (`tone: primary`, the others
-  `neutral`; a pressed button of Quadrava has too little contrast in the light theme, 4.4:1), first on
+- **The bar** is the bar of links `project` of the navigation (`tabBars`, Quadrava 0.38.0, Q63), under the title of
   `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and `project-detail` (the settings, where no
-  tab is filled); «…» (Settings, Administration log, Webhooks) for those who may edit the project. Board opens the first
-  board of the project and is hidden when it has none; on a board the bar has no «…», as the board does not read its
-  project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
+  tab is current): Summary, List, Board, Backlog and Reports, the current one underlined. Board opens the first board
+  of the project, is current on every board (`currentBy: "screen"`) and is hidden when the project has none; on a
+  board the key of the project comes from the board. A bar of links holds no menu: «…» (Settings, Administration log,
+  Webhooks), for those who may edit the project, is a button on the right just under the bar; on a board there is
+  none, as the board does not read its project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
   «Project» of the backlog, «Dashboard», «Issues» and «Backlog» of the General tab.
 - **A project opens on its Summary** from the list of projects, after its creation and from the key of the project in
   every breadcrumb.
@@ -93,12 +94,16 @@ and no bar of percentage in a table cell.
   share in percent (every priority from the highest, the empty ones too; the unassigned issues with a blank assignee).
   Both take `assignee` (blank: nobody). The activity is `GET /api/projects/{key}/activity?days=30` (1 to 90): the last
   50 creations, changes of fields and comments of the issues the user sees, newest first; the values an issue was
-  created with are not changes.
-- **The temporary solutions** of point 4: Status overview is a pie with the total in a text above it (Q64, #81); Types
-  of work and Team workload are tables with the share as a percentage (Q65, #82); Recent activity is a table (when,
-  who, key, summary, what, field, status) rather than `timeline`, which cannot translate the names of the fields
-  (Q66, #83); the bar is repeated on each view (Q63, #80). The unassigned row of Team workload has an empty assignee
-  and a line under the table says so: Quadrava has no translation key for an empty value.
+  created with are not changes. Each row has the issue (`key`, `summary`, `status`), `author`, `at`, `kind`, the
+  change (`field`, `from`, `to`) and, for a creation or a comment, `text` («created the issue», «commented»), in the
+  language of the request: the feed of Quadrava draws every row that is not a change as a comment.
+- **On Quadrava 0.38.0** the temporary solutions of point 4 are gone: Status overview is a ring with the total and
+  «Work items» in the middle (`centerLabel`, Q64, #81); Types of work and Team workload show the share as a bar
+  (`format: progress`, Q65, #82); Recent activity is a `comments` feed by day (`groupBy: day`), each row with its
+  issue as a link and its status (`item`, Q66, #83), the changes in words («changed Status from To do to In
+  progress»); the bar is defined once (Q63, #80). Still temporary: the unassigned row of Team workload has an empty
+  assignee and a line under the table says so, as Quadrava has no translation key for an empty value; and «…» is under
+  the bar rather than in it (Q67, #86).
 - Migration V65 (`updated_on`, `due_on` in `issue_state`); tests in `ReportingApiTest`.
 
 ## Options considered

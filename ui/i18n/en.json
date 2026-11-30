@@ -961,19 +961,12 @@
   "summary.last_7_days": "in the last 7 days",
   "summary.next_7_days": "in the next 7 days",
   "summary.status_overview": "Status overview",
-  "summary.total": "Total work items: {n}",
   "summary.issues": "Issues",
+  "summary.work_items": "Work items",
   "summary.recent_activity": "Recent activity",
-  "summary.when": "When",
-  "summary.who": "Who",
-  "summary.what": "What",
-  "summary.field": "Field",
   "summary.priority_breakdown": "Priority breakdown",
   "summary.types_of_work": "Types of work",
   "summary.team_workload": "Team workload",
   "summary.distribution": "Distribution",
-  "summary.unassigned_help": "An empty assignee: the issues assigned to nobody.",
-  "values.activity_kind.created": "Created",
-  "values.activity_kind.change": "Changed",
-  "values.activity_kind.commented": "Commented"
+  "summary.unassigned_help": "An empty assignee: the issues assigned to nobody."
 }

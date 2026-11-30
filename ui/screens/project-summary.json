@@ -2,6 +2,7 @@
   "schemaVersion": "1.0",
   "screen": "project-summary",
   "title": "{{ has(data.project) ? data.project.name : params.key }}",
+  "tabBar": "project",
   "breadcrumb": [
     {
       "label": "{{ t('nav.projects', 'Projects') }}",
@@ -65,86 +66,8 @@
       "id": "project-bar",
       "type": "box",
       "direction": "row",
-      "gap": "small",
-      "align": "center",
-      "wrap": true,
+      "justify": "end",
       "components": [
-        {
-          "id": "tab-summary",
-          "type": "button",
-          "label": "{{ t('project.summary', 'Summary') }}",
-          "icon": "global",
-          "tone": "primary",
-          "onClick": [
-            {
-              "navigate": "project-summary",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-list",
-          "type": "button",
-          "label": "{{ t('project.list', 'List') }}",
-          "icon": "unordered-list",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "issue-list",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-board",
-          "type": "button",
-          "label": "{{ t('project.board', 'Board') }}",
-          "icon": "project",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "board",
-              "params": {
-                "board": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '' }}"
-              }
-            }
-          ],
-          "visibleIf": "{{ has(data.projectBoards) && size(data.projectBoards) > 0 }}"
-        },
-        {
-          "id": "tab-backlog",
-          "type": "button",
-          "label": "{{ t('agile.backlog', 'Backlog') }}",
-          "icon": "ordered-list",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "backlog",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "tab-reports",
-          "type": "button",
-          "label": "{{ t('project.reports', 'Reports') }}",
-          "icon": "line-chart",
-          "tone": "neutral",
-          "onClick": [
-            {
-              "navigate": "project-dashboard",
-              "params": {
-                "key": "{{ params.key }}"
-              }
-            }
-          ]
-        },
         {
           "id": "project-more",
           "type": "menuButton",
@@ -266,11 +189,6 @@
           "title": "{{ t('summary.status_overview', 'Status overview') }}",
           "components": [
             {
-              "id": "status-total",
-              "type": "text",
-              "text": "{{ t('summary.total', 'Total work items: {n}', {'n': has(data.overview) ? data.overview.total : 0}) }}"
-            },
-            {
               "id": "chart-status",
               "type": "chart",
               "kind": "pie",
@@ -283,7 +201,8 @@
                   "field": "count",
                   "label": "{{ t('summary.issues', 'Issues') }}"
                 }
-              ]
+              ],
+              "centerLabel": "{{ t('summary.work_items', 'Work items') }}"
             }
           ]
         },
@@ -293,51 +212,28 @@
           "title": "{{ t('summary.recent_activity', 'Recent activity') }}",
           "components": [
             {
-              "id": "activity-table",
-              "type": "table",
+              "id": "activity-feed",
+              "type": "comments",
               "source": "activity",
-              "columns": [
-                {
-                  "field": "at",
-                  "label": "{{ t('summary.when', 'When') }}",
-                  "format": "relative"
+              "kindField": "kind",
+              "textField": "text",
+              "authorField": "author",
+              "dateField": "at",
+              "changes": {
+                "fieldKey": "values.issue_field",
+                "valueKey": "values"
+              },
+              "order": "desc",
+              "groupBy": "day",
+              "item": {
+                "label": "{{ row.key + ' ' + row.summary }}",
+                "navigate": "issue-detail",
+                "params": {
+                  "key": "{{ row.key }}"
                 },
-                {
-                  "field": "author",
-                  "label": "{{ t('summary.who', 'Who') }}"
-                },
-                {
-                  "field": "key",
-                  "label": "{{ t('issues.key', 'Key') }}",
-                  "onClick": [
-                    {
-                      "navigate": "issue-detail",
-                      "params": {
-                        "key": "{{ row.key }}"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "field": "summary",
-                  "label": "{{ t('issues.summary', 'Summary') }}"
-                },
-                {
-                  "field": "kind",
-                  "label": "{{ t('summary.what', 'What') }}",
-                  "valueKey": "values.activity_kind"
-                },
-                {
-                  "field": "field",
-                  "label": "{{ t('summary.field', 'Field') }}",
-                  "valueKey": "values.issue_field"
-                },
-                {
-                  "field": "status",
-                  "label": "{{ t('issues.status', 'Status') }}",
-                  "valueKey": "values.status"
-                }
-              ]
+                "statusField": "status",
+                "valueKey": "values.status"
+              }
             }
           ]
         },
@@ -387,7 +283,7 @@
                 {
                   "field": "percent",
                   "label": "{{ t('summary.distribution', 'Distribution') }}",
-                  "format": "percent",
+                  "format": "progress",
                   "decimals": 0
                 }
               ]
@@ -422,7 +318,7 @@
                 {
                   "field": "percent",
                   "label": "{{ t('summary.distribution', 'Distribution') }}",
-                  "format": "percent",
+                  "format": "progress",
                   "decimals": 0
                 }
               ]

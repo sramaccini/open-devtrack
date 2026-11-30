@@ -24,6 +24,11 @@
       "type": "string",
       "description": "Title shown at the top of the screen: plain text or an expression such as {{ t('orders.title', 'Orders') }}. No heading if absent."
     },
+    "tabBar": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Name of a bar of links of the navigation (tabBars), drawn under the title: the pages of a project, for example, each a link with the parameters of this screen, with the item of this screen highlighted. No bar if absent."
+    },
     "breadcrumb": {
       "type": "array",
       "minItems": 1,
@@ -2346,7 +2351,7 @@
                   "line",
                   "pie"
                 ],
-                "description": "Bars, lines or pie (the pie uses the first series)."
+                "description": "Bars, lines or pie (the pie uses the first series and is a ring with the total in the middle)."
               },
               "source": {
                 "type": "string",
@@ -2408,6 +2413,10 @@
               "caption": {
                 "type": "string",
                 "description": "Caption of the equivalent table read by screen readers."
+              },
+              "centerLabel": {
+                "type": "string",
+                "description": "For kind pie: text under the total in the middle of the ring, for example {{ t('reports.work_items', 'Work items') }}; it can contain {{ }}. Screen readers find it with the total in the equivalent table. (only the total if absent)"
               },
               "stacked": {
                 "type": "boolean",
@@ -3629,6 +3638,52 @@
                 "$ref": "#/$defs/statePath",
                 "description": "State where the order chosen with orderToggle is kept (asc or desc), so that the screen can read it or keep it while it is open."
               },
+              "item": {
+                "type": "object",
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "Text of the item, with the row in row, for example {{ row.issueKey }} {{ row.issueTitle }}. A row whose label is empty has no line of its item."
+                  },
+                  "navigate": {
+                    "type": "string",
+                    "description": "Screen the item opens, as in the navigate step: the label becomes a link. (plain text if absent)"
+                  },
+                  "params": {
+                    "type": "object",
+                    "description": "Parameters of the screen opened, with the row in row, for example { \"key\": \"{{ row.issueKey }}\" }."
+                  },
+                  "statusField": {
+                    "type": "string",
+                    "description": "Field of the row with the status of the item, drawn as a badge after the label. (no badge if absent)"
+                  },
+                  "badges": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/$defs/tone"
+                    },
+                    "description": "Colour of the badge for every status; statuses not listed are neutral."
+                  },
+                  "valueKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+$",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Prefix of the translation keys of the statuses: the text is t('<prefix>.<status>'), with the status as a fallback. Badge colours stay tied to the original value."
+                  }
+                },
+                "description": "The item each row belongs to, for a feed of the activity of many items (the recent activity of a project): a line under the author with the label of the item, a link with navigate, and its status. (no line if absent)"
+              },
+              "groupBy": {
+                "enum": [
+                  "day"
+                ],
+                "description": "Rows under a heading for each day, in the order of the feed: Today, Yesterday, then the date; each row then shows only its time. Rows without a date come last, under No date. Days follow the time zone of the browser. (no groups if absent)"
+              },
               "starters": {
                 "type": "array",
                 "minItems": 1,
@@ -3865,9 +3920,10 @@
             "boolean",
             "badge",
             "markdown",
-            "image"
+            "image",
+            "progress"
           ],
-          "description": "How to show the value: number (number with digits grouped according to the language, `decimals` decimals), currency (amount with symbol), percent (the value is already in percentage points, 10 = 10 %), date and datetime (ISO 8601 text), relative (the distance from now, such as «3 days ago» or «in 2 hours», with the full date as tooltip; ISO 8601 text), boolean (Yes/No), badge (coloured label according to `badges`). image: a small picture from the address in the value (a path of the same application or https), with the file name for screen readers. markdown: formatted text (restricted Markdown); in the detail it is shown formatted, in tables as plain text."
+          "description": "How to show the value: number (number with digits grouped according to the language, `decimals` decimals), currency (amount with symbol), percent (the value is already in percentage points, 10 = 10 %), date and datetime (ISO 8601 text), relative (the distance from now, such as «3 days ago» or «in 2 hours», with the full date as tooltip; ISO 8601 text), boolean (Yes/No), badge (coloured label according to `badges`). image: a small picture from the address in the value (a path of the same application or https), with the file name for screen readers. progress: a value from 0 to 100 drawn as a bar with the number in percentage points next to it (45 = 45 %); values outside 0–100 fill the bar to its end, a value that is not a number is shown as it is. markdown: formatted text (restricted Markdown); in the detail it is shown formatted, in tables as plain text."
         },
         "currency": {
           "type": "string",
@@ -3917,7 +3973,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 6,
-          "description": "Decimals shown with format number (up to 2 if absent)."
+          "description": "Decimals shown with format number (up to 2 if absent) and with format progress (none if absent)."
         }
       }
     },
