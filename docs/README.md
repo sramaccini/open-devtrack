@@ -41,6 +41,7 @@ The decisions D1–D9 of the project plan, all accepted by the maintainer on 31 
 | [33](adr-33-automation-rules.md) | Automation rules per project (T20) | A module `automation` on the events after commit: trigger (created, changed, commented), a CEL condition, up to ten actions (transition, assign, set field, comment); its own author in the history, rules not triggering rules, limits, a run log of 30 days | Accepted |
 | [34](adr-34-security-levels.md) | Security levels, to restrict who sees an issue (T13) | Levels per project with members (roles, groups, users, reporter, assignee); `security_level_id` on the issue, set with the new `odt.issue.secure`, inherited by subtasks; one check `IssueVisibility` for every endpoint (404 outside the level), the search and notifications filtered; ODQL `level` | Accepted |
 | [35](adr-35-development-panel.md) | The Development panel: branches, commits and pull requests (T19) | A module `development` receiving signed webhooks of GitHub, GitLab and Gitea per project, no token kept; keys matched in branches, commits and pull requests; a Development section on the issue, «Create branch» copies a name; ODQL `development` | Accepted |
+| [36](adr-36-time-reports.md) | Time reports: logged time per sprint and per person (T9) | Two reports on the dashboard of a project, Time tracking of a sprint and Logged time per person and week, from a read model of the work logs in `reporting`, filtered by security level | Proposed |
 
 ## Requests to the dependencies
 
