@@ -27,8 +27,8 @@ Under the title of each view of a project there is the same bar, the current vie
 - **Board**: its first board, when it has one, and **Backlog** ([Boards, backlog and sprints](boards.md));
 - **Reports**: the charts of the project ([Dashboards and reports](dashboards.md));
 
-«…» on the right, under the bar, for whoever may edit the project: **Settings** (below), the **Administration log**
-and the **Webhooks**.
+«…» at the end of the bar, for whoever may edit the project: **Settings** (below), the **Administration log** and the
+**Webhooks**.
 
 The key of the project in the path at the top of a screen also opens its Summary.
 

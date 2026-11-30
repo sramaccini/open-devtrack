@@ -2,6 +2,7 @@
   "schemaVersion": "1.0",
   "screen": "project-log",
   "title": "{{ t('admin.config_log', 'Administration log') }}",
+  "tabBar": "project",
   "breadcrumb": [
     {
       "label": "{{ t('nav.projects', 'Projects') }}",
@@ -20,6 +21,12 @@
   ],
   "requires": "odt.project.browse",
   "dataSources": {
+    "project": {
+      "ref": "projects/get"
+    },
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
     "log": {
       "ref": "projects/log"
     }

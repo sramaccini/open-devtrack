@@ -127,18 +127,40 @@
     },
     "tabBars": {
       "type": "object",
-      "description": "Bars of links between screens that belong together, such as the pages of a project (Summary, List, Board, Backlog), by name: defined once here and drawn under the title of every screen that names its bar with tabBar. The item of the screen shown is highlighted. No bars if absent.",
+      "description": "Bars of links between screens that belong together, such as the pages of a project (Summary, List, Board, Backlog), by name: defined once here and drawn under the title of every screen that names its bar with tabBar. The item of the screen shown is highlighted. A bar is the list of its links, or an object with its links (items) and a menu at its end (more). No bars if absent.",
       "maxProperties": 20,
       "propertyNames": {
         "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
       },
       "additionalProperties": {
-        "type": "array",
-        "minItems": 1,
-        "maxItems": 12,
-        "items": {
-          "$ref": "#/$defs/tab"
-        }
+        "anyOf": [
+          {
+            "$ref": "#/$defs/tabList",
+            "description": "The links of the bar, in order."
+          },
+          {
+            "type": "object",
+            "description": "A bar with a menu at its end: its links (items) and, after them, a «…» button that opens the other pages (more), such as the settings of a project.",
+            "required": [
+              "items"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "$ref": "#/$defs/tabList",
+                "description": "The links of the bar, in order."
+              },
+              "more": {
+                "$ref": "#/$defs/tabList",
+                "description": "Items of the menu at the end of the bar, opened by a «…» button (the icon alone): the same fields as the links, resolved on the screen shown. Without items the user may see, there is no button. The button is highlighted when the screen shown is one of its items. No menu if absent."
+              },
+              "moreLabel": {
+                "$ref": "#/$defs/label",
+                "description": "Name of the «…» button for screen readers and its tooltip: plain text or an expression such as {{ t('project.more', 'Project settings') }}. (More, in the language of the user, if absent)"
+              }
+            }
+          }
+        ]
       }
     },
     "settings": {
@@ -210,6 +232,15 @@
             "$ref": "#/$defs/item1"
           }
         }
+      }
+    },
+    "tabList": {
+      "type": "array",
+      "description": "Items of a bar of links or of its menu.",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/tab"
       }
     },
     "tab": {

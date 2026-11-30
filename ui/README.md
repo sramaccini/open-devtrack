@@ -1,7 +1,7 @@
 # OpenDevTrack screens
 
 The front end of OpenDevTrack is this Quadrava project: screens, navigation, themes and translations, as JSON documents
-validated by the schemas of the pinned Quadrava version (0.38.0, ADR-01). No Angular code: the runtime image of Quadrava
+validated by the schemas of the pinned Quadrava version (0.39.0, ADR-01). No Angular code: the runtime image of Quadrava
 loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 | Path | Registry kind | What |
@@ -77,11 +77,11 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   and the administration log), Boards, Members, Groups, Workflows and Custom fields, in a card (a `section` without a
   title). Each of the last five has the button that adds to it above its table; the label of the tab is its heading.
 - **Bar of a project** (ADR-37): `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and
-  `project-detail` name the bar of links `project` of `navigation.json` (`"tabBar": "project"`, Quadrava 0.38.0): its
+  `project-detail` name the bar of links `project` of `navigation.json` (`"tabBar": "project"`, Quadrava 0.38.0), as do `project-log` and `webhook-list`: its
   items read the key from `params.key`, or from `data.board.project` on a board, and Board opens
   `data.projectBoards[0]` (`boards/ofProject`, declared by each screen of the bar), current on every board
-  (`currentBy: "screen"`). Under it, the `box` `project-bar` holds only the `menuButton` «…» of the settings, for
-  `data.project._perm.edit` (a bar of links holds no menu: Q67, #86). A project opens on `project-summary`, which reads
+  (`currentBy: "screen"`). Its `more` (Quadrava 0.39.0) is the «…» of the settings, Settings, Administration log and Webhooks, for
+  `data.project._perm.edit`. A project opens on `project-summary`, which reads
   `reports/overview`, `reports/breakdown` (one data source per `by`) and `reports/activity` (a `comments` feed by day,
   with `item`), with `state.assignee` as the filter; its parts are two `box` columns in a `grid`, as a grid stretches the cells of a row.
 - **Lanes of a board** (Quadrava 0.22.0, Q38): `board` has `moveAcrossLanes`; `moveIf` lets a card change lane
@@ -98,14 +98,14 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 ## Publishing
 
-The Quadrava CLI (`@sramaccini/quadrava-cli@0.38.0`, the version of the runtime) is on GitHub Packages: the `.npmrc`
+The Quadrava CLI (`@sramaccini/quadrava-cli@0.39.0`, the version of the runtime) is on GitHub Packages: the `.npmrc`
 of the repository maps `@sramaccini` there, and npm needs a token with `read:packages` for `npm.pkg.github.com` in
 the user config (`~/.npmrc`; in CI, `NODE_AUTH_TOKEN`). From the root of the repository, with a Keycloak access token
 of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
 
 ```bash
-npx --yes @sramaccini/quadrava-cli@0.38.0 validate ui
-npx --yes @sramaccini/quadrava-cli@0.38.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
+npx --yes @sramaccini/quadrava-cli@0.39.0 validate ui
+npx --yes @sramaccini/quadrava-cli@0.39.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
 ```
 
 The same command publishes to `testing` and `production`: the registry has no protected environments (ADR-12), the
@@ -173,7 +173,7 @@ change in `brand/` or `brand/pack.json`, rebuild it from a zip of the folder (`z
 
 ```
 cd brand && zip -r ../odt-brand.zip pack.json svg png && cd ..
-npx --yes @sramaccini/quadrava-cli@0.38.0 assets add odt-brand.zip ui
+npx --yes @sramaccini/quadrava-cli@0.39.0 assets add odt-brand.zip ui
 ```
 
 ## Workflow

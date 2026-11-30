@@ -8,10 +8,20 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **The bar of a project** holds its «…» (Settings, Administration log, Webhooks) at its end, rather than a button
+  under it, with Quadrava 0.39.0; the administration log and the webhooks of a project show the bar too.
+
 ### Fixed
 
 - **Summary** of a project: Status overview keeps its own height, rather than that of Recent activity next to it; the
   parts are in two columns, Recent activity on the right.
+
+### Upgrading
+
+- The Quadrava runtime and CLI move to 0.39.0 (`ghcr.io/sramaccini/quadrava-runtime:0.39.0`); the schema of the
+  navigation lets a bar of links be an object with `items`, `more` and `moreLabel`; the contracts are unchanged.
 
 ## [1.0.0-rc.13] - 2026-11-30
 

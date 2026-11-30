@@ -34,55 +34,90 @@
     "screen": "top-bar"
   },
   "tabBars": {
-    "project": [
-      {
-        "id": "summary",
-        "label": "{{ t('project.summary', 'Summary') }}",
-        "icon": "global",
-        "screen": "project-summary",
-        "params": {
-          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
-        }
-      },
-      {
-        "id": "list",
-        "label": "{{ t('project.list', 'List') }}",
-        "icon": "unordered-list",
-        "screen": "issue-list",
-        "params": {
-          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
-        }
-      },
-      {
-        "id": "board",
-        "label": "{{ t('project.board', 'Board') }}",
-        "icon": "project",
-        "screen": "board",
-        "params": {
-          "board": "{{ has(params.board) ? params.board : (has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '') }}"
+    "project": {
+      "items": [
+        {
+          "id": "summary",
+          "label": "{{ t('project.summary', 'Summary') }}",
+          "icon": "global",
+          "screen": "project-summary",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          }
         },
-        "visibleIf": "{{ has(params.board) || (has(data.projectBoards) && size(data.projectBoards) > 0) }}",
-        "currentBy": "screen"
-      },
-      {
-        "id": "backlog",
-        "label": "{{ t('agile.backlog', 'Backlog') }}",
-        "icon": "ordered-list",
-        "screen": "backlog",
-        "params": {
-          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+        {
+          "id": "list",
+          "label": "{{ t('project.list', 'List') }}",
+          "icon": "unordered-list",
+          "screen": "issue-list",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          }
+        },
+        {
+          "id": "board",
+          "label": "{{ t('project.board', 'Board') }}",
+          "icon": "project",
+          "screen": "board",
+          "params": {
+            "board": "{{ has(params.board) ? params.board : (has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '') }}"
+          },
+          "visibleIf": "{{ has(params.board) || (has(data.projectBoards) && size(data.projectBoards) > 0) }}",
+          "currentBy": "screen"
+        },
+        {
+          "id": "backlog",
+          "label": "{{ t('agile.backlog', 'Backlog') }}",
+          "icon": "ordered-list",
+          "screen": "backlog",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          }
+        },
+        {
+          "id": "reports",
+          "label": "{{ t('project.reports', 'Reports') }}",
+          "icon": "line-chart",
+          "screen": "project-dashboard",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          }
         }
-      },
-      {
-        "id": "reports",
-        "label": "{{ t('project.reports', 'Reports') }}",
-        "icon": "line-chart",
-        "screen": "project-dashboard",
-        "params": {
-          "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+      ],
+      "more": [
+        {
+          "id": "settings",
+          "label": "{{ t('project.settings', 'Settings') }}",
+          "icon": "settings",
+          "screen": "project-detail",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          },
+          "visibleIf": "{{ has(data.project) && data.project._perm.edit }}"
+        },
+        {
+          "id": "log",
+          "label": "{{ t('admin.config_log', 'Administration log') }}",
+          "icon": "history",
+          "screen": "project-log",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          },
+          "visibleIf": "{{ has(data.project) && data.project._perm.edit }}"
+        },
+        {
+          "id": "webhooks",
+          "label": "{{ t('webhooks.title', 'Webhooks') }}",
+          "icon": "api",
+          "screen": "webhook-list",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          },
+          "visibleIf": "{{ has(data.project) && data.project._perm.edit }}"
         }
-      }
-    ]
+      ],
+      "moreLabel": "{{ t('project.more', 'More actions') }}"
+    }
   },
   "areas": [
     {

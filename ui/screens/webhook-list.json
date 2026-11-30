@@ -2,6 +2,7 @@
   "schemaVersion": "1.0",
   "screen": "webhook-list",
   "title": "{{ t('webhooks.title', 'Webhooks') }}",
+  "tabBar": "project",
   "breadcrumb": [
     {
       "label": "{{ t('nav.projects', 'Projects') }}",
@@ -20,6 +21,12 @@
   ],
   "requires": "odt.project.browse",
   "dataSources": {
+    "project": {
+      "ref": "projects/get"
+    },
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
     "webhooks": {
       "ref": "webhooks/list"
     },

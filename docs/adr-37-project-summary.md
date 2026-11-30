@@ -82,9 +82,9 @@ and no bar of percentage in a table cell.
   `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and `project-detail` (the settings, where no
   tab is current): Summary, List, Board, Backlog and Reports, the current one underlined. Board opens the first board
   of the project, is current on every board (`currentBy: "screen"`) and is hidden when the project has none; on a
-  board the key of the project comes from the board. A bar of links holds no menu: «…» (Settings, Administration log,
-  Webhooks), for those who may edit the project, is a button on the right just under the bar; on a board there is
-  none, as the board does not read its project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
+  board the key of the project comes from the board. «…» at the end of the bar (`more`, Quadrava 0.39.0, Q67)
+  holds Settings, Administration log and Webhooks, for those who may edit the project; those two screens show the bar
+  too, with «…» as the current item. On a board there is no «…», as the board does not read its project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
   «Project» of the backlog, «Dashboard», «Issues» and «Backlog» of the General tab.
 - **A project opens on its Summary** from the list of projects, after its creation and from the key of the project in
   every breadcrumb.
@@ -102,8 +102,7 @@ and no bar of percentage in a table cell.
   (`format: progress`, Q65, #82); Recent activity is a `comments` feed by day (`groupBy: day`), each row with its
   issue as a link and its status (`item`, Q66, #83), the changes in words («changed Status from To do to In
   progress»); the bar is defined once (Q63, #80). Still temporary: the unassigned row of Team workload has an empty
-  assignee and a line under the table says so, as Quadrava has no translation key for an empty value; and «…» is under
-  the bar rather than in it (Q67, #86).
+  assignee and a line under the table says so, as Quadrava has no translation key for an empty value.
 - **Two columns of sections**, not a grid of five cells: a grid of Quadrava stretches the cells of a row to the
   tallest, so Status overview took the height of Recent activity. The grid has two cells, each a `box` column: Status
   overview, Priority breakdown, Types of work and Team workload on the left, Recent activity on the right (below them
