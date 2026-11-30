@@ -78,9 +78,10 @@ and no bar of percentage in a table cell.
 
 ## As built
 
-- **The bar** is a row of buttons with icon and label, the current view pressed, first on `project-summary`,
-  `issue-list`, `board`, `backlog`, `project-dashboard` and `project-detail` (the settings, where no tab is
-  pressed); «…» (Settings, Administration log, Webhooks) for those who may edit the project. Board opens the first
+- **The bar** is a row of buttons with icon and label, the current view a filled button (`tone: primary`, the others
+  `neutral`; a pressed button of Quadrava has too little contrast in the light theme, 4.4:1), first on
+  `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and `project-detail` (the settings, where no
+  tab is filled); «…» (Settings, Administration log, Webhooks) for those who may edit the project. Board opens the first
   board of the project and is hidden when it has none; on a board the bar has no «…», as the board does not read its
   project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
   «Project» of the backlog, «Dashboard», «Issues» and «Backlog» of the General tab.

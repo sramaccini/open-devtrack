@@ -77,8 +77,8 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   and the administration log), Boards, Members, Groups, Workflows and Custom fields, in a card (a `section` without a
   title). Each of the last five has the button that adds to it above its table; the label of the tab is its heading.
 - **Bar of a project** (ADR-37): `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and
-  `project-detail` start with the same `box` `project-bar`, buttons with icon and label (`pressed` on the current
-  view) and the `menuButton` «…» of the settings for `data.project._perm.edit`. It is repeated on each screen until
+  `project-detail` start with the same `box` `project-bar`, buttons with icon and label (`tone: primary` on the
+  current view, `neutral` on the others) and the `menuButton` «…» of the settings for `data.project._perm.edit`. It is repeated on each screen until
   Quadrava has a bar shared by several screens (Q63); Board opens `data.projectBoards[0]` (`boards/ofProject`). A
   project opens on `project-summary`, which reads `reports/overview`, `reports/breakdown` (one data source per `by`)
   and `reports/activity`, with `state.assignee` as the filter.

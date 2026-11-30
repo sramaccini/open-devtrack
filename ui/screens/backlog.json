@@ -87,7 +87,6 @@
           "label": "{{ t('project.summary', 'Summary') }}",
           "icon": "global",
           "tone": "neutral",
-          "pressed": "{{ false }}",
           "onClick": [
             {
               "navigate": "project-summary",
@@ -103,7 +102,6 @@
           "label": "{{ t('project.list', 'List') }}",
           "icon": "unordered-list",
           "tone": "neutral",
-          "pressed": "{{ false }}",
           "onClick": [
             {
               "navigate": "issue-list",
@@ -119,7 +117,6 @@
           "label": "{{ t('project.board', 'Board') }}",
           "icon": "project",
           "tone": "neutral",
-          "pressed": "{{ false }}",
           "onClick": [
             {
               "navigate": "board",
@@ -135,8 +132,7 @@
           "type": "button",
           "label": "{{ t('agile.backlog', 'Backlog') }}",
           "icon": "ordered-list",
-          "tone": "neutral",
-          "pressed": "{{ true }}",
+          "tone": "primary",
           "onClick": [
             {
               "navigate": "backlog",
@@ -152,7 +148,6 @@
           "label": "{{ t('project.reports', 'Reports') }}",
           "icon": "line-chart",
           "tone": "neutral",
-          "pressed": "{{ false }}",
           "onClick": [
             {
               "navigate": "project-dashboard",
