@@ -238,6 +238,10 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      columns and Recent activity that scrolls past 600 pixels (Q68); no migrations. Green at the first run; image
      @sha256:38446985… with its signature verified by cosign. The demo is upgraded to it (old `.env` in
      /root/odt-demo-env.rc13.bak, log /var/log/odt-demo-upgrade-rc14.log); `watch.sh` ok.
+   - `v1.0.0-rc.15` tagged on 8ac0a2e with Quadrava 0.40.0: the twelve other themes of the Quadrava examples (15 in
+     all) and Webhooks and the Administration log only in the «…» of a project (#90); no migrations. Image
+     @sha256:078251b9… with its signature verified by cosign. The demo is upgraded to it (old `.env` in
+     /root/env-before-rc15.bak, log /root/upgrade-rc15.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
