@@ -50,7 +50,8 @@ and settings, and you see the work of one at a time.
   ([Notifications](notifications.md)).
 - **The user menu** (your initial) switches the workspace, opens the settings and signs out. The settings have four
   tabs:
-  - «General»: the language (English or Italian) and the theme (light or dark);
+  - «General»: the language (English or Italian) and the theme (OpenDevTrack light or dark, or one of the other palettes:
+    Polar night, Forest, Ocean, High contrast and so on);
   - «Notifications»;
   - «Your sessions»;
   - «Your data».

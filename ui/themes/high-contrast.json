@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "theme": "high-contrast",
+  "label": "High contrast",
+  "mode": "light",
+  "brand": {
+    "name": "OpenDevTrack",
+    "logo": "asset:odt/logo",
+    "logoOnDark": "asset:odt/logo-dark",
+    "icon": "asset:odt/mark-dark",
+    "icons": {
+      "svg": "asset:odt/favicon",
+      "png32": "asset:odt/favicon-32",
+      "appleTouch": "asset:odt/apple-touch-icon"
+    },
+    "height": 32
+  },
+  "tokens": {
+    "colors": {
+      "primary": "#0039a6",
+      "onPrimary": "#ffffff",
+      "background": "#ffffff",
+      "surface": "#ffffff",
+      "onSurface": "#000000",
+      "mutedText": "#333333",
+      "border": "#000000",
+      "danger": "#9e0000",
+      "success": "#005c1a",
+      "warning": "#6b3d00"
+    },
+    "typography": {
+      "fontFamily": "Segoe UI, Roboto, Arial, sans-serif",
+      "baseSize": 16
+    },
+    "shape": {
+      "radius": 4
+    },
+    "density": "comfortable",
+    "layout": {
+      "sider": {
+        "tone": "dark",
+        "background": "#000000",
+        "text": "#ffffff",
+        "mutedText": "#d6d6d6",
+        "activeBackground": "#ffff00",
+        "activeText": "#000000",
+        "border": "#000000",
+        "width": 256,
+        "collapsedWidth": 80
+      },
+      "header": {
+        "background": "#000000",
+        "text": "#ffffff",
+        "height": 56
+      },
+      "pageHeader": {
+        "background": "#ffffff"
+      },
+      "content": {
+        "padding": 24
+      }
+    }
+  }
+}

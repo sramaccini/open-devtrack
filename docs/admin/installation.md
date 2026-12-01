@@ -137,8 +137,9 @@ The same parts in another platform, a Kubernetes cluster for example (a Helm cha
 - The back end with the variables of [configuration.md](configuration.md), and the secrets from the secret store of
   the platform. Its port 8080 is reachable only from the proxy, and the management port only from Prometheus.
 - The runtime with `QUADRAVA_REGISTRY_APP=opendevtrack`, `QUADRAVA_REGISTRY_ENV=production`,
-  `QUADRAVA_NAVIGATION=main`, `QUADRAVA_THEMES=odt-light,odt-dark,polar`, `QUADRAVA_LANGUAGES=en,it`,
-  `QUADRAVA_TENANT_SWITCH_URL=/bff/tenant` and `QUADRAVA_HSTS`. The logo and the icons come with the screens, in
+  `QUADRAVA_NAVIGATION=main`, `QUADRAVA_LANGUAGES=en,it`, `QUADRAVA_TENANT_SWITCH_URL=/bff/tenant`, `QUADRAVA_HSTS`
+  and `QUADRAVA_THEMES` with the themes of `ui/project.json`, or some of them, the default first:
+  `odt-light,odt-dark,polar,light,dark,classic,forest,graphite,high-contrast,lavender,midnight,ocean,sand,slate,sunset`. The logo and the icons come with the screens, in
   the asset pack `odt` of the registry: nothing to mount.
 - A proxy or ingress with the routing of the Caddyfile. Event streams must not be buffered, and the proxy must set
   `X-Forwarded-Proto` and `X-Forwarded-Host`.

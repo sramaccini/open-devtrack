@@ -4,7 +4,8 @@
     "app": "opendevtrack",
     "env": "development",
     "navigation": "main",
-    "themes": ["odt-light", "odt-dark", "polar"],
+    "themes": ["odt-light", "odt-dark", "polar", "light", "dark", "classic", "forest", "graphite", "high-contrast",
+      "lavender", "midnight", "ocean", "sand", "slate", "sunset"],
     "languages": ["en", "it"],
     "defaultLanguage": "en"
   },

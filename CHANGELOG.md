@@ -8,6 +8,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Themes**: the settings offer the other themes of the Quadrava examples next to OpenDevTrack light and dark and
+  Polar night: Light, Dark compact, Classic, Forest, Graphite, High contrast, Lavender, Midnight, Ocean, Sand, Slate
+  compact and Sunset, with the logo of OpenDevTrack. An installation lists those it offers in `QUADRAVA_THEMES`.
+
 ### Changed
 
 - **The settings of a project** no longer have the buttons «Webhooks» and «Administration log» on the tab General: both
