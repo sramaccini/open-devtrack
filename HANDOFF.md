@@ -246,6 +246,9 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      Status overview (Q70), compact spacing in odt-light, odt-dark and polar (Q71) and the whole row of an item of the
      «…» clickable (Q72); no migrations. Image @sha256:97f51743… with its signature verified by cosign. The demo is
      upgraded to it (old `.env` in /root/env-before-rc16.bak, log /root/upgrade-rc16.log); `watch.sh` ok.
+   - `v1.0.0-rc.17` tagged on ede5325 with Quadrava 0.41.0: the compact spacing in every theme (the twelve of the
+     Quadrava examples too); no migrations. Image @sha256:7c1290b7… with its signature verified by cosign. The demo is
+     upgraded to it (old `.env` in /root/env-before-rc17.bak, log /root/upgrade-rc17.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
