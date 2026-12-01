@@ -8,6 +8,20 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.17] - 2026-12-01
+
+### Changed
+
+- **Spacing**: the themes taken from the Quadrava examples have the compact spacing of the themes of OpenDevTrack
+  too: 10 pixels between the breadcrumbs and the title, 12 under the header, content 16 under it, sections with 16
+  inside and a 44 pixel title row. Dark compact, Graphite and Slate compact keep the narrower gap of their density.
+
+### Upgrading
+
+From 1.0.0-rc.16: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only the themes change; the Quadrava runtime stays at
+0.41.0, there are no migrations, and the search documents need no rebuild.
+
 ## [1.0.0-rc.16] - 2026-12-01
 
 ### Changed

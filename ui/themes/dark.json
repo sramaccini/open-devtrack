@@ -54,10 +54,17 @@
         "height": 56
       },
       "pageHeader": {
-        "background": "#1a222d"
+        "background": "#1a222d",
+        "breadcrumbGap": 10,
+        "paddingBottom": 12
       },
       "content": {
-        "padding": 24
+        "padding": 24,
+        "paddingTop": 16
+      },
+      "section": {
+        "padding": 16,
+        "titleHeight": 44
       }
     }
   }

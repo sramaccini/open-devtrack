@@ -54,11 +54,19 @@
         "height": 56
       },
       "pageHeader": {
-        "background": "#ffffff"
+        "background": "#ffffff",
+        "breadcrumbGap": 10,
+        "paddingBottom": 12
       },
       "content": {
-        "padding": 24
-      }
+        "padding": 24,
+        "paddingTop": 16
+      },
+      "section": {
+        "padding": 16,
+        "titleHeight": 44
+      },
+      "gap": 12
     }
   }
 }
