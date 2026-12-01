@@ -17,7 +17,7 @@ the admins of the project; `GET /api/issues/{key}/development` is the panel of a
 
 ## Webhooks
 
-The admins of a project manage its webhooks from «Webhooks» on the screen of the project. A project has up to 10.
+The admins of a project manage its webhooks from «Webhooks» in «…» of the bar of the project. A project has up to 10.
 
 «New webhook» asks for:
 

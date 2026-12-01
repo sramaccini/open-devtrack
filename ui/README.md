@@ -247,7 +247,7 @@ of the mails; the query parameter `settings` belongs to the shell, so no screen 
 
 ## Webhooks
 
-`webhook-list` (params `key`, from the «Webhooks» button of `project-detail`, shown to the admins of the project) and
+`webhook-list` (params `key`, from «Webhooks» in the `more` of the bar `project`, shown to the admins of the project) and
 `webhook-detail` (params `key` and `id`), on `datasources/webhooks.json` (ADR-21, B). The list has New, Edit, «Send a
 test», «New secret» and Remove; the secret is shown once, in a dialog with a read-only field after the creation or
 the rotation. The answer of a `call` with `as` stays in its own sequence, so the dialog of the creation passes the
@@ -277,8 +277,8 @@ The area `admin` (ADR-22), shown to whoever holds `authz.rbac.manage` in the ten
 - `admin-config-log` (`odt.project.admin`): the audit log of the administration of OpenDevTrack (ADR-22), the newest
   500, filtered by project, user, kind and days (inputs bound to `state`, so the table reloads by itself). The
   column «Changes» names the fields as the API does (`role`, `name`…): they are not translated.
-- `project-log` (params `key`): the same log for one project, opened by the button «Administration log» of
-  `project-detail`, shown to the admins of the project. A screen of its own and not a table in `project-detail`:
+- `project-log` (params `key`): the same log for one project, opened by «Administration log» in the `more` of
+  the bar `project`, shown to the admins of the project. A screen of its own and not a table in `project-detail`:
   every GET data source of a screen loads, so the members who are not admins would get a 403.
 - `admin-groups` and `admin-group-detail` (params `id`) (`odt.project.admin`): the groups of the tenant (New, Edit,
   Remove, Open) and the members of one (Add member with a lookup on the users, Remove). A multiselect cannot list the

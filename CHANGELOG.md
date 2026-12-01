@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **The settings of a project** no longer have the buttons «Webhooks» and «Administration log» on the tab General: both
+  are in «…» of the bar of the project (#90).
+
 ## [1.0.0-rc.14] - 2026-11-30
 
 ### Changed

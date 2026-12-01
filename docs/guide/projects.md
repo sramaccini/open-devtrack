@@ -54,12 +54,9 @@ Everything counts only the issues you see ([Security levels](#security-levels)).
 
 ![A project, on its tab General](images/project-detail.png)
 
-The settings of a project are in tabs. **General** has its fields (name, lead, description, permission scheme) and the
-buttons that lead to the rest:
-
-- «Webhooks»: what other systems are told ([The public API and webhooks](api.md));
-- «Change the permission scheme» and «Administration log»: who changed what in the configuration of the project, for
-  its admins.
+The settings of a project are in tabs. **General** has its fields (name, lead, description, permission scheme), «Save»
+and, for its admins, «Change the permission scheme». The **Administration log** and the **Webhooks** of the project are
+in «…» at the end of the bar.
 
 Each other tab is one part of the project, with the button that adds to it:
 
@@ -183,6 +180,6 @@ disconnecting and connecting again.
 
 ## The administration log
 
-«Administration log» shows the last 500 changes to the configuration of the project: members, groups, the permission
+The **Administration log**, in «…» of the bar, shows the last 500 changes to the configuration of the project: members, groups, the permission
 scheme, workflows, boards, custom fields, security levels, automation rules, repositories and webhooks. Each change has who made it, when, and the values before and
 after. It is kept for two years. The work itself is not in it: issues, comments and sprints have their own history.
