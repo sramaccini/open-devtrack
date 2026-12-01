@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.15] - 2026-12-01
+
 ### Added
 
 - **Themes**: the settings offer the other themes of the Quadrava examples next to OpenDevTrack light and dark and
@@ -18,6 +20,13 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **The settings of a project** no longer have the buttons «Webhooks» and «Administration log» on the tab General: both
   are in «…» of the bar of the project (#90).
+
+### Upgrading
+
+From 1.0.0-rc.14: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). To offer the new themes, an installation that sets
+`QUADRAVA_THEMES` itself adds them there. The Quadrava runtime stays at 0.40.0; there are no migrations, and the
+search documents need no rebuild.
 
 ## [1.0.0-rc.14] - 2026-11-30
 
