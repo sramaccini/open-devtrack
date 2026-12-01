@@ -91,7 +91,8 @@ and no bar of percentage in a table cell.
 - **The API** is three calls, not two: a data source of Quadrava is one list or one object, so the indicators are
   `GET /api/projects/{key}/reports/overview` and the four charts read
   `GET /api/projects/{key}/reports/breakdown?by=status|priority|type|assignee`, each row a value, its count and its
-  share in percent (every priority from the highest, the empty ones too; the unassigned issues with a blank assignee).
+  share in percent (every priority from the highest, the empty ones too; the unassigned issues with a blank assignee),
+  and by status also the `category` of the status (`todo`, `in_progress`, `done`).
   Both take `assignee` (blank: nobody). The activity is `GET /api/projects/{key}/activity?days=30` (1 to 90): the last
   50 creations, changes of fields and comments of the issues the user sees, newest first; the values an issue was
   created with are not changes. Each row has the issue (`key`, `summary`, `status`), `author`, `at`, `kind`, the
@@ -107,6 +108,10 @@ and no bar of percentage in a table cell.
   tallest, so Status overview took the height of Recent activity. The grid has two cells, each a `box` column: Status
   overview, Priority breakdown, Types of work and Team workload on the left, Recent activity on the right (below them
   on a narrow screen). Past 600 pixels the rows of the feed scroll inside it (`maxHeight`, Quadrava 0.40.0, Q68, #87).
+- **On Quadrava 0.41.0** the last temporary solution is gone: the unassigned row of Team workload reads «Unassigned»
+  (`valueKeys` with `""`, Q69, #88), and the line under the table is removed. The slices of Status overview take the
+  colour of the category of their status, grey for to do, the primary colour for in progress and green for done
+  (`toneField` and `tones`, Q70, #89), as Jira does.
 - Migration V65 (`updated_on`, `due_on` in `issue_state`); tests in `ReportingApiTest`.
 
 ## Options considered

@@ -477,6 +477,10 @@ class Reports {
             row.put("value", value == null ? "" : value);
             row.put("count", n);
             row.put("percent", total == 0 ? 0 : Math.round(n * 100.0 / total));
+            if (by.equals("status")) {
+                // The category of the status, for the colour of its slice (todo, in_progress, done).
+                row.put("category", categories.get(value));
+            }
             rows.add(row);
         }
         return rows;

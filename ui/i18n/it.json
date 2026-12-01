@@ -980,5 +980,5 @@
   "summary.types_of_work": "Tipi di lavoro",
   "summary.team_workload": "Carico del team",
   "summary.distribution": "Quota",
-  "summary.unassigned_help": "Un assegnatario vuoto: le issue non assegnate a nessuno."
+  "summary.unassigned": "Non assegnato"
 }

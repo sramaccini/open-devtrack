@@ -40,12 +40,13 @@ The Summary answers «how is the project doing now», as the Summary of a Jira s
 
 - **Completed**, **Updated** and **Created** in the last 7 days, and **Due soon**: the issues not done that are due in
   the next 7;
-- **Status overview**: the issues by status, with their total in the middle;
+- **Status overview**: the issues by status, with their total in the middle, each status in the colour of its
+  category (grey to do, coloured in progress, green done);
 - **Recent activity**: the last 50 creations, changes and comments of the last 30 days, newest first and by day, each
   with its issue and status, scrolling when they are many; the issue opens with a click;
 - **Priority breakdown**: the issues by priority, from the highest;
-- **Types of work** and **Team workload**: the issues by type and by assignee, each with its share as a bar (an empty assignee
-  stands for the issues assigned to nobody).
+- **Types of work** and **Team workload**: the issues by type and by assignee, each with its share as a bar
+  («Unassigned»: the issues assigned to nobody).
 
 «Assignee» above narrows the indicators and the charts to one person; the activity stays that of the whole project.
 Everything counts only the issues you see ([Security levels](#security-levels)).

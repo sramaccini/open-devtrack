@@ -980,5 +980,5 @@
   "summary.types_of_work": "Types of work",
   "summary.team_workload": "Team workload",
   "summary.distribution": "Distribution",
-  "summary.unassigned_help": "An empty assignee: the issues assigned to nobody."
+  "summary.unassigned": "Unassigned"
 }

@@ -260,6 +260,8 @@ class ReportingApiTest {
         assertThat(read(mario, reports + "breakdown?by=assignee", "$[0].percent")).isEqualTo(67);
         assertThat(read(mario, reports + "breakdown?by=assignee", "$[0].value")).isEqualTo("");
         assertThat(read(mario, reports + "breakdown?by=status", "$[0].count")).isEqualTo(3);
+        // The status rows carry the category of their status, for the colour of the slice (the priority row above has none).
+        assertThat(read(mario, reports + "breakdown?by=status", "$[0].category")).isEqualTo("todo");
         mvc.perform(as(get(reports + "breakdown?by=reporter"), mario)).andExpect(status().isBadRequest());
 
         // The activity: newest first, the comment of luisa, then the change of ODT-2 and the creations.

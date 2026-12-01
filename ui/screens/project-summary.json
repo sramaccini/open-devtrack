@@ -145,6 +145,12 @@
                   "source": "byStatus",
                   "categoryField": "value",
                   "categoryKey": "values.status",
+                  "toneField": "category",
+                  "tones": {
+                    "todo": "neutral",
+                    "in_progress": "primary",
+                    "done": "success"
+                  },
                   "series": [
                     {
                       "field": "count",
@@ -214,18 +220,16 @@
               "title": "{{ t('summary.team_workload', 'Team workload') }}",
               "components": [
                 {
-                  "id": "workload-help",
-                  "type": "text",
-                  "text": "{{ t('summary.unassigned_help', 'An empty assignee: the issues assigned to nobody.') }}"
-                },
-                {
                   "id": "workload-table",
                   "type": "table",
                   "source": "byAssignee",
                   "columns": [
                     {
                       "field": "value",
-                      "label": "{{ t('issues.assignee', 'Assignee') }}"
+                      "label": "{{ t('issues.assignee', 'Assignee') }}",
+                      "valueKeys": {
+                        "": "summary.unassigned"
+                      }
                     },
                     {
                       "field": "count",

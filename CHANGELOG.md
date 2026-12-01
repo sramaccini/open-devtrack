@@ -8,6 +8,21 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Summary of a project**: Team workload names the issues assigned to nobody «Unassigned» («Non assegnato»)
+  rather than an empty row with a line under the table (#88), and the slices of Status overview take the colour of the
+  category of their status: grey to do, the primary colour in progress, green done (#89). The breakdown by status of
+  the API has the `category` of each status.
+- **Spacing**: the themes OpenDevTrack light, OpenDevTrack dark and Polar night are more compact and easier to scan:
+  more room between the breadcrumbs and the title, less between the title and the content, sections with 16 pixels
+  inside and a lower title row (#91). The themes taken from the Quadrava examples keep their own spacing.
+
+### Fixed
+
+- **The «…» of the bar of a project**: an item opens wherever its row is clicked; a click on the edge of a row used to
+  close the menu and do nothing (#92).
+
 ## [1.0.0-rc.15] - 2026-12-01
 
 ### Added

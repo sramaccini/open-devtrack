@@ -312,6 +312,24 @@
                 "border": {
                   "$ref": "#/$defs/color",
                   "description": "Colour of the lower edge of the header (border if absent): #rgb, #rrggbb (also with transparency), rgb() or hsl()."
+                },
+                "paddingTop": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 48,
+                  "description": "Space in px above the breadcrumbs or the title. (16 if absent)"
+                },
+                "paddingBottom": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 48,
+                  "description": "Space in px under the title or the description; a bar of links of the screen stays on the lower edge, this space above it. (20 if absent)"
+                },
+                "breadcrumbGap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 32,
+                  "description": "Space in px between the breadcrumbs and the title. (6 if absent)"
                 }
               },
               "additionalProperties": false
@@ -324,10 +342,41 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 64,
-                  "description": "Inner padding in px."
+                  "description": "Inner padding in px, on every side. (24 if absent)"
+                },
+                "paddingTop": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 64,
+                  "description": "Space in px between the header of the screen and the content, in place of padding at the top. (padding if absent)"
                 }
               },
               "additionalProperties": false
+            },
+            "section": {
+              "type": "object",
+              "description": "Sections, the panels with a title that group the components of a screen.",
+              "properties": {
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 32,
+                  "description": "Inner padding in px of the content and, at the sides, of the title row. (24 if absent)"
+                },
+                "titleHeight": {
+                  "type": "number",
+                  "minimum": 32,
+                  "maximum": 64,
+                  "description": "Height in px of the title row: the space above and below the title is (titleHeight - 24) / 2, so a title on one line gives a row of about this height. (56 if absent)"
+                }
+              },
+              "additionalProperties": false
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Space in px between the components of a screen, between panels and inside sections, whatever the density. (12 if absent, 6 with density compact)"
             }
           },
           "additionalProperties": false
