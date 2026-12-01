@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.16] - 2026-12-01
+
 ### Changed
 
 - **The Summary of a project**: Team workload names the issues assigned to nobody «Unassigned» («Non assegnato»)
@@ -22,6 +24,13 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **The «…» of the bar of a project**: an item opens wherever its row is clicked; a click on the edge of a row used to
   close the menu and do nothing (#92).
+
+### Upgrading
+
+From 1.0.0-rc.15: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.41.0,
+whose schemas add `valueKeys` for the empty value, `toneField` and `tones` on a chart, and the spacing tokens of a
+theme; the contracts are unchanged. There are no migrations, and the search documents need no rebuild.
 
 ## [1.0.0-rc.15] - 2026-12-01
 
