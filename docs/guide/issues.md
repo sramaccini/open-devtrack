@@ -7,16 +7,11 @@ a number (`WEB-4`), and it never changes.
 
 ![The issues of a project](images/issue-list.png)
 
-«Issues», from the list of projects or from a project, shows the issues of that project, the most recently updated
-first. Sorting by a column is done from its header. «Late» shows «Overdue» for an issue past its due date and not
-done.
-
-The buttons:
-
-- «New issue»: create an issue;
-- «Backlog»: plan the issues in sprints ([Boards, backlog and sprints](boards.md));
-- «Open in search»: the same issues in the search, where any condition can be added ([Search and ODQL](search.md));
-- «Project and members»: the project.
+**List**, in the bar of a project, or «Issues» from the list of projects, is the search of the issues of that project:
+the query starts as `project = WEB ORDER BY updated DESC`, the most recently updated first, and changes as in
+[Search and ODQL](search.md), with its suggestions. The columns sort, filter and group the results, as in the
+search; «Late» shows «Overdue» for an issue past its due date and not done. The button next to the query saves it as a
+filter, found then in Search and on the dashboard. «New issue» creates an issue.
 
 ## A new issue
 

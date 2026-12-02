@@ -79,9 +79,11 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   title). Each of the last five has the button that adds to it above its table; the label of the tab is its heading.
 - **Bar of a project** (ADR-37): `project-summary`, `issue-list`, `board`, `backlog`, `project-dashboard` and
   `project-detail` name the bar of links `project` of `navigation.json` (`"tabBar": "project"`, Quadrava 0.38.0), as do `project-log` and `webhook-list`: its
-  items read the key from `params.key`, or from `data.board.project` on a board, and Board opens
+  items read the key from `params.key` (every link to a `board` passes it too), and Board opens
   `data.projectBoards[0]` (`boards/ofProject`, declared by each screen of the bar), current on every board
-  (`currentBy: "screen"`). Its `more` (Quadrava 0.39.0) is the «…» of the settings, Settings, Administration log and Webhooks, for
+  (`currentBy: "screen"`); with no board, the item `board-none` opens `project-boards` («New board»). On `board`
+  a `menuButton` lists `boards/ofProject` and ends with «New board» (the dialog of `project-detail`, then the new
+  board opens through `as`). Its `more` (Quadrava 0.39.0) is the «…» of the settings, Settings, Administration log and Webhooks, for
   `data.project._perm.edit`. A project opens on `project-summary`, which reads
   `reports/overview`, `reports/breakdown` (one data source per `by`) and `reports/activity` (a `comments` feed by day,
   with `item`, scrolling past 600 pixels), with `state.assignee` as the filter; its parts are two `box` columns in a `grid`, as a grid stretches the cells of a row.
@@ -128,7 +130,7 @@ comment; Quadrava 0.10.0, Q8); an edited comment is marked as such (`editedField
 
 The labels of an issue are a `tags` field in `issue-new` and `issue-detail` (Quadrava 0.10.0, Q5), with the labels
 already used in the project as suggestions (`issues/labels`); the back end keeps them in lower case and refuses
-spaces. `issue-list` shows them in a column.
+spaces. `search` and `issue-list` show them in a column.
 
 ## Due date and reviewer
 
@@ -201,9 +203,9 @@ of `search`, filled with the sprints not completed and the backlog of the projec
 `serverDataTable` on `search/search` grouped by `sprint` (also groupable by `team`, as in `search`), with the row actions «Move to sprint…» (a `lookup` on
 `boards/planColumns`, the sprints of the row's project) and «To the top», «To the bottom» (`boards/backlogPlan`),
 and a selection (`state.chosen`, by key) with the bulk action «Move to sprint…» (`boards/projectColumns`,
-`boards/backlogPlanMany`, Q28), on for rows of the project only. A `grid` puts on its left the panel of the epics (`issues/epics`: a click on an
-epic sets `parent = KEY` in the query, «All issues» and «Without epic» set it back, the «…» of a row opens the epic,
-`rowActionsInline: 0`), and the table has the column Epic and «Set epic…» per row and for the selection
+`boards/backlogPlanMany`, Q28), on for rows of the project only. A `menuButton` «Epic» above the query (`issues/epics`, the
+chosen one in `state.epicName`, cleared when the query is changed by hand) sets `parent = KEY` in the query, «All
+issues» and «Without epic» set it back, and the table has the column Epic and «Set epic…» per row and for the selection
 (`issues/setEpic`, a lookup on `issues/epics`, when `_perm.edit`); the sprints in a table below (new, start, complete, edit, remove). `board-list` (Projects › Boards) lists
 the boards of the projects of the user; `project-detail` manages those of a project and `issue-detail` sets the story
 points. A card opens its issue (`onOpen`) and its badges show the values in the language of the user (`valueKey`):
@@ -216,7 +218,8 @@ and checked as one types (`search/check`), shown above the board when it has one
 and values as one types (`suggest` from `/api/search/words`), the results in a `serverDataTable` with column filters
 and groups computed by the back end, and the saved filters below (use, edit, remove; save the current query as a new
 one). The field checks the query on the back end as one types and says where it is wrong; Enter runs it.
-`issue-list` opens the search on its project («Open in search»). The column Time spent (ADR-30) is sortable; the
+`issue-list` (List of the bar of a project) is the same search on one project, with no Project column and no table
+of saved filters, starting from `project = KEY ORDER BY updated DESC` (or `q`). The column Time spent (ADR-30) is sortable; the
 estimates are in the rows of the API but not columns, since the table has no chooser of columns.
 
 The top bar (`topBar` in `navigation.json`, Quadrava 0.34.0, Q54) is the screen `top-bar`: a `search` on

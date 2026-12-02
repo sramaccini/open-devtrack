@@ -60,10 +60,21 @@
           "icon": "project",
           "screen": "board",
           "params": {
-            "board": "{{ has(params.board) ? params.board : (has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '') }}"
+            "board": "{{ has(params.board) ? params.board : (has(data.projectBoards) && size(data.projectBoards) > 0 ? data.projectBoards[0].id : '') }}",
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
           },
           "visibleIf": "{{ has(params.board) || (has(data.projectBoards) && size(data.projectBoards) > 0) }}",
           "currentBy": "screen"
+        },
+        {
+          "id": "board-none",
+          "label": "{{ t('project.board', 'Board') }}",
+          "icon": "project",
+          "screen": "project-boards",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          },
+          "visibleIf": "{{ !has(params.board) && has(data.projectBoards) && size(data.projectBoards) == 0 }}"
         },
         {
           "id": "backlog",

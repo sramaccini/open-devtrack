@@ -41,7 +41,8 @@
             {
               "navigate": "board",
               "params": {
-                "board": "{{row.id}}"
+                "board": "{{row.id}}",
+                "key": "{{row.project}}"
               }
             }
           ]

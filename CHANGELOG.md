@@ -8,6 +8,26 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.18] - 2026-12-02
+
+### Changed
+
+- **List** of a project is the search of its issues, as in Jira: the query starts as
+  `project = KEY ORDER BY updated DESC` and changes as in Search, the columns sort, filter and group, and the query can
+  be saved as a filter. «Open in search» is gone.
+- **Board** of a project: the button with the name of the board lists the other boards of the project and ends with
+  «New board», for whoever may edit the project. A project with no board shows Board all the same, with «New board».
+  The «…» of the bar is on the boards too.
+- **Backlog**: the panel of the epics becomes the button «Epic» above the query (All issues, Without epic, or an epic),
+  and the backlog takes the whole width.
+
+### Upgrading
+
+From 1.0.0-rc.17: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only `ui/` changes, with a new screen
+(`project-boards`); the Quadrava runtime stays at 0.41.0, there are no migrations, and the search documents need no
+rebuild. A link to a board saved before still opens it, without the list of the other boards.
+
 ## [1.0.0-rc.17] - 2026-12-01
 
 ### Changed

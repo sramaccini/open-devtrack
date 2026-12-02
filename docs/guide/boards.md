@@ -7,8 +7,11 @@ sprints. The boards show the work by status.
 
 ![A scrum board, with lanes by priority](images/board-scrum.png)
 
-Projects › Boards lists the boards of your projects. A project has at least one board, and its admins add others in
-the tab **Boards** of the project («New board»):
+**Board**, in the bar of a project, opens its first board. The button above the board, with the name of the board,
+lists the boards of the project, each with its kind, to open another; «New board», at its end, adds one for whoever
+may edit the project, and opens it. A project with no board shows so under **Board**, with «New board». Projects ›
+Boards lists the boards of all your projects, and the tab **Boards** of the settings of the project manages them. A
+board has:
 
 | Field | What |
 | --- | --- |
@@ -78,10 +81,10 @@ the backlog; with rows of other projects chosen, it stays off.
 
 ### Epics
 
-On the left of the backlog, **Epics** lists the epics of the project that are not done, with how many of their issues
-are done («2/5»), as in Jira. Clicking an epic shows only its issues (the query gets `parent = WEB-1`); the two
-buttons above the list show **All issues** again or the issues **Without epic**; the «…» of an epic opens it. The
-column **Epic** of the table shows the epic of each issue.
+**Epic**, above the query of the backlog, narrows it as the filter Epic of Jira: «All issues», «Without epic», or one
+of the epics of the project not done, each with how many of its issues are done («2/5»). An epic shows only its
+issues (the query gets `parent = WEB-1`); the button says which one is chosen, and changing the query by hand puts it
+back to «All issues». The column **Epic** of the table shows the epic of each issue.
 
 **Set epic…**, in the «…» of a story, task or bug and above the table for the chosen rows, puts the issues in an epic
 of the project not done, or out of their epic with the field left empty. It needs the role of developer or admin; with

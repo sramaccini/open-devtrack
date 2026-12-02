@@ -84,8 +84,15 @@ and no bar of percentage in a table cell.
   of the project, is current on every board (`currentBy: "screen"`) and is hidden when the project has none; on a
   board the key of the project comes from the board. «…» at the end of the bar (`more`, Quadrava 0.39.0, Q67)
   holds Settings, Administration log and Webhooks, for those who may edit the project; those two screens show the bar
-  too, with «…» as the current item. On a board there is no «…», as the board does not read its project. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
+  too, with «…» as the current item. The buttons the bar replaces are gone: «Backlog» and «Project and members» of the issues, «Issues» and
   «Project» of the backlog, «Dashboard», «Issues» and «Backlog» of the General tab.
+- **List, Board and Backlog as in Jira** (2 December 2026): List is the search of the issues of the project, the
+  query of Search starting as `project = KEY ORDER BY updated DESC` in a `serverDataTable` (columns that sort,
+  filter and group; save as filter), not a fixed table. A board names its project in its parameters (`key`), so it
+  reads the boards of the project and the project itself: a `menuButton` with its name lists the other boards and
+  «New board», and the «…» of the bar shows on a board too. A project with no board shows Board all the same, on
+  `project-boards`, which says so and offers «New board». The panel of the epics of the backlog, a quarter of its
+  width, becomes the `menuButton` «Epic» above the query, as the Epic filter of Jira.
 - **A project opens on its Summary** from the list of projects, after its creation and from the key of the project in
   every breadcrumb.
 - **The API** is three calls, not two: a data source of Quadrava is one list or one object, so the indicators are

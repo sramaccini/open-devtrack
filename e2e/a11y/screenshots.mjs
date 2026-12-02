@@ -53,8 +53,8 @@ const shots = [
   ['issue-new', `/projects/issue-new?key=${key}`, false],
   ['issue-detail', `/projects/issue-detail?key=${key}&issue=${issue}`, true],
   ['workflow-detail', `/projects/workflow-detail?key=${key}&workflow=${workflows[0]?.id}`, true],
-  ['board-scrum', `/projects/board?board=${scrum?.id}`, false],
-  ['board-kanban', `/projects/board?board=${kanban?.id}`, false],
+  ['board-scrum', `/projects/board?board=${scrum?.id}&key=${key}`, false],
+  ['board-kanban', `/projects/board?board=${kanban?.id}&key=${key}`, false],
   ['backlog', `/projects/backlog?key=${key}`, true],
   ['search', `/projects/search?q=${query}`, false],
   // The charts leave the page taller than they are: a height of its own

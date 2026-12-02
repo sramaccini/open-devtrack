@@ -24,7 +24,7 @@ Under the title of each view of a project there is the same bar, the current vie
 
 - **Summary**: the project at a glance (below);
 - **List**: its issues ([Issues](issues.md));
-- **Board**: its first board, when it has one, and **Backlog** ([Boards, backlog and sprints](boards.md));
+- **Board**: its first board, with the others and «New board» in the button above it, and **Backlog** ([Boards, backlog and sprints](boards.md));
 - **Reports**: the charts of the project ([Dashboards and reports](dashboards.md));
 
 «…» at the end of the bar, for whoever may edit the project: **Settings** (below), the **Administration log** and the

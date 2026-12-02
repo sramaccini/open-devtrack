@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "1.0",
+  "screen": "project-boards",
+  "title": "{{ t('agile.board', 'Board') }}",
+  "tabBar": "project",
+  "breadcrumb": [
+    {
+      "label": "{{ t('nav.projects', 'Projects') }}",
+      "navigate": "project-list"
+    },
+    {
+      "label": "{{ params.key }}",
+      "navigate": "project-summary",
+      "params": {
+        "key": "{{ params.key }}"
+      }
+    },
+    {
+      "label": "{{ t('agile.board', 'Board') }}"
+    }
+  ],
+  "requires": "odt.project.browse",
+  "dataSources": {
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
+    "project": {
+      "ref": "projects/get"
+    },
+    "createBoard": {
+      "ref": "boards/create"
+    },
+    "check": {
+      "ref": "search/check"
+    }
+  },
+  "components": [
+    {
+      "id": "no-board",
+      "type": "alert",
+      "kind": "info",
+      "text": "{{ t('agile.no_board', 'This project has no board yet. A board shows its issues in columns by status, for a team or a theme.') }}"
+    },
+    {
+      "id": "btn-new-board",
+      "label": "{{ t('agile.new_board', 'New board') }}",
+      "icon": "plus",
+      "visibleIf": "{{ has(data.project) && data.project._perm.edit }}",
+      "onClick": [
+        {
+          "dialog": {
+            "title": "{{ t('agile.new_board', 'New board') }}",
+            "submitLabel": "{{ t('projects.add', 'Add') }}",
+            "initial": {
+              "kind": "kanban",
+              "lane": "none"
+            },
+            "fields": [
+              {
+                "name": "name",
+                "type": "text",
+                "label": "{{ t('agile.board_name', 'Board') }}",
+                "required": true,
+                "maxLength": 100
+              },
+              {
+                "name": "kind",
+                "type": "select",
+                "label": "{{ t('agile.kind', 'Kind') }}",
+                "options": [
+                  "kanban",
+                  "scrum"
+                ],
+                "optionKey": "values.board_kind",
+                "required": true,
+                "tooltip": "{{ t('agile.kind_help', 'Scrum: the issues of the active sprint; kanban: every issue') }}"
+              },
+              {
+                "name": "lane",
+                "type": "select",
+                "label": "{{ t('agile.lanes', 'Lanes by') }}",
+                "options": [
+                  "none",
+                  "assignee",
+                  "priority",
+                  "type",
+                  "team"
+                ],
+                "optionKey": "values.board_lane",
+                "required": true
+              },
+              {
+                "name": "columns",
+                "type": "textarea",
+                "label": "{{ t('agile.columns', 'Columns') }}",
+                "rows": 5,
+                "tooltip": "{{ t('agile.columns_help', 'One per line, Name: status, status | limit, for example Doing: in_progress | 3; empty for one column per status') }}"
+              },
+              {
+                "name": "filter",
+                "type": "textarea",
+                "label": "{{ t('agile.board_filter', 'Filter') }}",
+                "rows": 2,
+                "tooltip": "{{ t('agile.board_filter_help', 'An ODQL query, for example labels = payments or assignee = currentUser(): only the issues it finds are cards; empty for every issue') }}",
+                "validation": [
+                  {
+                    "remote": "check"
+                  }
+                ]
+              }
+            ],
+            "onSubmit": [
+              {
+                "call": "createBoard",
+                "onError": [
+                  {
+                    "toast": "{{ t('agile.board_invalid', 'Check the columns: each holds statuses of the workflow, each status in one column') }}"
+                  }
+                ],
+                "as": "created"
+              },
+              {
+                "navigate": "board",
+                "params": {
+                  "board": "{{created.id}}",
+                  "key": "{{params.key}}"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "type": "button"
+    }
+  ]
+}

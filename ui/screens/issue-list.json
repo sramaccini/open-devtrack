@@ -27,8 +27,17 @@
     "project": {
       "ref": "projects/get"
     },
-    "issues": {
-      "ref": "issues/list"
+    "results": {
+      "ref": "search/search"
+    },
+    "check": {
+      "ref": "search/check"
+    },
+    "words": {
+      "ref": "search/words"
+    },
+    "createFilter": {
+      "ref": "search/createFilter"
     }
   },
   "components": [
@@ -80,41 +89,135 @@
               }
             }
           ]
-        },
-        {
-          "id": "btn-open-in-search",
-          "label": "{{ t('issues.open_in_search', 'Open in search') }}",
-          "icon": "search",
-          "onClick": [
-            {
-              "navigate": "search",
-              "params": {
-                "q": "{{ 'project = ' + form.key }}"
-              }
-            }
-          ]
         }
       ]
     },
     {
-      "id": "issue-table",
-      "type": "table",
-      "source": "issues",
+      "id": "list-help",
+      "type": "text",
+      "text": "{{ t('issues.list_help', 'The issues of the project: change the query as in Search, sort and filter the columns, or save it as a filter.') }}"
+    },
+    {
+      "id": "list-toolbar",
+      "type": "box",
+      "direction": "row",
+      "gap": "small",
+      "align": "end",
+      "components": [
+        {
+          "id": "list-query",
+          "type": "input",
+          "bind": "state.query",
+          "default": "{{ has(params.q) ? params.q : 'project = ' + params.key + ' ORDER BY updated DESC' }}",
+          "field": {
+            "name": "query",
+            "type": "text",
+            "label": "{{ t('search.query', 'Query') }}",
+            "maxLength": 2000,
+            "suggest": {
+              "source": "words",
+              "valueField": "insert",
+              "labelField": "label",
+              "descriptionField": "example",
+              "minChars": 0
+            },
+            "validation": [
+              {
+                "remote": "check"
+              }
+            ],
+            "width": "full"
+          },
+          "onChange": [
+            {
+              "refresh": "results"
+            }
+          ],
+          "grow": 1
+        },
+        {
+          "id": "btn-save-filter",
+          "type": "button",
+          "label": "{{ t('search.save_filter', 'Save as filter') }}",
+          "icon": "save",
+          "onClick": [
+            {
+              "dialog": {
+                "title": "{{ t('search.save_filter', 'Save as filter') }}",
+                "submitLabel": "{{ t('common.save', 'Save') }}",
+                "initial": {
+                  "query": "{{ state.query }}",
+                  "shared": false,
+                  "onDashboard": false
+                },
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('search.filter_name', 'Name') }}",
+                    "required": true,
+                    "maxLength": 100
+                  },
+                  {
+                    "name": "query",
+                    "type": "textarea",
+                    "label": "{{ t('search.query', 'Query') }}",
+                    "required": true,
+                    "maxLength": 2000
+                  },
+                  {
+                    "name": "shared",
+                    "type": "switch",
+                    "label": "{{ t('search.shared', 'Shared with everyone') }}",
+                    "tooltip": "{{ t('search.shared_help', 'Everyone in the organisation sees the filter; each one finds only the issues they may see') }}"
+                  },
+                  {
+                    "name": "onDashboard",
+                    "type": "switch",
+                    "label": "{{ t('search.on_dashboard', 'On my dashboard') }}"
+                  }
+                ],
+                "onSubmit": [
+                  {
+                    "call": "createFilter",
+                    "onError": [
+                      {
+                        "toast": "{{ t('search.wrong_query', 'The query is not right: check it in the field above') }}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "toast": "{{ t('search.filter_saved', 'Filter saved') }}"
+            }
+          ],
+          "display": "icon"
+        }
+      ]
+    },
+    {
+      "id": "issue-results",
+      "type": "serverDataTable",
+      "source": "results",
       "highlight": {
-        "when": "{{ has(row.flagged) && row.flagged }}",
+        "when": "{{ has(row.flag) && row.flag == 'impediment' }}",
         "icon": "flag",
         "label": "{{ t('values.flag.impediment', 'Flagged') }}"
       },
+      "pageSize": 25,
       "columns": [
         {
           "field": "key",
           "label": "{{ t('issues.key', 'Key') }}",
           "sortable": true,
+          "filter": "text",
           "onClick": [
             {
               "navigate": "issue-detail",
               "params": {
-                "key": "{{params.key}}",
+                "key": "{{row.project}}",
                 "issue": "{{row.key}}"
               }
             }
@@ -123,16 +226,16 @@
         {
           "field": "type",
           "label": "{{ t('issues.type', 'Type') }}",
-          "valueKey": "values.issue_type"
+          "valueKey": "values.issue_type",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
         },
         {
           "field": "summary",
           "label": "{{ t('issues.summary', 'Summary') }}",
-          "sortable": true
-        },
-        {
-          "field": "labels",
-          "label": "{{ t('issues.labels', 'Labels') }}"
+          "sortable": true,
+          "filter": "text"
         },
         {
           "field": "status",
@@ -143,7 +246,10 @@
             "in_progress": "primary",
             "done": "success"
           },
-          "valueKey": "values.status"
+          "valueKey": "values.status",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
         },
         {
           "field": "priority",
@@ -153,14 +259,50 @@
             "high": "danger",
             "highest": "danger"
           },
-          "valueKey": "values.priority"
+          "valueKey": "values.priority",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
         },
         {
           "field": "assignee",
-          "label": "{{ t('issues.assignee', 'Assignee') }}"
+          "label": "{{ t('issues.assignee', 'Assignee') }}",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
         },
         {
-          "field": "dueOn",
+          "field": "reviewer",
+          "label": "{{ t('issues.reviewer', 'Reviewer') }}",
+          "sortable": true
+        },
+        {
+          "field": "team",
+          "label": "{{ t('issues.team', 'Team') }}",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
+        },
+        {
+          "field": "development",
+          "label": "{{ t('development.title', 'Development') }}",
+          "format": "badge",
+          "badges": {
+            "branch": "neutral",
+            "commit": "neutral",
+            "pr-open": "primary",
+            "pr-merged": "success"
+          },
+          "valueKey": "values.development"
+        },
+        {
+          "field": "start",
+          "label": "{{ t('issues.start', 'Start') }}",
+          "format": "date",
+          "sortable": true
+        },
+        {
+          "field": "due",
           "label": "{{ t('issues.due', 'Due') }}",
           "format": "date",
           "sortable": true
@@ -175,10 +317,29 @@
           "valueKey": "values.overdue"
         },
         {
-          "field": "updatedAt",
+          "field": "points",
+          "label": "{{ t('agile.points_short', 'Points') }}",
+          "sortable": true,
+          "filter": "number"
+        },
+        {
+          "field": "timeSpent",
+          "label": "{{ t('time.time_spent', 'Time spent') }}",
+          "sortable": true
+        },
+        {
+          "field": "sprint",
+          "label": "{{ t('agile.sprint', 'Sprint') }}",
+          "sortable": true,
+          "filter": "select",
+          "groupable": true
+        },
+        {
+          "field": "updated",
           "label": "{{ t('issues.updated', 'Updated') }}",
           "format": "relative",
-          "sortable": true
+          "sortable": true,
+          "filter": "date"
         }
       ]
     }
