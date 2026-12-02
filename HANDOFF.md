@@ -249,6 +249,11 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
    - `v1.0.0-rc.17` tagged on ede5325 with Quadrava 0.41.0: the compact spacing in every theme (the twelve of the
      Quadrava examples too); no migrations. Image @sha256:7c1290b7… with its signature verified by cosign. The demo is
      upgraded to it (old `.env` in /root/env-before-rc17.bak, log /root/upgrade-rc17.log); `watch.sh` ok.
+   - `v1.0.0-rc.18` tagged on b08fad1 with Quadrava 0.41.0: List as the search of a project, the menu of the boards of
+     a project with «New board» (and `project-boards` when there is none), the Epic filter of the backlog in place of
+     its panel, and the sprints in their own tab `sprint-list`; no migrations. Image @sha256:c7b2b3c2… with its
+     signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc18.bak, log
+     /root/upgrade-rc18.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
