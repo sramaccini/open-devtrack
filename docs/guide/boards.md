@@ -59,7 +59,7 @@ the summary opens the issue. Moving cards needs the role of developer or admin.
 
 ![The backlog, a table of the issues grouped by sprint](images/backlog.png)
 
-«Backlog» (from the issues or from the project) is a search ([Search](search.md)) that opens with the query
+**Backlog**, in the bar of a project, is a search ([Search](search.md)) that opens with the query
 
 ```
 project = WEB AND type IN standardIssueTypes() AND (sprint IN openSprints() OR (sprint IS EMPTY AND category != done)) ORDER BY rank

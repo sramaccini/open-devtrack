@@ -8,6 +8,18 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.19] - 2026-12-02
+
+### Changed
+
+- **A board** no longer has the buttons «Backlog» and «Issues»: both are in the bar of the project above it.
+
+### Upgrading
+
+From 1.0.0-rc.18: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only `ui/` changes; the Quadrava runtime stays at
+0.41.0, there are no migrations, and the search documents need no rebuild.
+
 ## [1.0.0-rc.18] - 2026-12-02
 
 ### Changed

@@ -186,34 +186,6 @@
           "readOnlyIf": "{{true}}",
           "tooltip": "{{ t('agile.board_filter_shown', 'Only the issues this ODQL query finds are on the board') }}"
         }
-      ],
-      "actions": [
-        {
-          "id": "btn-backlog",
-          "label": "{{ t('agile.backlog', 'Backlog') }}",
-          "icon": "external",
-          "onClick": [
-            {
-              "navigate": "backlog",
-              "params": {
-                "key": "{{form.project}}"
-              }
-            }
-          ]
-        },
-        {
-          "id": "btn-issues",
-          "label": "{{ t('issues.title', 'Issues') }}",
-          "icon": "external",
-          "onClick": [
-            {
-              "navigate": "issue-list",
-              "params": {
-                "key": "{{form.project}}"
-              }
-            }
-          ]
-        }
       ]
     },
     {
