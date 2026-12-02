@@ -13,6 +13,15 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Spacing**: the content of a page starts 8 pixels below its bar, not 16, in every theme.
 - **Settings of a project**: the page has the name of the project as its title, not «Project»; the tab Groups
   explains that «Add group» picks one of the groups made in Administration › Groups, and gives it a role.
+- **Backlog**: the groups of the backlog read «Backlog» and the name of the sprint, not «Sprint: Backlog»: the backlog
+  is not a sprint.
+
+### Upgrading
+
+From 1.0.0-rc.20: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.42.0,
+whose schemas add `groupLabel` on a column; the contracts are unchanged. There are no migrations, and the search
+documents need no rebuild.
 
 ## [1.0.0-rc.20] - 2026-12-02
 

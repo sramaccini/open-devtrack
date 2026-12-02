@@ -4450,6 +4450,10 @@
         "groupable": {
           "type": "boolean",
           "description": "The column can be chosen to group the rows."
+        },
+        "groupLabel": {
+          "type": "string",
+          "description": "Header of the groups of this column, with the value of the group in `value` (as it is) and in `text` (as shown, with valueKey and valueKeys; — when empty), for example {{ text }} for the value alone. Text only (never HTML); it also names the group for screen readers. «Label: text» if absent."
         }
       },
       "unevaluatedProperties": false

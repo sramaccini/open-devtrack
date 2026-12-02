@@ -361,7 +361,8 @@
               "label": "{{ t('agile.sprint', 'Sprint') }}",
               "sortable": true,
               "filter": "select",
-              "groupable": true
+              "groupable": true,
+              "groupLabel": "{{ text }}"
             }
           ],
           "selection": {
