@@ -56,7 +56,7 @@ Everything counts only the issues you see ([Security levels](#security-levels)).
 
 ![A project, on its tab General](images/project-detail.png)
 
-The settings of a project are in tabs. **General** has its fields (name, lead, description, permission scheme), «Save»
+The settings of a project, under the name of the project, are in tabs. **General** has its fields (name, lead, description, permission scheme), «Save»
 and, for its admins, «Change the permission scheme». The **Administration log** and the **Webhooks** of the project are
 in «…» at the end of the bar.
 
@@ -94,7 +94,7 @@ The users with the tenant role «Admin of the projects» are admins of every pro
 
 A group is a named set of users of the tenant, made in Administration › Groups by an admin of the projects. A group
 can be a member of a project with a role, under **Groups** («Add group»). Then each of its users has that role in the
-project.
+project. «Add group» picks one of the groups made in Administration, and the role; the tab says so above its table.
 
 A user's role in a project is the highest of their own and of their groups. The column «Through groups» of the
 members says which groups give it. Mentions, assignments and notifications are still per user.

@@ -8,6 +8,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **Spacing**: the content of a page starts 8 pixels below its bar, not 16, in every theme.
+- **Settings of a project**: the page has the name of the project as its title, not «Project»; the tab Groups
+  explains that «Add group» picks one of the groups made in Administration › Groups, and gives it a role.
+
 ## [1.0.0-rc.20] - 2026-12-02
 
 ### Changed

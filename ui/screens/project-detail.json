@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "screen": "project-detail",
-  "title": "{{ t('projects.project', 'Project') }}",
+  "title": "{{ has(data.project) ? data.project.name : params.key }}",
   "tabBar": "project",
   "breadcrumb": [
     {
@@ -757,6 +757,11 @@
               "label": "{{ t('projects.groups', 'Groups') }}",
               "components": [
                 {
+                  "id": "groups-help",
+                  "type": "text",
+                  "text": "{{ t('projects.groups_help', 'A group gives all its members a role in this project at once. The groups are created, with their members, in Administration › Groups; here you choose which of them work on the project and with which role.') }}"
+                },
+                {
                   "id": "btn-add-group",
                   "type": "button",
                   "label": "{{ t('projects.add_group', 'Add group') }}",
@@ -782,7 +787,7 @@
                               "labelField": "name",
                               "minChars": 0
                             },
-                            "tooltip": "{{ t('projects.group_help', 'The groups of the workspace, in Administration') }}"
+                            "tooltip": "{{ t('projects.group_help', 'One of the groups created in Administration › Groups: its members take the chosen role in this project') }}"
                           },
                           {
                             "name": "role",
