@@ -8,10 +8,18 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.20] - 2026-12-02
+
 ### Changed
 
-- **The backlog** no longer shows the key, the name and your role in the project in read-only fields: «New sprint»
-  stands alone above it.
+- **The backlog and List** of a project no longer show the key, the name and your role in the project in read-only
+  fields: «New sprint» and «New issue» stand alone above them.
+
+### Upgrading
+
+From 1.0.0-rc.19: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only `ui/` changes; the Quadrava runtime stays at
+0.41.0, there are no migrations, and the search documents need no rebuild.
 
 ## [1.0.0-rc.19] - 2026-12-02
 
