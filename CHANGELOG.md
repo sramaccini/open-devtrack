@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.21] - 2026-12-02
+
 ### Changed
 
 - **Spacing**: the content of a page starts 8 pixels below its bar, not 16, in every theme.
