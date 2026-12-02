@@ -8,6 +8,19 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.22] - 2026-12-02
+
+### Changed
+
+- **Spacing**: the content of a page is 16 pixels from the bar above it and from the sides, in every theme (it was 8
+  above and 24 at the sides); the title of the page keeps the same edge.
+
+### Upgrading
+
+From 1.0.0-rc.21: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only the themes change; the Quadrava runtime stays at
+0.42.0, there are no migrations, and the search documents need no rebuild.
+
 ## [1.0.0-rc.21] - 2026-12-02
 
 ### Changed

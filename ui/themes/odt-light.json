@@ -59,8 +59,7 @@
         "paddingBottom": 12
       },
       "content": {
-        "padding": 24,
-        "paddingTop": 8
+        "padding": 16
       },
       "section": {
         "padding": 16,
