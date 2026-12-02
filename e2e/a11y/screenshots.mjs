@@ -56,6 +56,7 @@ const shots = [
   ['board-scrum', `/projects/board?board=${scrum?.id}&key=${key}`, false],
   ['board-kanban', `/projects/board?board=${kanban?.id}&key=${key}`, false],
   ['backlog', `/projects/backlog?key=${key}`, true],
+  ['sprint-list', `/projects/sprint-list?key=${key}`, false],
   ['search', `/projects/search?q=${query}`, false],
   // The charts leave the page taller than they are: a height of its own
   ['project-dashboard', `/projects/project-dashboard?key=${key}`, 1240],

@@ -62,6 +62,7 @@ const screens = [
   ['board', boards[0] ? `/projects/board?board=${boards[0].id}&key=${boards[0].project}` : null],
   ['project-boards', `/projects/project-boards?key=${key}`],
   ['backlog', `/projects/backlog?key=${key}`],
+  ['sprint-list', `/projects/sprint-list?key=${key}`],
   ['search', '/projects/search'],
   ['notification-settings', '/projects/notification-settings'],
   ['webhook-list', `/projects/webhook-list?key=${key}`],

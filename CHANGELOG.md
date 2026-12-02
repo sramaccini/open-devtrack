@@ -20,12 +20,14 @@ The entries are written by hand at each release from the commits ([docs/release.
   The «…» of the bar is on the boards too.
 - **Backlog**: the panel of the epics becomes the button «Epic» above the query (All issues, Without epic, or an epic),
   and the backlog takes the whole width.
+- **Sprints**: the table of the sprints leaves the backlog for a tab of its own, Sprints, next to Backlog in the bar
+  of a project. «New sprint» is in both.
 
 ### Upgrading
 
 From 1.0.0-rc.17: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
 ([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only `ui/` changes, with a new screen
-(`project-boards`); the Quadrava runtime stays at 0.41.0, there are no migrations, and the search documents need no
+(`project-boards` and `sprint-list`); the Quadrava runtime stays at 0.41.0, there are no migrations, and the search documents need no
 rebuild. A link to a board saved before still opens it, without the list of the other boards.
 
 ## [1.0.0-rc.17] - 2026-12-01

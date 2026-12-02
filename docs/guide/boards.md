@@ -98,10 +98,12 @@ The story points and the sprint of an issue are also set on the issue, under «P
 
 ## Sprints
 
-The table **Sprints** under the backlog has the sprints of the project with their state, dates, issues and points.
+![The sprints of a project, in their own tab](images/sprint-list.png)
+
+**Sprints**, in the bar of a project next to Backlog, has the sprints of the project with their state, dates, issues and points.
 Developers and admins manage them:
 
-- **New sprint**: a name (empty for the next number, «WEB Sprint 3»), a goal, and the dates. A project has at most
+- **New sprint**, here and above the backlog: a name (empty for the next number, «WEB Sprint 3»), a goal, and the dates. A project has at most
   9 sprints not completed.
 - **Start**: one sprint is active at a time. Empty dates start it today and end it two weeks later. What it holds
   when it starts is what the burndown and the velocity measure.

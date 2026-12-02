@@ -92,7 +92,9 @@ and no bar of percentage in a table cell.
   reads the boards of the project and the project itself: a `menuButton` with its name lists the other boards and
   «New board», and the «…» of the bar shows on a board too. A project with no board shows Board all the same, on
   `project-boards`, which says so and offers «New board». The panel of the epics of the backlog, a quarter of its
-  width, becomes the `menuButton` «Epic» above the query, as the Epic filter of Jira.
+  width, becomes the `menuButton` «Epic» above the query, as the Epic filter of Jira. The table of the sprints
+  leaves the backlog for a tab of its own, **Sprints** (`sprint-list`), after Backlog; «New sprint» stays above the
+  backlog too.
 - **A project opens on its Summary** from the list of projects, after its creation and from the key of the project in
   every breadcrumb.
 - **The API** is three calls, not two: a data source of Quadrava is one list or one object, so the indicators are

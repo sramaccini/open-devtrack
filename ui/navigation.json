@@ -86,6 +86,15 @@
           }
         },
         {
+          "id": "sprints",
+          "label": "{{ t('agile.sprints', 'Sprints') }}",
+          "icon": "schedule",
+          "screen": "sprint-list",
+          "params": {
+            "key": "{{ has(params.key) ? params.key : (has(data.board) ? data.board.project : '') }}"
+          }
+        },
+        {
           "id": "reports",
           "label": "{{ t('project.reports', 'Reports') }}",
           "icon": "line-chart",

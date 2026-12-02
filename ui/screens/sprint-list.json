@@ -1,0 +1,378 @@
+{
+  "schemaVersion": "1.0",
+  "screen": "sprint-list",
+  "title": "{{ t('agile.sprints', 'Sprints') }}",
+  "tabBar": "project",
+  "breadcrumb": [
+    {
+      "label": "{{ t('nav.projects', 'Projects') }}",
+      "navigate": "project-list"
+    },
+    {
+      "label": "{{ params.key }}",
+      "navigate": "project-summary",
+      "params": {
+        "key": "{{ params.key }}"
+      }
+    },
+    {
+      "label": "{{ t('agile.sprints', 'Sprints') }}"
+    }
+  ],
+  "requires": "odt.project.browse",
+  "dataSources": {
+    "projectBoards": {
+      "ref": "boards/ofProject"
+    },
+    "project": {
+      "ref": "projects/get"
+    },
+    "createSprint": {
+      "ref": "boards/createSprint"
+    },
+    "sprints": {
+      "ref": "boards/sprints"
+    },
+    "startSprint": {
+      "ref": "boards/startSprint"
+    },
+    "completeSprint": {
+      "ref": "boards/completeSprint"
+    },
+    "saveSprint": {
+      "ref": "boards/saveSprint"
+    },
+    "removeSprint": {
+      "ref": "boards/removeSprint"
+    }
+  },
+  "components": [
+    {
+      "id": "project-summary",
+      "type": "box",
+      "components": [
+        {
+          "id": "btn-new-sprint",
+          "label": "{{ t('agile.new_sprint', 'New sprint') }}",
+          "icon": "plus",
+          "visibleIf": "{{ has(data.project) && data.project._perm.manageSprints }}",
+          "onClick": [
+            {
+              "dialog": {
+                "title": "{{ t('agile.new_sprint', 'New sprint') }}",
+                "submitLabel": "{{ t('projects.add', 'Add') }}",
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('agile.sprint_name', 'Name') }}",
+                    "maxLength": 100,
+                    "tooltip": "{{ t('agile.sprint_name_help', 'Empty for the next number: ODT Sprint 3') }}"
+                  },
+                  {
+                    "name": "goal",
+                    "type": "textarea",
+                    "label": "{{ t('agile.goal', 'Goal') }}",
+                    "rows": 2,
+                    "maxLength": 1000
+                  },
+                  {
+                    "name": "startsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.starts_on', 'Starts on') }}"
+                  },
+                  {
+                    "name": "endsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.ends_on', 'Ends on') }}"
+                  }
+                ],
+                "onSubmit": [
+                  {
+                    "call": "createSprint",
+                    "onError": [
+                      {
+                        "if": "{{error.status == 400}}",
+                        "then": [
+                          {
+                            "toast": "{{ t('agile.sprint_invalid', 'Check the name and the dates: a sprint ends on or after the day it starts') }}"
+                          }
+                        ],
+                        "else": [
+                          {
+                            "if": "{{error.status == 409}}",
+                            "then": [
+                              {
+                                "toast": "{{ t('agile.too_many_sprints', 'A project has at most 9 sprints not completed') }}"
+                              }
+                            ],
+                            "else": [
+                              {
+                                "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "refresh": "sprints"
+            }
+          ],
+          "type": "button"
+        }
+      ]
+    },
+    {
+      "id": "sprint-table",
+      "type": "table",
+      "source": "sprints",
+      "columns": [
+        {
+          "field": "name",
+          "label": "{{ t('agile.sprint_name', 'Name') }}"
+        },
+        {
+          "field": "state",
+          "label": "{{ t('agile.state', 'State') }}",
+          "format": "badge",
+          "badges": {
+            "active": "primary",
+            "completed": "success"
+          },
+          "valueKey": "values.sprint_state"
+        },
+        {
+          "field": "startsOn",
+          "label": "{{ t('agile.starts_on', 'Starts on') }}",
+          "format": "date"
+        },
+        {
+          "field": "endsOn",
+          "label": "{{ t('agile.ends_on', 'Ends on') }}",
+          "format": "date"
+        },
+        {
+          "field": "issues",
+          "label": "{{ t('agile.issues', 'Issues') }}"
+        },
+        {
+          "field": "points",
+          "label": "{{ t('agile.points_short', 'Points') }}"
+        },
+        {
+          "field": "goal",
+          "label": "{{ t('agile.goal', 'Goal') }}"
+        }
+      ],
+      "rowActions": [
+        {
+          "id": "btn-start-sprint",
+          "label": "{{ t('agile.start', 'Start') }}",
+          "icon": "play",
+          "visibleIf": "{{row._perm.start}}",
+          "onClick": [
+            {
+              "dialog": {
+                "title": "{{ t('agile.start_sprint', 'Start the sprint') }}",
+                "submitLabel": "{{ t('agile.start', 'Start') }}",
+                "initial": {
+                  "startsOn": "{{row.startsOn}}",
+                  "endsOn": "{{row.endsOn}}"
+                },
+                "fields": [
+                  {
+                    "name": "startsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.starts_on', 'Starts on') }}",
+                    "tooltip": "{{ t('agile.starts_on_help', 'Empty for today') }}"
+                  },
+                  {
+                    "name": "endsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.ends_on', 'Ends on') }}",
+                    "tooltip": "{{ t('agile.ends_on_help', 'Empty for two weeks after the start') }}"
+                  }
+                ],
+                "onSubmit": [
+                  {
+                    "call": "startSprint",
+                    "args": {
+                      "id": "{{row.id}}"
+                    },
+                    "onError": [
+                      {
+                        "if": "{{error.status == 409}}",
+                        "then": [
+                          {
+                            "toast": "{{ t('agile.already_active', 'Another sprint is active: complete it first') }}"
+                          }
+                        ],
+                        "else": [
+                          {
+                            "toast": "{{ t('agile.sprint_invalid', 'Check the name and the dates: a sprint ends on or after the day it starts') }}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "refresh": "sprints"
+            }
+          ]
+        },
+        {
+          "id": "btn-complete-sprint",
+          "label": "{{ t('agile.complete', 'Complete') }}",
+          "icon": "check",
+          "visibleIf": "{{row._perm.complete}}",
+          "onClick": [
+            {
+              "dialog": {
+                "title": "{{ t('agile.complete_sprint', 'Complete the sprint') }}",
+                "submitLabel": "{{ t('agile.complete', 'Complete') }}",
+                "initial": {
+                  "moveTo": "backlog"
+                },
+                "fields": [
+                  {
+                    "name": "moveTo",
+                    "type": "select",
+                    "label": "{{ t('agile.move_to', 'Issues not done go to') }}",
+                    "options": [
+                      "backlog",
+                      "next"
+                    ],
+                    "optionKey": "values.move_to",
+                    "required": true
+                  }
+                ],
+                "onSubmit": [
+                  {
+                    "call": "completeSprint",
+                    "args": {
+                      "id": "{{row.id}}"
+                    },
+                    "onError": [
+                      {
+                        "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "refresh": "sprints"
+            }
+          ]
+        },
+        {
+          "id": "btn-edit-sprint",
+          "label": "{{ t('projects.edit_field', 'Edit') }}",
+          "icon": "edit",
+          "visibleIf": "{{row._perm.edit}}",
+          "onClick": [
+            {
+              "dialog": {
+                "title": "{{ t('agile.edit_sprint', 'Edit the sprint') }}",
+                "submitLabel": "{{ t('common.save', 'Save') }}",
+                "initial": {
+                  "name": "{{row.name}}",
+                  "goal": "{{row.goal}}",
+                  "startsOn": "{{row.startsOn}}",
+                  "endsOn": "{{row.endsOn}}",
+                  "version": "{{row.version}}"
+                },
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('agile.sprint_name', 'Name') }}",
+                    "required": true,
+                    "maxLength": 100
+                  },
+                  {
+                    "name": "goal",
+                    "type": "textarea",
+                    "label": "{{ t('agile.goal', 'Goal') }}",
+                    "rows": 2,
+                    "maxLength": 1000
+                  },
+                  {
+                    "name": "startsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.starts_on', 'Starts on') }}"
+                  },
+                  {
+                    "name": "endsOn",
+                    "type": "date",
+                    "label": "{{ t('agile.ends_on', 'Ends on') }}"
+                  }
+                ],
+                "onSubmit": [
+                  {
+                    "call": "saveSprint",
+                    "args": {
+                      "id": "{{row.id}}"
+                    },
+                    "onError": [
+                      {
+                        "if": "{{error.status == 412}}",
+                        "then": [
+                          {
+                            "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                          }
+                        ],
+                        "else": [
+                          {
+                            "toast": "{{ t('agile.sprint_invalid', 'Check the name and the dates: a sprint ends on or after the day it starts') }}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "refresh": "sprints"
+            }
+          ]
+        },
+        {
+          "id": "btn-remove-sprint",
+          "label": "{{ t('projects.remove', 'Remove') }}",
+          "icon": "delete",
+          "visibleIf": "{{row._perm.delete}}",
+          "onClick": [
+            {
+              "confirm": "{{ t('agile.remove_sprint_confirm', 'Remove {name}? Its issues go back to the backlog.', {'name': row.name}) }}"
+            },
+            {
+              "call": "removeSprint",
+              "args": {
+                "id": "{{row.id}}"
+              },
+              "onError": [
+                {
+                  "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                }
+              ]
+            },
+            {
+              "refresh": "sprints"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

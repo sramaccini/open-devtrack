@@ -206,7 +206,8 @@ and a selection (`state.chosen`, by key) with the bulk action «Move to sprint�
 `boards/backlogPlanMany`, Q28), on for rows of the project only. A `menuButton` «Epic» above the query (`issues/epics`, the
 chosen one in `state.epicName`, cleared when the query is changed by hand) sets `parent = KEY` in the query, «All
 issues» and «Without epic» set it back, and the table has the column Epic and «Set epic…» per row and for the selection
-(`issues/setEpic`, a lookup on `issues/epics`, when `_perm.edit`); the sprints in a table below (new, start, complete, edit, remove). `board-list` (Projects › Boards) lists
+(`issues/setEpic`, a lookup on `issues/epics`, when `_perm.edit`); «New sprint» above it; the sprints are in `sprint-list` (Sprints, after Backlog in the bar: new, start, complete,
+edit, remove). `board-list` (Projects › Boards) lists
 the boards of the projects of the user; `project-detail` manages those of a project and `issue-detail` sets the story
 points. A card opens its issue (`onOpen`) and its badges show the values in the language of the user (`valueKey`):
 both from Q12, Quadrava 0.11.1. A board may have an ODQL filter (ADR-16), set in the dialogs of `project-detail`
