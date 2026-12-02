@@ -254,6 +254,9 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      its panel, and the sprints in their own tab `sprint-list`; no migrations. Image @sha256:c7b2b3c2… with its
      signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc18.bak, log
      /root/upgrade-rc18.log); `watch.sh` ok.
+   - `v1.0.0-rc.19` tagged on a2c4f3d: no «Backlog» and «Issues» buttons on a board (tabs of the bar); no migrations.
+     Image @sha256:0aeca098… with its signature verified by cosign. The demo is upgraded to it (old `.env` in
+     /root/env-before-rc19.bak, log /root/upgrade-rc19.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
