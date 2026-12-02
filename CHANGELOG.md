@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **The backlog** no longer shows the key, the name and your role in the project in read-only fields: «New sprint»
+  stands alone above it.
+
 ## [1.0.0-rc.19] - 2026-12-02
 
 ### Changed

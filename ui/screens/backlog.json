@@ -63,45 +63,14 @@
   },
   "components": [
     {
-      "id": "project-summary",
-      "type": "form",
-      "layout": "flow",
-      "source": "project",
-      "fields": [
-        {
-          "name": "key",
-          "type": "text",
-          "label": "{{ t('projects.key', 'Key') }}",
-          "width": "xs",
-          "readOnlyIf": "{{true}}"
-        },
-        {
-          "name": "name",
-          "type": "text",
-          "label": "{{ t('projects.name', 'Name') }}",
-          "width": "l",
-          "readOnlyIf": "{{true}}"
-        },
-        {
-          "name": "role",
-          "type": "select",
-          "label": "{{ t('projects.my_role', 'My role') }}",
-          "width": "s",
-          "options": [
-            "viewer",
-            "developer",
-            "admin"
-          ],
-          "optionKey": "values.role",
-          "readOnlyIf": "{{true}}"
-        }
-      ],
-      "actions": [
+      "id": "backlog-actions",
+      "type": "box",
+      "components": [
         {
           "id": "btn-new-sprint",
           "label": "{{ t('agile.new_sprint', 'New sprint') }}",
           "icon": "plus",
-          "visibleIf": "{{form._perm.manageSprints}}",
+          "visibleIf": "{{ has(data.project) && data.project._perm.manageSprints }}",
           "onClick": [
             {
               "dialog": {
@@ -165,7 +134,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "type": "button"
         }
       ]
     },
