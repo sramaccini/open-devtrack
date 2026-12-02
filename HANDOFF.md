@@ -260,6 +260,10 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
    - `v1.0.0-rc.20` tagged on 3485dea: no read-only key, name and role above the backlog and List, «New sprint» and
      «New issue» alone; no migrations. Image @sha256:f54209a2… with its signature verified by cosign. The demo is
      upgraded to it (old `.env` in /root/env-before-rc20.bak, log /root/upgrade-rc20.log); `watch.sh` ok.
+   - `v1.0.0-rc.21` tagged on e79d6a1 with Quadrava 0.42.0: the backlog groups read «Backlog» and the sprint name
+     (`groupLabel`, Q73), 8 pixels under the bar of a page, the project name as the title of its settings and the tab
+     Groups explained; no migrations. Image @sha256:385f4640… with its signature verified by cosign. The demo is
+     upgraded to it (old `.env` in /root/env-before-rc21.bak, log /root/upgrade-rc21.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
