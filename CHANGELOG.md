@@ -8,6 +8,30 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.23] - 2026-12-03
+
+### Fixed
+
+- **Development, order of the deliveries**: an event of a pull request older than the one already kept no longer
+  changes it, so a late «opened» does not take a merged pull request back to open.
+- **Development, webhooks sent as a form**: a delivery whose body is not JSON is answered 415, so the host shows it
+  as failed; it was accepted and dropped.
+- **Development, keys**: a commit belongs to the keys of its whole message, not only of its first line; a key is
+  found before `_` (`ODT-1_fix`) and in lower-case branches (`odt-1-fix`); a pull request whose title stops naming an
+  issue leaves it, unless its branch still names it.
+
+### Changed
+
+- **The guide of projects** says what webhooks cannot bring: deliveries lost while OpenDevTrack is unreachable (and
+  how to send them again from each host) and the newest commits only of a large push (20 on GitLab,
+  `FEED_MAX_COMMIT_NUM` on Gitea and Forgejo).
+
+### Upgrading
+
+From 1.0.0-rc.22: put the digest of the new image in `.env`, then `./odt.sh up`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only the back end changes; the Quadrava runtime stays
+at 0.42.0, there are no migrations, and the search documents need no rebuild.
+
 ## [1.0.0-rc.22] - 2026-12-02
 
 ### Changed
