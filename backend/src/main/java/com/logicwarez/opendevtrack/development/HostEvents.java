@@ -93,6 +93,19 @@ final class HostEvents {
     }
 
     /**
+     * Whether the body is a JSON object, as every event of the hosts is when the webhook sends {@code application/json};
+     * GitHub can also send it as a form ({@code payload=…}), which OpenDevTrack does not read.
+     */
+    static boolean json(byte[] body, JsonMapper json) {
+        try {
+            JsonNode root = json.readTree(body);
+            return root != null && root.isObject();
+        } catch (JacksonException e) {
+            return false;
+        }
+    }
+
+    /**
      * The event {@code event} (the header {@code X-GitHub-Event}, {@code X-Gitea-Event} or {@code X-Gitlab-Event}) of
      * the host; links kept only on the host of {@code repository}.
      */

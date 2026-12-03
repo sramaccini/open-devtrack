@@ -177,7 +177,8 @@ repository, then shows the **Payload URL** and the **secret**, once. On the host
 | Gitea, Forgejo | Settings → Webhooks → Add webhook → Gitea | Target URL; POST; `application/json`; Secret | Push, Pull request, Create, Delete |
 
 OpenDevTrack only receives: it needs no token and cannot write to the repository. The host must reach the address
-of OpenDevTrack. «Disconnect» removes the connection with everything it brought; a lost secret is changed by
+of OpenDevTrack. A delivery answered 415 means the webhook is not sent as `application/json`: change its
+content type on the host. «Disconnect» removes the connection with everything it brought; a lost secret is changed by
 disconnecting and connecting again.
 
 ## The administration log

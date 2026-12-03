@@ -20,6 +20,7 @@ import com.logicwarez.opendevtrack.TestInfrastructure;
 import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -224,6 +225,14 @@ class DevelopmentApiTest {
                 .andExpect(status().isAccepted());
         mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"development = merged\"}"))
                 .andExpect(status().isBadRequest());
+        // the default content type of GitHub, a form: refused, so that the host shows the delivery as failed
+        byte[] form = ("payload=" + URLEncoder.encode(new String(push, StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        mvc.perform(post("/api/hooks/development/" + github.id()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .content(form).header("X-GitHub-Event", "push")
+                        .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), form)))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.title").value("The webhook must send application/json: set its content type on the host"));
     }
 
     @Test

@@ -313,6 +313,11 @@ class DevelopmentController {
             LOG.warn("Development webhook with a wrong signature for connection {}", id);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
+        if (!HostEvents.json(payload, json)) {
+            // Answered as an error, so that the host shows the delivery as failed and the admin sees why
+            return Problems.of(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "The webhook must send application/json: set its content type on the host");
+        }
         String event = switch (c.provider()) {
             case HostEvents.GITHUB -> githubEvent;
             case HostEvents.GITLAB -> gitlabEvent;

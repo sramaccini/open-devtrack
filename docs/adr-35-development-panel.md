@@ -76,7 +76,8 @@ the plan towards Jira.
   checks the signature of the connection — GitHub `X-Hub-Signature-256`, Gitea and Forgejo `X-Gitea-Signature`
   (HMAC-SHA256 of the body), GitLab `X-Gitlab-Token` (the secret) — in constant time. It reads at most 1 MB and
   120 events a minute per connection (413 and 429 beyond), answers 404 to an unknown connection, 401 to a wrong
-  signature and 202 to everything else, also to the events it does not read.
+  signature, 415 to a body that is not JSON (a webhook sent as a form: so the host shows the delivery as
+  failed, #97) and 202 to everything else, also to the events it does not read.
 - **Which issue.** A branch belongs to the issues whose keys its name holds; a commit to those of its message and
   of its branch (as Jira does, a commit on `WEB-4-…` belongs to WEB-4); a pull request to those of its title and
   of its source branch. Only keys of the project of the connection count, its own or one an issue had before it
