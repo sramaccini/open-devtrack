@@ -80,10 +80,11 @@ the plan towards Jira.
   failed, #97) and 202 to everything else, also to the events it does not read.
 - **Which issue.** A branch belongs to the issues whose keys its name holds, in upper or lower case
   (`web-4_fix`); a commit to those of its whole message (the first line is what is kept) and of its branch (as
-  Jira does, a commit on `WEB-4-…` belongs to WEB-4); a pull request to those of its title and of its source branch. Only keys of the project of the connection count, its own or one an issue had before it
-  moved there (ADR-27); at most 20 keys per text. A key is not part of a longer word before it, nor of a longer
-  number after it (`ODT-1_fix` names ODT-1). A pull request whose title stops naming an issue leaves it, unless its
-  branch still names it (#98).
+  Jira does, a commit on `WEB-4-…` belongs to WEB-4); a pull request to those of its title and of its source
+  branch. Only keys of the project of the connection count, its own or one an issue had before it moved there
+  (ADR-27); at most 20 keys per text. A key is not part of a longer word before it, nor of a longer number after
+  it (`ODT-1_fix` names ODT-1). A pull request whose title stops naming an issue leaves it, unless its branch still
+  names it (#98).
 - **Order of the deliveries.** The hosts do not deliver in order: an event of a pull request older than the
   `updated_at` already kept does not change it, so a late «opened» does not take a merged pull request back (#96).
 - **The secret** is 32 random bytes in hex, sealed with the key of the webhooks (ADR-23), shown once in the answer
@@ -98,6 +99,9 @@ the plan towards Jira.
   rows had «Copy link» instead.
 - **The column «Development»** of the search shows the most advanced state: merged, open pull request, commit,
   branch. It is not sortable.
+- **Limits of webhooks only** (question A). An event that is not delivered is lost: OpenDevTrack does not ask the
+  host afterwards (#95), and the guide says how to send a delivery again from the host. A push carries only its
+  newest commits: 20 on GitLab, `[ui] FEED_MAX_COMMIT_NUM` on Gitea and Forgejo (5 unless changed) (#99).
 
 ## Consequences
 

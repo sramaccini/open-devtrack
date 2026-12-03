@@ -181,6 +181,17 @@ of OpenDevTrack. A delivery answered 415 means the webhook is not sent as `appli
 content type on the host. «Disconnect» removes the connection with everything it brought; a lost secret is changed by
 disconnecting and connecting again.
 
+What OpenDevTrack does not receive, it never learns: it does not ask the host afterwards.
+
+- **Deliveries that fail.** While OpenDevTrack is stopped or unreachable, or beyond 120 events a minute from one
+  repository (answered 429), the events are lost. Each host lists its recent deliveries on the page of the webhook,
+  where a failed one can be sent again («Redeliver» on GitHub, «Resend request» on GitLab, «Replay» on Gitea and
+  Forgejo). GitHub does not retry on its own; GitLab disables a webhook that keeps failing, and it must be enabled
+  again there.
+- **Large pushes.** A push event carries only the newest commits: 20 on GitLab, and on Gitea and Forgejo the
+  setting `[ui] FEED_MAX_COMMIT_NUM` of `app.ini`, 5 unless changed. The older commits of a larger push do not
+  reach the issue; the branch and the pull request still do.
+
 ## The administration log
 
 The **Administration log**, in «…» of the bar, shows the last 500 changes to the configuration of the project: members, groups, the permission
