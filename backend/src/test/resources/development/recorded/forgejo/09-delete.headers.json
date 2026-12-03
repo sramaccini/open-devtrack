@@ -1,0 +1,10 @@
+{
+  "x-forgejo-event": "delete",
+  "x-forgejo-event-type": "delete",
+  "x-forgejo-signature": "5415d84ffe45a41bbd54f8555643dcf2074cf7a19469f6a394085fc222309e87",
+  "x-gitea-event": "delete",
+  "x-gitea-event-type": "delete",
+  "x-gitea-signature": "5415d84ffe45a41bbd54f8555643dcf2074cf7a19469f6a394085fc222309e87",
+  "x-hub-signature": "sha1=e58f0bee75d66b2650686c400fd35d9cca18238b",
+  "x-hub-signature-256": "sha256=5415d84ffe45a41bbd54f8555643dcf2074cf7a19469f6a394085fc222309e87"
+}

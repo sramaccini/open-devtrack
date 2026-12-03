@@ -1,0 +1,4 @@
+{
+  "x-gitlab-event": "Merge Request Hook",
+  "x-gitlab-token": "recorded-secret"
+}

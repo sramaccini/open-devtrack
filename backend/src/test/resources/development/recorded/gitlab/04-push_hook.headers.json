@@ -1,0 +1,4 @@
+{
+  "x-gitlab-event": "Push Hook",
+  "x-gitlab-token": "recorded-secret"
+}

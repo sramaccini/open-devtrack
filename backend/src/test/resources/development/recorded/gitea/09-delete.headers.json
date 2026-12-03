@@ -1,0 +1,7 @@
+{
+  "x-gitea-event": "delete",
+  "x-gitea-event-type": "delete",
+  "x-gitea-signature": "6439df6808fbcd7c593907a7955c0d1cef78639c34aaa3209e9b709c172bcf8c",
+  "x-hub-signature": "sha1=f319e4609c24a2c6190bf8c1069cca538f2fee5e",
+  "x-hub-signature-256": "sha256=6439df6808fbcd7c593907a7955c0d1cef78639c34aaa3209e9b709c172bcf8c"
+}

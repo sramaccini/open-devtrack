@@ -99,6 +99,10 @@ the plan towards Jira.
   rows had «Copy link» instead.
 - **The column «Development»** of the search shows the most advanced state: merged, open pull request, commit,
   branch. It is not sortable.
+- **Tested on recorded events.** `development/recorded/` of the tests holds the deliveries of Gitea 1.24,
+  Forgejo 11 and GitLab 18.5, recorded from their containers and replayed with the headers and signatures they
+  sent, and the examples of GitHub published by Octokit (#94). Both Gitea and Forgejo send `X-Gitea-Signature` and
+  `X-Gitea-Event` (Forgejo `X-Forgejo-*` too), and a pull request updated by a push comes as `pull_request`.
 - **Limits of webhooks only** (question A). An event that is not delivered is lost: OpenDevTrack does not ask the
   host afterwards (#95), and the guide says how to send a delivery again from the host. A push carries only its
   newest commits: 20 on GitLab, `[ui] FEED_MAX_COMMIT_NUM` on Gitea and Forgejo (5 unless changed) (#99).

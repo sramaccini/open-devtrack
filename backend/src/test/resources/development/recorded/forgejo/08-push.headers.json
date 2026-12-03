@@ -1,0 +1,10 @@
+{
+  "x-forgejo-event": "push",
+  "x-forgejo-event-type": "push",
+  "x-forgejo-signature": "2c8db146b98525b9e171e8ad65701045fb9ea557b76f255a0b73d4b63c396c16",
+  "x-gitea-event": "push",
+  "x-gitea-event-type": "push",
+  "x-gitea-signature": "2c8db146b98525b9e171e8ad65701045fb9ea557b76f255a0b73d4b63c396c16",
+  "x-hub-signature": "sha1=002f8874dcdf4efe62d6087741fea07f464ffc9b",
+  "x-hub-signature-256": "sha256=2c8db146b98525b9e171e8ad65701045fb9ea557b76f255a0b73d4b63c396c16"
+}

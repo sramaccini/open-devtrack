@@ -1,0 +1,7 @@
+{
+  "x-gitea-event": "push",
+  "x-gitea-event-type": "push",
+  "x-gitea-signature": "ece913c21fbe6f369bd95e34991f9d7c5e357cb0e9275064c9719be35e3feacc",
+  "x-hub-signature": "sha1=687c790d19f80a1bad9bdd1f9c4d9bf4550fd94d",
+  "x-hub-signature-256": "sha256=ece913c21fbe6f369bd95e34991f9d7c5e357cb0e9275064c9719be35e3feacc"
+}

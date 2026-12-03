@@ -17,6 +17,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.platform.SecretBox;
 import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +25,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,10 +46,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The Development panel (ADR-35): repositories connected by their webhooks, with payloads recorded from GitHub, GitLab
- * and Gitea in {@code development/}. Users of {@code project/users.sql}: mario admin of ODT, luisa developer.
+ * The Development panel (ADR-35): repositories connected by their webhooks, with short payloads of GitHub, GitLab
+ * and Gitea written by hand in {@code development/}, and the deliveries recorded from each host in
+ * {@code development/recorded/}. Users of {@code project/users.sql}: mario admin of ODT, luisa developer.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -64,6 +73,9 @@ class DevelopmentApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    SecretBox secrets;
 
     MockMvc mvc;
 
@@ -287,6 +299,79 @@ class DevelopmentApiTest {
         await(() -> finds("development IS NOT EMPTY", List.of("ODT-3")));
         mvc.perform(hook(gitlab.id(), push).header("X-Gitlab-Event", "Push Hook").header("X-Gitlab-Token", gitlab.secret()))
                 .andExpect(status().isNotFound());
+    }
+
+    /** The events of {@code development/recorded/<host>/}, in the order of their names, as the host sent them. */
+    private Resource[] deliveries(String host) throws IOException {
+        Resource[] all = new PathMatchingResourcePatternResolver()
+                .getResources("classpath:development/recorded/" + host + "/*.json");
+        return Arrays.stream(all).filter(r -> !r.getFilename().endsWith(".headers.json"))
+                .sorted(Comparator.comparing(Resource::getFilename)).toArray(Resource[]::new);
+    }
+
+    /**
+     * Gitea 1.24, Forgejo 11 and GitLab 18.5, recorded from their containers (a branch {@code odt-1_the-menu} with a
+     * commit naming ODT-1 in its body, a pull or merge request opened, pushed to, renamed without the key and merged,
+     * the branch deleted): replayed with the headers and the signatures they sent, under the secret they were recorded
+     * with.
+     */
+    @Test
+    void theEventsRecordedFromGiteaForgejoAndGitlabReachTheIssue() throws Exception {
+        Map<String, String[]> hosts = Map.of(
+                "gitea", new String[] {"gitea", "http://localhost:39300/recorder/shop", "/recorder/shop/pulls/1"},
+                "forgejo", new String[] {"gitea", "http://localhost:39301/recorder/shop", "/recorder/shop/pulls/1"},
+                "gitlab", new String[] {"gitlab", "http://localhost:39302/root/menu", "/root/menu/-/merge_requests/1"});
+        for (String host : List.of("gitea", "forgejo", "gitlab")) {
+            jdbc.execute("TRUNCATE odt_development.connection CASCADE");
+            Created c = connect(hosts.get(host)[0], hosts.get(host)[1]);
+            jdbc.update("UPDATE odt_development.connection SET secret = ? WHERE id = ?::uuid",
+                    secrets.seal("recorded-secret"), c.id());
+            for (Resource event : deliveries(host)) {
+                byte[] body = event.getContentAsByteArray();
+                String name = event.getFilename().replace(".json", ".headers.json");
+                Map<String, String> headers = JsonMapper.builder().build().readValue(
+                        recorded("recorded/" + host + "/" + name), new TypeReference<Map<String, String>>() { });
+                MockHttpServletRequestBuilder request = hook(c.id(), body);
+                headers.forEach(request::header);
+                mvc.perform(request).andExpect(status().isAccepted());
+            }
+            String panel = panel("ODT-1", luisa);
+            assertThat((Integer) JsonPath.read(panel, "$.branchCount")).as(host).isZero();
+            assertThat((Boolean) JsonPath.read(panel, "$.branches[0].deleted")).as(host).isTrue();
+            assertThat((List<String>) JsonPath.read(panel, "$.commits[*].message")).as(host)
+                    .contains("Open the menu on click", "ODT-1 a second commit");
+            assertThat((Integer) JsonPath.read(panel, "$.pullRequestCount")).as(host).isEqualTo(1);
+            assertThat((String) JsonPath.read(panel, "$.pullRequests[0].state")).as(host).isEqualTo("merged");
+            assertThat((String) JsonPath.read(panel, "$.pullRequests[0].title")).as(host).isEqualTo("Open the menu");
+            assertThat((String) JsonPath.read(panel, "$.pullRequests[0].url")).as(host).endsWith(hosts.get(host)[2]);
+        }
+    }
+
+    /**
+     * GitHub, from the examples of its deliveries published by Octokit (@octokit/webhooks-examples 7.6.1, MIT): a push
+     * and the same pull request opened, synchronised, made a draft and closed. The examples name no key: one is put in
+     * the commit and the title before signing.
+     */
+    @Test
+    void theEventsOfGithubReachTheIssue() throws Exception {
+        Created github = connect("github", "https://github.com/Codertocat/Hello-World");
+        for (Resource event : deliveries("github")) {
+            byte[] body = new String(event.getContentAsByteArray(), StandardCharsets.UTF_8)
+                    .replace("\"Initial commit\"", "\"ODT-1 Initial commit\"")
+                    .replace("\"Update the README with new information.\"", "\"ODT-1 Update the README\"")
+                    .getBytes(StandardCharsets.UTF_8);
+            String type = event.getFilename().replaceAll("^\\d+-|\\.json$", "");
+            mvc.perform(hook(github.id(), body).header("X-GitHub-Event", type)
+                    .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), body)))
+                    .andExpect(status().isAccepted());
+        }
+        String panel = panel("ODT-1", luisa);
+        assertThat((String) JsonPath.read(panel, "$.commits[0].message")).isEqualTo("ODT-1 Initial commit");
+        assertThat((String) JsonPath.read(panel, "$.commits[0].author")).isEqualTo("Codertocat");
+        assertThat((Integer) JsonPath.read(panel, "$.pullRequestCount")).isEqualTo(1);
+        assertThat((String) JsonPath.read(panel, "$.pullRequests[0].state")).isEqualTo("closed");
+        assertThat((String) JsonPath.read(panel, "$.pullRequests[0].url"))
+                .isEqualTo("https://github.com/Codertocat/Hello-World/pull/2");
     }
 
     @Test
