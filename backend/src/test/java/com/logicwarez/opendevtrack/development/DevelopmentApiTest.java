@@ -296,5 +296,44 @@ class DevelopmentApiTest {
         assertThat(DevelopmentController.branchName("WEB-4", "a very long summary that goes on and on past the sixty "
                 + "characters of a branch")).hasSizeLessThanOrEqualTo(60).doesNotEndWith("-");
         assertThat(Developments.keys("ODT-1 and ODT-1, WEB-22; not-A-1 nor ab-3")).containsExactly("ODT-1", "WEB-22");
+        assertThat(Developments.keys("ODT-1_fix, aODT-2, ODT-3x and ODT-44")).containsExactly("ODT-1", "ODT-3", "ODT-44");
+        assertThat(Developments.keys(Developments.branch("feature/odt-5-fix"))).containsExactly("ODT-5");
+    }
+
+    @Test
+    void aKeyCountsInTheWholeMessageAndInALowerCaseBranch() throws Exception {
+        Created github = connect("github", "https://github.com/acme/shop");
+        byte[] push = """
+                {"ref": "refs/heads/odt-2_export", "deleted": false,
+                 "repository": {"html_url": "https://github.com/acme/shop"},
+                 "commits": [{"id": "c1c2c3d4e5f60718293a4b5c6d7e8f9012345678", "message": "Fix the title\\n\\nCloses ODT-3",
+                              "timestamp": "2026-11-20T10:15:00+01:00", "author": {"name": "Luisa Verdi"}}]}"""
+                .getBytes(StandardCharsets.UTF_8);
+        mvc.perform(hook(github.id(), push).header("X-GitHub-Event", "push")
+                .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), push)))
+                .andExpect(status().isAccepted());
+        // the branch odt-2_export names ODT-2, and so does its commit; the body of the commit names ODT-3
+        assertThat((Integer) JsonPath.read(panel("ODT-2", luisa), "$.branchCount")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(panel("ODT-2", luisa), "$.commitCount")).isEqualTo(1);
+        String three = panel("ODT-3", luisa);
+        assertThat((Integer) JsonPath.read(three, "$.commitCount")).isEqualTo(1);
+        assertThat((String) JsonPath.read(three, "$.commits[0].message")).isEqualTo("Fix the title");
+
+        // a pull request whose title no longer names ODT-3 leaves it, and stays with ODT-1 of its branch
+        byte[] pull = recorded("github-pull-request.json");
+        byte[] named = new String(pull, StandardCharsets.UTF_8).replace("Open the menu on click", "ODT-3 and the menu")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] renamed = new String(pull, StandardCharsets.UTF_8).replace("2026-11-20T11:00:00Z", "2026-11-20T12:00:00Z")
+                .getBytes(StandardCharsets.UTF_8);
+        for (byte[] event : List.of(named, renamed)) {
+            mvc.perform(hook(github.id(), event).header("X-GitHub-Event", "pull_request")
+                    .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), event)))
+                    .andExpect(status().isAccepted());
+            if (event == named) {
+                assertThat((Integer) JsonPath.read(panel("ODT-3", luisa), "$.pullRequestCount")).isEqualTo(1);
+            }
+        }
+        assertThat((Integer) JsonPath.read(panel("ODT-3", luisa), "$.pullRequestCount")).isZero();
+        assertThat((Integer) JsonPath.read(panel("ODT-1", luisa), "$.pullRequestCount")).isEqualTo(1);
     }
 }

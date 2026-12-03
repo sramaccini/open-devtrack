@@ -295,8 +295,9 @@ tooltip of a failed run says why.
 When the project has a connected repository ([Projects](projects.md#repositories)), the issue shows the section
 **Development** ([ADR-35](../adr-35-development-panel.md)): how many branches, commits and pull requests name it,
 and their lists, the newest first (20 each). A branch belongs to the issue when its name holds the key
-(`WEB-4-the-menu`, `feature/WEB-4`), a commit when its message or its branch does, a pull request when its title
-or its branch does. The rows show what the host sent, as text; «Open on the host» opens its page in a new tab, when it is an `https`
+(`WEB-4-the-menu`, `feature/WEB-4`, also in lower case: `web-4_fix`), a commit when any line of its message or
+its branch does, a pull request when its title or its branch does; a pull request whose title stops naming the issue
+leaves it. The rows show what the host sent, as text; «Open on the host» opens its page in a new tab, when it is an `https`
 address.
 
 «Create branch» copies `git checkout -b WEB-4-the-menu-does-not-open`, a name made from the key and the summary:

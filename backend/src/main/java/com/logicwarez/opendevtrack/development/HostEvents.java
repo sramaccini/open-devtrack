@@ -45,8 +45,8 @@ final class HostEvents {
     record Branch(String name, boolean deleted, String url) {
     }
 
-    /** A commit: the first line of its message. */
-    record Commit(String sha, String message, String author, String url, Instant at, String branch) {
+    /** A commit: the first line of its message, kept, and the whole message (at most 10 000 characters), only read. */
+    record Commit(String sha, String message, String author, String url, Instant at, String branch, String body) {
     }
 
     /** A pull or merge request: open, draft, merged or closed. */
@@ -149,7 +149,7 @@ final class HostEvents {
             }
             commits.add(new Commit(cut(sha, 64), cut(message.lines().findFirst().orElse("").strip(), 200),
                     cut(text(c.path("author"), "name"), 255), link(text(c, "url"), host), instant(text(c, "timestamp")),
-                    branch));
+                    branch, cut(message, 10_000)));
         }
         return new Parsed(List.of(new Branch(branch, deleted, link(branchUrl, host))), commits, List.of());
     }

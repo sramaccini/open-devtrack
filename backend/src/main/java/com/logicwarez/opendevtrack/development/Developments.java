@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,7 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class Developments {
 
-    static final Pattern KEY = Pattern.compile("\\b([A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,17})\\b");
+    // Not inside a longer word before it, nor a longer number after it: ODT-1_fix and feature/ODT-1 name ODT-1
+    static final Pattern KEY = Pattern.compile("(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,17})(?![0-9])");
     static final int MAX_COMMITS = 100;
     static final int MAX_KEYS = 20;
 
@@ -95,13 +97,18 @@ public class Developments {
         return keys;
     }
 
+    /** A branch name as it is matched: in upper case, since branches are often written so ({@code odt-1-fix}). */
+    static String branch(String name) {
+        return name == null ? null : name.toUpperCase(Locale.ROOT);
+    }
+
     /** Keeps what an event brings for the issues of the project it names; the issues that changed. */
     @Transactional
     Set<UUID> record(UUID connectionId, ProjectRef project, Parsed parsed) {
         Set<UUID> changed = new LinkedHashSet<>();
         Instant now = Instant.now();
         for (Branch b : parsed.branches()) {
-            for (UUID issue : issuesNamed(project, b.name())) {
+            for (UUID issue : issuesNamed(project, branch(b.name()))) {
                 jdbc.sql("""
                         INSERT INTO odt_development.branch (issue_id, connection_id, name, url, deleted, updated_at)
                         VALUES (?, ?, ?, ?, ?, ?)
@@ -113,7 +120,7 @@ public class Developments {
             }
         }
         for (Commit c : parsed.commits()) {
-            for (UUID issue : issuesNamed(project, c.message(), c.branch())) {
+            for (UUID issue : issuesNamed(project, c.body(), branch(c.branch()))) {
                 jdbc.sql("""
                         INSERT INTO odt_development.commit (issue_id, connection_id, sha, message, author, url, at)
                         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""")
@@ -124,7 +131,17 @@ public class Developments {
         }
         // Deliveries are not ordered: an event older than the stored state of a pull request does not change it
         for (PullRequest p : parsed.pullRequests()) {
-            for (UUID issue : issuesNamed(project, p.title(), p.sourceBranch())) {
+            List<UUID> named = issuesNamed(project, p.title(), branch(p.sourceBranch()));
+            // A pull request that no longer names an issue (its title changed) leaves it
+            for (UUID issue : jdbc.sql("""
+                    DELETE FROM odt_development.pull_request
+                    WHERE connection_id = ? AND number = ? AND updated_at <= ? AND NOT (issue_id = ANY (?))
+                    RETURNING issue_id""")
+                    .params(connectionId, p.number(), Timestamp.from(p.updatedAt()), named.toArray(UUID[]::new))
+                    .query(UUID.class).list()) {
+                changed.add(issue);
+            }
+            for (UUID issue : named) {
                 jdbc.sql("""
                         INSERT INTO odt_development.pull_request (issue_id, connection_id, number, title, state, url,
                                                                   updated_at)
