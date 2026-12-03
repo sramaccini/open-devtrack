@@ -264,6 +264,10 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      (`groupLabel`, Q73), 8 pixels under the bar of a page, the project name as the title of its settings and the tab
      Groups explained; no migrations. Image @sha256:385f4640… with its signature verified by cosign. The demo is
      upgraded to it (old `.env` in /root/env-before-rc21.bak, log /root/upgrade-rc21.log); `watch.sh` ok.
+   - `v1.0.0-rc.22` tagged on 8525f29: 16 pixels around the content of a page in all the themes (top and sides, the
+     page header aligned with it); runtime still 0.42.0, no migrations. Image @sha256:616a1380… with its signature
+     verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc22.bak, log
+     /root/upgrade-rc22.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
