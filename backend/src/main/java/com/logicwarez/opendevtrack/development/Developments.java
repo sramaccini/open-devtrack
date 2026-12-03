@@ -122,6 +122,7 @@ public class Developments {
                 changed.add(issue);
             }
         }
+        // Deliveries are not ordered: an event older than the stored state of a pull request does not change it
         for (PullRequest p : parsed.pullRequests()) {
             for (UUID issue : issuesNamed(project, p.title(), p.sourceBranch())) {
                 jdbc.sql("""
@@ -130,7 +131,8 @@ public class Developments {
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT (issue_id, connection_id, number)
                         DO UPDATE SET title = EXCLUDED.title, state = EXCLUDED.state,
-                                      url = coalesce(EXCLUDED.url, pull_request.url), updated_at = EXCLUDED.updated_at""")
+                                      url = coalesce(EXCLUDED.url, pull_request.url), updated_at = EXCLUDED.updated_at
+                        WHERE pull_request.updated_at <= EXCLUDED.updated_at""")
                         .params(issue, connectionId, p.number(), p.title() == null ? "" : p.title(), p.state(), p.url(),
                                 Timestamp.from(p.updatedAt())).update();
                 changed.add(issue);

@@ -20,6 +20,7 @@ import com.logicwarez.opendevtrack.TestInfrastructure;
 import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -223,6 +224,22 @@ class DevelopmentApiTest {
                 .andExpect(status().isAccepted());
         mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"development = merged\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aLateEventDoesNotTakeAPullRequestBack() throws Exception {
+        Created github = connect("github", "https://github.com/acme/shop");
+        byte[] opened = recorded("github-pull-request.json");
+        byte[] merged = new String(opened, StandardCharsets.UTF_8).replace("\"merged\": false", "\"merged\": true")
+                .replace("\"state\": \"open\"", "\"state\": \"closed\"")
+                .replace("2026-11-20T11:00:00Z", "2026-11-20T12:00:00Z").getBytes(StandardCharsets.UTF_8);
+        // merged first, then the older «opened» delivered late: the pull request stays merged
+        for (byte[] event : List.of(merged, opened)) {
+            mvc.perform(hook(github.id(), event).header("X-GitHub-Event", "pull_request")
+                    .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), event)))
+                    .andExpect(status().isAccepted());
+        }
+        assertThat((String) JsonPath.read(panel("ODT-1", luisa), "$.pullRequests[0].state")).isEqualTo("merged");
     }
 
     @Test

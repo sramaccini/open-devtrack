@@ -81,6 +81,8 @@ the plan towards Jira.
   of its branch (as Jira does, a commit on `WEB-4-…` belongs to WEB-4); a pull request to those of its title and
   of its source branch. Only keys of the project of the connection count, its own or one an issue had before it
   moved there (ADR-27); at most 20 keys per text.
+- **Order of the deliveries.** The hosts do not deliver in order: an event of a pull request older than the
+  `updated_at` already kept does not change it, so a late «opened» does not take a merged pull request back (#96).
 - **The secret** is 32 random bytes in hex, sealed with the key of the webhooks (ADR-23), shown once in the answer
   that creates the connection with the Payload URL (`odt.public-url`). A connection cannot be edited: it is
   removed and made again, which also changes its secret.
