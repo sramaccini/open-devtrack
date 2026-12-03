@@ -268,6 +268,12 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      page header aligned with it); runtime still 0.42.0, no migrations. Image @sha256:616a1380… with its signature
      verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc22.bak, log
      /root/upgrade-rc22.log); `watch.sh` ok.
+   - `v1.0.0-rc.23` tagged on d872e6c: the development webhooks (late pull request events no longer revert them, #96;
+     415 for a body that is not JSON, #97; keys in the whole commit message, before `_` and in lower-case branches,
+     #98), tested on deliveries recorded from Gitea, Forgejo, GitLab and GitHub (#94); runtime still 0.42.0, no
+     migrations. Image @sha256:aea16909… with its signature verified by cosign. The demo is upgraded to it (old
+     `.env` in /root/env-before-rc23.bak, log /root/upgrade-rc23.log); `watch.sh` ok. #95 (lost deliveries) stays
+     after 1.0: the direction is an optional read-only token per connection that polls to reconcile.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
