@@ -25,3 +25,6 @@ deploy/demo/.work/
 
 # The zip of the brand asset pack, rebuilt into ui/assets/odt.json (ui/README.md)
 /odt-brand.zip
+
+# Local planning notes, not part of the project
+/.planning/
