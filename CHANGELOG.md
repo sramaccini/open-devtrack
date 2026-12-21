@@ -12,6 +12,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Publishing the screens needs no GitHub token**: `./odt.sh publish-ui` takes the Quadrava CLI from npmjs
   (`@logicwarez/quadrava-cli`). `PACKAGES_TOKEN` in `.env` is no longer read and can be removed.
+- **Issue page, custom fields**: saving a custom field sends that field alone (with the version of the issue), no longer
+  all the custom fields of the issue.
 
 ## [1.0.0-rc.23] - 2026-12-03
 

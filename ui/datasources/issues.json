@@ -43,7 +43,7 @@
       "type": "rest",
       "method": "PATCH",
       "url": "/api/issues/{{params.issue}}",
-      "body": "{{ field == 'parentKey' ? dyn({'parent': value, 'version': form.version}) : field.startsWith('custom.') ? dyn({'custom': form.custom, 'version': form.version}) : dyn({string(field): value, 'version': form.version}) }}"
+      "body": "{{ field == 'parentKey' ? dyn({'parent': value, 'version': form.version}) : field.startsWith('custom.') ? dyn({'custom': dyn({string(field.substring(7)): value}), 'version': form.version}) : dyn({string(field): value, 'version': form.version}) }}"
     },
     "clone": {
       "type": "rest",

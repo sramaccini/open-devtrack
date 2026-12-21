@@ -10,7 +10,7 @@
 // A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in --only (always), 1 with a
 // FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause), separated by commas.
+// --only takes scenario names or group names (drafts, switch, cause, body), separated by commas.
 // --locale (default en-GB), --channel msedge (or chrome) uses a browser installed on the machine instead of the Chromium
 // of Playwright.
 import { chromium } from 'playwright';
@@ -307,6 +307,45 @@ const scenarios = [
       await page.waitForTimeout(600);
       const result = kept(TYPED, await shown(description), 'story points saved, which reload only the plan');
       return { ...result, text: `${result.text} (the issue was reloaded ${issueReloads} times)` };
+    },
+  },
+
+  // What the page sends when one custom field is saved (D-03, D-09): that field alone, and the version
+  {
+    name: 'body-custom',
+    group: 'body',
+    async run(page, issue, { api }) {
+      await open(page, issue);
+      const customer = field(page, 'custom.customer');
+      await type(customer, 'Initech');
+      const request = page.waitForRequest((r) => r.method() === 'PATCH'
+        && new URL(r.url()).pathname === `/api/issues/${issue}`, { timeout: TIMEOUT });
+      request.catch(() => {});
+      const patched = exchange(page, 'PATCH', `/api/issues/${issue}`);
+      await customer.save.click({ timeout: TIMEOUT });
+      const body = (await request).postDataJSON();
+      const saved = await patched;
+      if (saved.status() !== 200) {
+        throw new Error(`the save of the customer answered ${saved.status()}`);
+      }
+      const keys = Object.keys(body.custom ?? {});
+      const after = (await api('GET', `/api/issues/${issue}`)).json;
+      const problems = [];
+      if (keys.length !== 1 || keys[0] !== 'customer' || body.custom.customer !== 'Initech') {
+        problems.push(`custom holds ${JSON.stringify(body.custom)} instead of the customer alone`);
+      }
+      if (typeof body.version !== 'number') {
+        problems.push(`version is ${JSON.stringify(body.version)}, not a number`);
+      }
+      if (Object.keys(body).some((key) => key !== 'custom' && key !== 'version')) {
+        problems.push(`the body also holds ${Object.keys(body).filter((key) => key !== 'custom' && key !== 'version').join(', ')}`);
+      }
+      if (after?.custom?.region !== 'Emea') {
+        problems.push(`the region is now ${JSON.stringify(after?.custom?.region)}, it was "Emea"`);
+      }
+      return problems.length
+        ? { ok: false, text: `a custom field saved: ${problems.join('; ')} (body ${JSON.stringify(body)})` }
+        : { ok: true, text: `a custom field saved: the body is ${JSON.stringify(body)}, the region is still "Emea"` };
     },
   },
 ];
