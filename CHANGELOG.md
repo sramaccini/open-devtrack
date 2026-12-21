@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.24] - 2026-12-21
+
 ### Added
 
 - **Issue page, unsaved text is kept**: what you typed in a field and did not save stays while the rest of the page
@@ -30,6 +32,13 @@ The entries are written by hand at each release from the commits ([docs/release.
   takes an optional `version` (the one `GET` answers, raised only when the story points change) and answers 412 when it
   is old; without it the points are saved as before. There is a new migration, `V66`, with the column
   `points_version`; the plan view and the request schema gain `version`.
+
+### Upgrading
+
+From 1.0.0-rc.23: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.43.0,
+which the new screens need. The migration `V66` runs at the start and adds one column with a default; the search
+documents need no rebuild. `PACKAGES_TOKEN` can be removed from `.env`.
 
 ## [1.0.0-rc.23] - 2026-12-03
 
