@@ -6,6 +6,9 @@
 #                            front of it
 #   e2e/authz/run.sh check   sign in through the runtime and run the Quadrava conformance kits (BFF, authorization,
 #                            registry) and the tenant checks
+#   e2e/authz/run.sh drafts  the browser scenarios of the unsaved edits of the issue page (e2e/a11y/drafts.mjs, signed in
+#                            as mario.rossi); it only reports unless given --strict, and it is not part of check yet.
+#                            Takes its options after the command, for example: drafts --only draft-details --strict
 #   e2e/authz/run.sh zap     the ZAP baseline scan, signed in (ADR-23; Docker pulls the image of ZAP)
 #   e2e/authz/run.sh down    stop the back end and remove the containers
 #
@@ -236,7 +239,16 @@ check() {
   [ "$failed" = 0 ] && log "all checks passed" || { log "some checks failed"; return 1; }
 }
 
-# Baseline scan of ZAP (passive: it reads what it finds, attacks nothing) through the runtime, signed in as mario.rossi:
+# The scenarios of the unsaved edits (e2e/a11y/drafts.mjs), run in a browser against the stack that up started, with the
+# credentials of .work/.env as check does. The options after the command go to the script. A11Y_CHANNEL as in check.
+drafts() {
+  set -a; . "$work/.env"; set +a
+  (cd "$root/e2e/a11y" && npm ci --silent --no-audit --no-fund --registry=https://registry.npmjs.org \
+    && node drafts.mjs --front "$front" --user mario.rossi --password "$DEV_USER_PASSWORD" \
+      ${A11Y_CHANNEL:+--channel "$A11Y_CHANNEL"} "$@")
+}
+
+# Baseline scan of ZAP (passive:it reads what it finds, attacks nothing) through the runtime, signed in as mario.rossi:
 # the cookies of the session go into every request it makes. A medium or high alert fails, unless e2e/zap/allowlist.json
 # names it with a reason (ADR-23). ZAP_TARGET is the address of the runtime as the container of ZAP sees it.
 zap() {
@@ -278,7 +290,8 @@ down() {
 case "${1:-}" in
   up) up ;;
   check) check ;;
+  drafts) shift; drafts "$@" ;;
   zap) zap ;;
   down) down ;;
-  *) echo "usage: $0 up | check | zap | down" >&2; exit 2 ;;
+  *) echo "usage: $0 up | check | drafts [options] | zap | down" >&2; exit 2 ;;
 esac
