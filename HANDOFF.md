@@ -272,6 +272,11 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      migrations. Image @sha256:aea16909… with its signature verified by cosign. The demo is upgraded to it (old
      `.env` in /root/env-before-rc23.bak, log /root/upgrade-rc23.log); `watch.sh` ok. #95 (lost deliveries) stays
      after 1.0: the direction is an optional read-only token per connection that polls to reconcile.
+   - `v1.0.0-rc.24` tagged on 0c217ae with Quadrava 0.43.0 and authz-library 2.9.0 from Maven Central (no GitHub token
+     to build any more, #27 #29): unsaved text kept on the issue page (`drafts`, Q74, #101), its side panel in view
+     (`sticky`, Q75, #102), story points no longer overwritten; migration V66. Image @sha256:fadda645… with its signature
+     verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc24.bak, log
+     /root/upgrade-rc24.log); `watch.sh` ok.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
