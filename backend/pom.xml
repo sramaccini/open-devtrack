@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -27,10 +27,10 @@
     <properties>
         <java.version>25</java.version>
         <authz-library.version>2.9.0</authz-library.version>
-        <spring-modulith.version>2.1.2</spring-modulith.version>
-        <aws-sdk.version>2.46.7</aws-sdk.version>
-        <json-schema-validator.version>1.5.9</json-schema-validator.version>
-        <springdoc.version>3.1.1</springdoc.version>
+        <spring-modulith.version>2.2.0</spring-modulith.version>
+        <aws-sdk.version>2.61.3</aws-sdk.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <!-- The load test of the search (ADR-16) is left out of the build; it runs on request:
              mvn test -Dgroups=load -DexcludedGroups=none -->
         <excludedGroups>load</excludedGroups>
@@ -95,7 +95,7 @@
         <dependency>
             <groupId>dev.cel</groupId>
             <artifactId>cel</artifactId>
-            <version>0.15.0</version>
+            <version>0.16.0</version>
         </dependency>
         <!-- Module uiregistry: versions on PostgreSQL, validation against the schemas of Quadrava, tokens of the tools -->
         <dependency>
