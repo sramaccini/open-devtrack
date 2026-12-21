@@ -27,7 +27,7 @@ Quadrava and authz-library, and the ADRs say where.
   language in the settings dialog of the user menu; the message bell of ADR-22), 0.8.0 on 6 November (`data.<name>` in the expressions: Q9), 0.9.0 on 6 November (links from the rows, Q10;
   request size of the runtime image, Q11), 0.10.0 on 6 November (comment actions, Q8; tags field, Q5), 0.11.0 on 6 November (the side menu runs the full height of the page; «lowcode» renamed «lc», which OpenDevTrack did not use), 0.11.1 on 7 November (Q12 on the kanban; the collapse button of the side menu back on its edge), 0.12.0 on 7 November (application sections in the settings dialog, Q13; chart axis labels that fit, Q14; the CLI checks the navigation as the runtime does), 0.12.1 on 7 November (an address that opens the settings dialog on a section, Q15), 0.13.0 on 8 November (field widths and the flow layout of forms, used by every form of `ui/`), 0.13.1 on 12 November (a value of a select outside its options shown as it is: a status of a workflow in `issue-detail`), 0.14.0 on 13 November (Q16–Q20: «All events» for `*` in `webhook-list`, form actions that wrap, a CSP and `QUADRAVA_HSTS` in the runtime image, read-only fields with the contrast of their text, nginx not root; the allow-list of `e2e/a11y` is empty, O17 and O18 closed; the CSP had `https:` images and inline styles, ZAP 10055: Q21), 0.15.0 on 13 November (Q21: style elements with a nonce, images from the origin; O19 closed, the ZAP allow-list empty, `e2e/a11y` fails on a CSP violation).
 - CI (`.github/workflows/ci.yml`), green on its first run: `quadrava validate` of `ui/` and the back end tests, then the e2e with the
-  kits. It reads authz-library and the Quadrava CLI from GitHub Packages with the secret `AUTHZ_PACKAGES_TOKEN` (or the workflow token if the packages grant this repository access).
+  kits. It reads the Quadrava CLI from npmjs, without a token, and authz-library from GitHub Packages with the secret `AUTHZ_PACKAGES_TOKEN` (or the workflow token if the packages grant this repository access).
 - F2 E1 Projects: modules `project` (projects of the tenant, issue numbering), `access` (members and project roles
   viewer/developer/admin, always one admin) and `identity` (users of the tenant for pickers); screens
   `project-list`, `project-new`, `project-detail` with members. Project permissions reach the screens as `_perm`
@@ -114,7 +114,8 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
   `E2E_JAVA_OPTS='-Djdk.net.unixdomain.tmpdir=C:\tmp\ud'` for `e2e/authz/run.sh up`. A problem of the machine: not in
   the poms.
 - Node through fnm: `eval "$(fnm env --shell bash)"; fnm use 24.21.0`. No `gh`, no Python. The token for
-  `npm.pkg.github.com` (Quadrava CLI) is in `~/.npmrc`; the `.npmrc` of the repository only maps `@sramaccini`.
+  `npm.pkg.github.com` in `~/.npmrc` is the one `stack/` and `e2e/deploy` read authz-library with; the Quadrava CLI
+  (`@logicwarez/quadrava-cli`, npmjs) needs none.
 - Docker is needed by the back end tests (Testcontainers) and by the e2e. `e2e/authz/run.sh zap` runs the ZAP image
   against the e2e; from Git Bash on Windows set `ZAP_TARGET=http://host.docker.internal:28090`. The e2e login is limited to 20 per minute per
   IP by authz-library: wait a minute between two `check` runs or a check and a browser login.

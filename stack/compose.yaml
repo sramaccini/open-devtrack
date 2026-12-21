@@ -127,12 +127,10 @@ services:
     profiles: [tools]
     working_dir: /work
     environment:
-      NODE_AUTH_TOKEN: ${PACKAGES_TOKEN:-}
       QUADRAVA_TOKEN: ${QUADRAVA_TOKEN:-}
     volumes:
       - ../ui:/work/ui:ro
-      - ./.work/npmrc:/work/.npmrc:ro
-    command: ["npx", "--yes", "@sramaccini/quadrava-cli@0.42.0", "publish", "ui",
+    command: ["npx", "--yes", "@logicwarez/quadrava-cli@0.42.0", "publish", "ui",
               "--registry", "http://backend:8080", "--app", "opendevtrack", "--env", "development"]
 
 secrets:

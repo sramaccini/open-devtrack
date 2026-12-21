@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **Publishing the screens needs no GitHub token**: `./odt.sh publish-ui` takes the Quadrava CLI from npmjs
+  (`@logicwarez/quadrava-cli`). `PACKAGES_TOKEN` in `.env` is no longer read and can be removed.
+
 ## [1.0.0-rc.23] - 2026-12-03
 
 ### Fixed

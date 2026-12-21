@@ -7,9 +7,9 @@
 #   e2e/deploy/run.sh check   login through Caddy and Keycloak, headers, permissions, a project
 #   e2e/deploy/run.sh down    remove the containers and their volumes
 #
-# Needs Docker with Compose, bash, curl and a GitHub token with read:packages (PACKAGES_TOKEN, or the one of
-# npm.pkg.github.com in ~/.npmrc). DEPLOY_IMAGE skips the build and uses that image; BACKEND_JAR builds the image
-# from that jar instead of running Maven in Docker. Development only: the
+# Needs Docker with Compose, bash and curl and, to build the image, a GitHub token with read:packages for
+# authz-library (PACKAGES_TOKEN, or the one of npm.pkg.github.com in ~/.npmrc). DEPLOY_IMAGE skips the build and uses
+# that image; BACKEND_JAR builds the image from that jar instead of running Maven in Docker. Development only: the
 # certificates are those of the local authority of Caddy, so curl runs with -k.
 set -euo pipefail
 
@@ -66,7 +66,6 @@ ODT_SECRET_KEY=$(secret)
 KEYCLOAK_ADMIN_PASSWORD=$(secret)
 ADMIN_PASSWORD=Check-$(secret)
 PASSWORD_BLACKLISTS=$(host_path "$work/password-blacklists")
-PACKAGES_TOKEN=$PACKAGES_TOKEN
 EOF
     umask 022
   fi
@@ -75,6 +74,7 @@ EOF
 
 image() {
   if [ -n "${DEPLOY_IMAGE:-}" ]; then return 0; fi
+  packages
   log "image of the back end, from backend/"
   umask 077
   printf '<settings><servers><server><id>authz-library</id><username>token</username><password>%s</password></server></servers></settings>\n' \
@@ -106,7 +106,6 @@ kcadm() {
 }
 
 up() {
-  packages
   credentials
   image
   log "containers (./odt.sh up)"

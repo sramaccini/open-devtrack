@@ -163,14 +163,12 @@ services:
     profiles: [tools]
     working_dir: /work
     environment:
-      NODE_AUTH_TOKEN: ${PACKAGES_TOKEN:-}
       KEYCLOAK_URL: ${KEYCLOAK_URL}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-opendevtrack}
       PUBLISHER_CLIENT_ID: ${PUBLISHER_CLIENT_ID:-opendevtrack-publisher}
       PUBLISHER_CLIENT_SECRET: ${PUBLISHER_CLIENT_SECRET}
     volumes:
       - ../../ui:/work/ui:ro
-      - ./npmrc:/work/.npmrc:ro
       - ./publish-ui.mjs:/work/publish-ui.mjs:ro
     command: ["node", "publish-ui.mjs"]
 

@@ -335,7 +335,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 12.3.3 | File names cannot reach remote files | Met | odt: the name is only metadata |
 | 12.3.4 | No reflective file download | Met | odt: the download name is cleaned and quoted, `nosniff` |
 | 12.3.5 | File metadata not passed to system commands | Met | odt: no commands |
-| 12.3.6 | No code from untrusted sources | Met | odt: dependencies from Maven Central and GitHub Packages of the project, checked by OSV-Scanner |
+| 12.3.6 | No code from untrusted sources | Met | odt: dependencies from Maven Central, npmjs and GitHub Packages of the project, checked by OSV-Scanner |
 | 12.4.1 | Uploaded files outside the web root | Met | odt: S3-compatible storage or a folder outside any web root (ADR-14) |
 | 12.4.2 | Uploaded files scanned by an antivirus | Install | odt: clamd before each file is stored, fail closed (`odt.attachments.scan.clamd`); the installation runs clamd |
 | 12.5.1 | Only allowed file types served by the web tier | Met | quadrava: only the files of its build |
@@ -371,7 +371,7 @@ OpenDevTrack has no login of its own: the users sign in to Keycloak through the 
 | 14.2.1 | Components up to date | Met | odt: Dependabot weekly; OSV-Scanner in CI |
 | 14.2.2 | Unneeded features removed | Met | odt: no samples; the `dev` data only in the `dev` profile |
 | 14.2.3 | SRI for external assets | N/A | No external assets: everything from the runtime image |
-| 14.2.4 | Components from trusted repositories | Met | odt: Maven Central, GitHub Packages (authz-library, Quadrava), Docker official images |
+| 14.2.4 | Components from trusted repositories | Met | odt: Maven Central, npmjs (Quadrava CLI), GitHub Packages (authz-library, Quadrava runtime), Docker official images |
 | 14.2.5 | SBOM maintained | Met | odt: CycloneDX SBOM of the back end built in CI at each run (`dependencies` job) |
 | 14.2.6 | Third-party libraries encapsulated | Met | odt: Spring Modulith modules; CEL, S3 and mail behind one class each |
 | 14.3.2 | Debug modes off in production | Met | odt: no debug endpoints; `dev` profile only in development |

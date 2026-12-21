@@ -11,8 +11,8 @@
 #   stack/stack.sh down     stop the containers, keeping the data
 #   stack/stack.sh reset    stop the containers and delete the data (the credentials are kept)
 #
-# Needs Docker with Compose, bash and curl, and a GitHub token with read:packages for authz-library and the Quadrava
-# CLI: PACKAGES_TOKEN, or the one of npm.pkg.github.com in ~/.npmrc. Everything generated goes into stack/.work
+# Needs Docker with Compose, bash and curl, and a GitHub token with read:packages for authz-library:
+# PACKAGES_TOKEN, or the one of npm.pkg.github.com in ~/.npmrc. Everything generated goes into stack/.work
 # (gitignored). Development only.
 set -euo pipefail
 
@@ -64,15 +64,14 @@ credentials() {
   SAMPLES_PASSWORD="$DEV_USER_PASSWORD"
 }
 
-# The GitHub token for the packages: PACKAGES_TOKEN, else the one npm already uses for npm.pkg.github.com.
+# The GitHub token for authz-library: PACKAGES_TOKEN, else the one npm already uses for npm.pkg.github.com.
 packages() {
   if [ -z "${PACKAGES_TOKEN:-}" ] && [ -f "$HOME/.npmrc" ]; then
     PACKAGES_TOKEN="$(sed -n 's#^//npm.pkg.github.com/:_authToken=##p' "$HOME/.npmrc" | head -1)"
   fi
   [ -n "${PACKAGES_TOKEN:-}" ] || { echo "set PACKAGES_TOKEN to a GitHub token with read:packages" >&2; exit 1; }
   export PACKAGES_TOKEN
-  # Written for the build and the CLI only, in the gitignored .work: the Maven server of backend/README.md and the
-  # npm scope of the root .npmrc.
+  # Written for the build only, in the gitignored .work: the Maven server of backend/README.md.
   umask 077
   cat > "$work/maven-settings.xml" <<EOF
 <settings>
@@ -85,8 +84,6 @@ packages() {
   </servers>
 </settings>
 EOF
-  printf '%s\n' '@sramaccini:registry=https://npm.pkg.github.com' \
-    '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$work/npmrc"
   umask 022
 }
 

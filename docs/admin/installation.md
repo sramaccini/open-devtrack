@@ -46,8 +46,6 @@ What it needs:
   ```bash
   sha256sum -c opendevtrack-v1.0.0.tar.gz.sha256 && tar -xzf opendevtrack-v1.0.0.tar.gz && cd opendevtrack-v1.0.0
   ```
-- A GitHub token with `read:packages`. The Quadrava CLI that publishes `ui/` is on GitHub Packages, which asks for a
-  token also to read ([#29](https://github.com/sramaccini/open-devtrack/issues/29)).
 
 ### 1. Settings
 

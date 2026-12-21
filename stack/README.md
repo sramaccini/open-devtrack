@@ -18,9 +18,8 @@ browser ──▶ quadrava-runtime 0.42.0 (:18090) ──/bff /authz /api /regis
 ## What it needs
 
 - Docker with Compose, bash and curl (on Windows, Git Bash).
-- A GitHub token with `read:packages`, for authz-library (built into the back end) and the Quadrava CLI (which
-  publishes `ui/`): `PACKAGES_TOKEN`, or the token `npm.pkg.github.com` already has in `~/.npmrc` (ui/README.md).
-  It goes into the build as a BuildKit secret, never into an image.
+- A GitHub token with `read:packages`, for authz-library (built into the back end): `PACKAGES_TOKEN`, or the token
+  `npm.pkg.github.com` already has in `~/.npmrc`. It goes into the build as a BuildKit secret, never into an image.
 
 No JDK, Maven or Node on the host: they run in containers.
 

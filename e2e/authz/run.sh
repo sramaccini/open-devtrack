@@ -10,7 +10,7 @@
 #   e2e/authz/run.sh down    stop the back end and remove the containers
 #
 # Needs Docker, curl, JDK 25 (JAVA_HOME), Maven with access to the authz-library packages (backend/README.md) and
-# Node 24 in the PATH, with npm reading @sramaccini from GitHub Packages for the Quadrava CLI (ui/README.md).
+# Node 24 in the PATH, for the Quadrava CLI (ui/README.md).
 # Everything generated goes into e2e/authz/.work (gitignored). Development only.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ work="$here/.work"
 # The conformance kits of Quadrava, downloaded file by file from the tag of the pinned release (ADR-01).
 QUADRAVA_KITS="${QUADRAVA_KITS:-https://raw.githubusercontent.com/sramaccini/quadrava/v0.42.0/frontend/tools}"
 # The CLI of the same release, which checks and publishes ui/.
-QUADRAVA_CLI="${QUADRAVA_CLI:-@sramaccini/quadrava-cli@0.42.0}"
+QUADRAVA_CLI="${QUADRAVA_CLI:-@logicwarez/quadrava-cli@0.42.0}"
 
 DB_PORT="${DB_PORT:-25432}"
 REDIS_PORT="${REDIS_PORT:-26379}"
@@ -94,7 +94,6 @@ up() {
   wait_for "http://localhost:$APP_PORT/actuator/health" "The back end"
 
   log "ui/ published to the registry (environment development, author mario.rossi)"
-  # From the root, whose .npmrc says where the @sramaccini packages are.
   (cd "$root" && QUADRAVA_TOKEN="$(token mario.rossi)" npx --yes "$QUADRAVA_CLI" publish ui \
     --registry "http://localhost:$APP_PORT" --app opendevtrack --env development)
 

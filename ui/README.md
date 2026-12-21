@@ -101,14 +101,12 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 ## Publishing
 
-The Quadrava CLI (`@sramaccini/quadrava-cli@0.42.0`, the version of the runtime) is on GitHub Packages: the `.npmrc`
-of the repository maps `@sramaccini` there, and npm needs a token with `read:packages` for `npm.pkg.github.com` in
-the user config (`~/.npmrc`; in CI, `NODE_AUTH_TOKEN`). From the root of the repository, with a Keycloak access token
-of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
+The Quadrava CLI (`@logicwarez/quadrava-cli@0.42.0`, the version of the runtime) is on npmjs and needs no token to
+install. From the root of the repository, with a Keycloak access token of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
 
 ```bash
-npx --yes @sramaccini/quadrava-cli@0.42.0 validate ui
-npx --yes @sramaccini/quadrava-cli@0.42.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
+npx --yes @logicwarez/quadrava-cli@0.42.0 validate ui
+npx --yes @logicwarez/quadrava-cli@0.42.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
 ```
 
 The same command publishes to `testing` and `production`: the registry has no protected environments (ADR-12), the
@@ -176,7 +174,7 @@ change in `brand/` or `brand/pack.json`, rebuild it from a zip of the folder (`z
 
 ```
 cd brand && zip -r ../odt-brand.zip pack.json svg png && cd ..
-npx --yes @sramaccini/quadrava-cli@0.42.0 assets add odt-brand.zip ui
+npx --yes @logicwarez/quadrava-cli@0.42.0 assets add odt-brand.zip ui
 ```
 
 ## Workflow
