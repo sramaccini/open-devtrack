@@ -73,7 +73,8 @@
     "savePlan": {
       "ref": "boards/savePlan",
       "body": {
-        "points": "{{form.points}}"
+        "points": "{{form.points}}",
+        "version": "{{form.version}}"
       }
     },
     "sprintColumns": {
@@ -2563,15 +2564,25 @@
                           "call": "savePlan",
                           "onError": [
                             {
-                              "if": "{{error.status == 400}}",
+                              "if": "{{error.status == 412}}",
                               "then": [
                                 {
-                                  "toast": "{{ t('agile.points_invalid', 'The story points are from 0 to 999') }}"
+                                  "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
                                 }
                               ],
                               "else": [
                                 {
-                                  "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                  "if": "{{error.status == 400}}",
+                                  "then": [
+                                    {
+                                      "toast": "{{ t('agile.points_invalid', 'The story points are from 0 to 999') }}"
+                                    }
+                                  ],
+                                  "else": [
+                                    {
+                                      "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                    }
+                                  ]
                                 }
                               ]
                             }

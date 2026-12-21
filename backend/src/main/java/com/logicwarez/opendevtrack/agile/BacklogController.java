@@ -214,7 +214,13 @@ class BacklogController {
             return Problems.invalidFields("Some fields are not valid",
                     List.of(new Problems.FieldError("/points", "fieldRequired")));
         }
+        // The lock first: two saves cannot both pass the comparison, and two first saves cannot write over each other
+        // (saving an entity that has an id is a merge).
+        planRepository.lock(scope.get().projectId());
         PlanEntity plan = plans.plan(issue.get().id(), scope.get().projectId());
+        if (request.version() != null && request.version() != plan.pointsVersion()) {
+            return Problems.changedMeanwhile();
+        }
         plan.points(request.points());
         planRepository.save(plan);
         plans.planned(plan);
@@ -226,6 +232,7 @@ class BacklogController {
                 : sprints.findById(plan.sprintId());
         return new PlanView(plan == null ? null : plan.points(), sprint.map(SprintEntity::name).orElse(null),
                 sprint.map(SprintEntity::state).orElse(null), sprint.map(s -> s.id().toString()).orElse(BACKLOG),
+                plan == null ? 0 : plan.pointsVersion(),
                 Map.of("edit", scope.can(Scopes.RANK), "plan", scope.can(Scopes.SPRINTS)));
     }
 

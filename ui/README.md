@@ -57,7 +57,10 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   `onSave`. The issue forms call `patchIssue` (`issues/patch`, `PATCH /api/issues/{key}`): only the field that
   changed and the version; a custom field (`field` is then `custom.<key>`) goes by its key alone inside `custom`, so a
   custom field not yet saved, or changed by someone else, is not sent;
-  Planning calls `savePlan` for the points and `moveToSprint` (`boards/backlogPlan`, the move of the backlog) for
+  Planning calls `savePlan` for the points, with the version of the points read from `plan` (`form.version`, in the
+  body of the screen and in `boards/savePlan`; a body of a reference replaces the one of the data source, so both carry
+  it): another save in between answers 412 and the page shows `common.changed_meanwhile`; an order or a sprint changed
+  in between does not matter, because that version moves with the points only. It calls `moveToSprint` (`boards/backlogPlan`, the move of the backlog) for
   the sprint, a lookup on the columns of the backlog shown when `_perm.plan` (else its name as text). The two menus are `menuButton`s with `display: icon` (Quadrava 0.24.0, Q40): the eye with `count` (the
   watchers) and `pressed` (watching), whose menu has watch or stop and «Watchers», a `view` step with the table of
   the watchers and «Add watcher…», Share as an icon (a `dialog` with `tags` suggested from the members and a message), and «…» with Clone (a `dialog` for the summary, then `call` with `as` and `navigate` to the copy), Move (a `dialog` whose lookups read the targets and, from the project and type in `form`, their statuses; a dry run of `moveToProject`, an `if` with a `confirm` of what is lost, then the move), Export Word, OpenDocument and JSON (the `download` step on `export` with the format), Print (the `print`

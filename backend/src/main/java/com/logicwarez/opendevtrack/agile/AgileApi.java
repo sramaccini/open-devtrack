@@ -81,10 +81,14 @@ final class AgileApi {
      * The plan of an issue: {@code sprintId} is the value of its column in the backlog (a sprint or {@code backlog}), and
      * {@code _perm.plan} whether the user may move it to another sprint.
      */
-    record PlanView(Integer points, String sprint, String sprintState, String sprintId,
+    record PlanView(Integer points, String sprint, String sprintState, String sprintId, long version,
                     @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
-    record PlanRequest(Integer points) {
+    /**
+     * {@code version} is the version of the story points alone, the one {@code GET} answers: it changes with the points
+     * and with nothing else. A request without it is not checked.
+     */
+    record PlanRequest(Integer points, Long version) {
     }
 }

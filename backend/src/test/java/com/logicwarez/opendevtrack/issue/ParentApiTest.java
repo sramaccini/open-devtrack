@@ -119,6 +119,12 @@ class ParentApiTest {
                 .getContentAsString(), "$.version");
     }
 
+    /** The version of the story points of the issue, not the one of the issue. */
+    private int planVersion(String issue) throws Exception {
+        return JsonPath.read(mvc.perform(as(get("/api/issues/" + issue + "/plan"), luisa)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+    }
+
     private List<String> search(String query) throws Exception {
         String body = mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"" + query + "\",\"size\":50}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -278,10 +284,13 @@ class ParentApiTest {
         // A task with points that becomes a subtask loses them.
         create("ODT", "{\"type\":\"task\",\"summary\":\"Estimated\"}");
         mvc.perform(as(put("/api/issues/ODT-5/plan"), luisa).content("{\"points\":5}")).andExpect(status().isOk());
+        int pointsVersion = planVersion("ODT-5");
         mvc.perform(as(patch("/api/issues/ODT-5"), luisa)
                         .content("{\"type\":\"subtask\",\"parent\":\"ODT-2\",\"version\":" + version("ODT-5") + "}"))
                 .andExpect(status().isOk());
         mvc.perform(as(get("/api/issues/ODT-5/plan"), luisa)).andExpect(jsonPath("$.points").value(nullValue()));
+        // The version of the points moves with them, so a page that still shows the points is refused on its next save.
+        assertThat(planVersion("ODT-5")).isGreaterThan(pointsVersion);
     }
 
     @Test

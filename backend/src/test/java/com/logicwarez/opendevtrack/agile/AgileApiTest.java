@@ -21,7 +21,13 @@ import com.logicwarez.opendevtrack.TestInfrastructure;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +41,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
@@ -60,6 +67,12 @@ class AgileApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    PlanRepository planRepository;
 
     MockMvc mvc;
 
@@ -485,5 +498,150 @@ class AgileApiTest {
         mvc.perform(as(get("/api/projects/ODT/sprints"), ugo)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/issues/ODT-1/plan"), ugo)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/boards"), ugo)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private String plan(String issue, SessionAuthentication who) throws Exception {
+        return mvc.perform(as(get("/api/issues/" + issue + "/plan"), who)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private int pointsStatus(String issue, String body, SessionAuthentication who) throws Exception {
+        return mvc.perform(as(put("/api/issues/" + issue + "/plan"), who).content(body)).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void pointsSavedOverANewerValueAreRefused() throws Exception {
+        assertThat(JsonPath.<Integer>read(plan("ODT-1", luisa), "$.version")).isZero();
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points").value(5))
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":8,\"version\":0}"))
+                .andExpect(status().isPreconditionFailed());
+        mvc.perform(as(get("/api/issues/ODT-1/plan"), paola))
+                .andExpect(jsonPath("$.points").value(5))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void pointsWithoutAVersionAreSavedAsBefore() throws Exception {
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":0}")).andExpect(status().isOk());
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points").value(3))
+                .andExpect(jsonPath("$.version").value(2));
+    }
+
+    @Test
+    void anOrderOrASprintChangedMeanwhileDoesNotRefuseTheSave() throws Exception {
+        int version = JsonPath.read(plan("ODT-2", luisa), "$.version");
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), luisa).content("{}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        to("/api/projects/ODT/backlog/cards/ODT-2/move", "top", luisa, 200);
+        move("/api/projects/ODT/backlog/cards/ODT-2/move", sprint, null, null, luisa, 200);
+        assertThat(JsonPath.<Integer>read(plan("ODT-2", luisa), "$.version")).isEqualTo(version);
+        mvc.perform(as(put("/api/issues/ODT-2/plan"), luisa).content("{\"points\":2,\"version\":" + version + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points").value(2))
+                .andExpect(jsonPath("$.version").value(version + 1));
+    }
+
+    @Test
+    void theSameValueDoesNotRaiseTheVersion() throws Exception {
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":0}")).andExpect(status().isOk());
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void aFirstSaveWithoutARowStartsAtVersionZero() throws Exception {
+        jdbc.update("DELETE FROM odt_agile.issue_plan");
+        mvc.perform(as(get("/api/issues/ODT-1/plan"), luisa)).andExpect(jsonPath("$.version").value(0));
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":2,\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points").value(2))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void thePermissionsAreAskedBeforeTheVersion() throws Exception {
+        mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":0}")).andExpect(status().isOk());
+        assertThat(pointsStatus("ODT-1", "{\"points\":8,\"version\":0}", paola)).isEqualTo(403);
+        assertThat(pointsStatus("ODT-1", "{\"points\":8,\"version\":0}", ugo)).isEqualTo(404);
+        assertThat(pointsStatus("ODT-1", "{\"points\":8,\"version\":0}", luisa)).isEqualTo(412);
+    }
+
+    @Test
+    void twoSavesAtOnceCannotBothPass() throws Exception {
+        assertThat(twoSavesAtOnce(1)).containsExactlyInAnyOrder(200, 412);
+        String after = plan("ODT-1", paola);
+        assertThat(JsonPath.<Integer>read(after, "$.version")).isEqualTo(2);
+        assertThat(JsonPath.<Integer>read(after, "$.points")).isIn(7, 9);
+    }
+
+    @Test
+    void twoFirstSavesAtOnceCannotBothPass() throws Exception {
+        jdbc.update("DELETE FROM odt_agile.issue_plan");
+        assertThat(twoSavesAtOnce(0)).containsExactlyInAnyOrder(200, 412);
+        String after = plan("ODT-1", paola);
+        assertThat(JsonPath.<Integer>read(after, "$.version")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(after, "$.points")).isIn(7, 9);
+    }
+
+    /**
+     * Two saves of the points of ODT-1 with the same version and different values, made to overlap on purpose: the lock
+     * of the project is held by the test until both requests wait for it, then released. Sets the version first when the
+     * plan has a row.
+     */
+    private List<Integer> twoSavesAtOnce(int version) throws Exception {
+        if (version > 0) {
+            mvc.perform(as(put("/api/issues/ODT-1/plan"), luisa).content("{\"points\":5,\"version\":0}"))
+                    .andExpect(status().isOk());
+        }
+        TestInfrastructure.awaitListeners(jdbc);
+        UUID project = jdbc.queryForObject("SELECT id FROM odt_project.project WHERE project_key = 'ODT'", UUID.class);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> sent = transactions.execute(status -> {
+                planRepository.lock(project);
+                List<Future<Integer>> both = List.of(
+                        pool.submit(() -> pointsStatus("ODT-1", "{\"points\":7,\"version\":" + version + "}", luisa)),
+                        pool.submit(() -> pointsStatus("ODT-1", "{\"points\":9,\"version\":" + version + "}", mario)));
+                awaitWaiting(2);
+                return both;
+            });
+            List<Integer> answers = new ArrayList<>();
+            for (Future<Integer> one : sent) {
+                answers.add(one.get(30, TimeUnit.SECONDS));
+            }
+            return answers;
+        } finally {
+            pool.shutdownNow();
+            TestInfrastructure.awaitListeners(jdbc);
+        }
+    }
+
+    /** Waits until {@code count} sessions wait for the advisory lock that this connection holds; fails after 10 seconds. */
+    private void awaitWaiting(int count) {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        Integer waiting = 0;
+        while (System.nanoTime() < end) {
+            waiting = jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_locks w JOIN pg_locks g ON g.locktype = 'advisory' AND g.granted
+                        AND g.pid = pg_backend_pid() AND w.database = g.database AND w.classid = g.classid
+                        AND w.objid = g.objid AND w.objsubid = g.objsubid
+                    WHERE w.locktype = 'advisory' AND NOT w.granted""", Integer.class);
+            if (waiting != null && waiting >= count) {
+                return;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new AssertionError("Only " + waiting + " of " + count + " requests wait for the lock of the project");
     }
 }

@@ -141,7 +141,8 @@
       "method": "PUT",
       "url": "/api/issues/{{params.issue}}/plan",
       "body": {
-        "points": "{{formFields.points}}"
+        "points": "{{formFields.points}}",
+        "version": "{{form.version}}"
       }
     }
   }

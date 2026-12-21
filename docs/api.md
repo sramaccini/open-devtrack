@@ -100,6 +100,10 @@ others as they are. The issue page saves each field this way.
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \n  http://localhost:18080/api/issues/WEB-42 -d '{"assignee": null, "custom": {"customer": "ACME"}, "version": 8}'
 ```
 
+`PUT /api/issues/{key}/plan` sets the story points and takes an optional `version`: the one `GET` of the same URL
+answers, raised only when the story points change, so an order or a sprint changed in between does not matter. A save
+over points that someone else changed answers **412**; without `version` the points are saved as they come.
+
 Issues change status only through the transitions of their workflow: `GET /api/issues/{key}/transitions`, then
 `POST /api/issues/{key}/move` with `{"project": "MOB", "type": "bug", "version": 7, "fields": {"drop": ["region"]}}`
 moves an issue to another project (ADR-27): `status` is optional, the custom fields the target cannot keep must be

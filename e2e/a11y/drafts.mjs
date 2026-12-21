@@ -10,7 +10,7 @@
 // A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in --only (always), 1 with a
 // FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body), separated by commas.
+// --only takes scenario names or group names (drafts, switch, cause, body, points), separated by commas.
 // --locale (default en-GB), --channel msedge (or chrome) uses a browser installed on the machine instead of the Chromium
 // of Playwright.
 import { chromium } from 'playwright';
@@ -307,6 +307,84 @@ const scenarios = [
       await page.waitForTimeout(600);
       const result = kept(TYPED, await shown(description), 'story points saved, which reload only the plan');
       return { ...result, text: `${result.text} (the issue was reloaded ${issueReloads} times)` };
+    },
+  },
+
+  // The story points: the page sends the version it read, and a save over points that someone else changed is refused
+  {
+    name: 'points-version',
+    group: 'points',
+    async run(page, issue, { api }) {
+      await open(page, issue);
+      const points = field(page, 'points');
+      await type(points, '5');
+      // Someone else saves other points for the same issue, from the same session
+      const read = (await api('GET', `/api/issues/${issue}/plan`)).json;
+      const other = await api('PUT', `/api/issues/${issue}/plan`, { points: 9, version: read.version });
+      if (other.status !== 200) {
+        throw new Error(`the other save of the points answered ${other.status} ${other.text}`);
+      }
+      const request = page.waitForRequest((r) => r.method() === 'PUT'
+        && new URL(r.url()).pathname === `/api/issues/${issue}/plan`, { timeout: TIMEOUT });
+      request.catch(() => {});
+      const put = exchange(page, 'PUT', `/api/issues/${issue}/plan`);
+      await points.save.click({ timeout: TIMEOUT });
+      const body = (await request).postDataJSON();
+      const status = (await put).status();
+      const problems = [];
+      if (typeof body.version !== 'number') {
+        problems.push(`the body has version ${JSON.stringify(body.version)}, not a number`);
+      }
+      if (status !== 412) {
+        problems.push(`the save answered ${status}, not 412`);
+      }
+      const toast = await page.getByText(/Someone else changed it in the meantime/).first()
+        .waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (!toast) {
+        problems.push('the page showed no message that someone else changed the points');
+      }
+      const after = (await api('GET', `/api/issues/${issue}/plan`)).json;
+      if (after.points !== 9) {
+        problems.push(`the points are now ${JSON.stringify(after.points)}, the other save had set 9`);
+      }
+      return problems.length
+        ? { ok: false, text: `points saved over a newer value: ${problems.join('; ')} (body ${JSON.stringify(body)})` }
+        : { ok: true, text: `points saved over a newer value: the body is ${JSON.stringify(body)}, refused with 412, the message is shown, the points are still 9` };
+    },
+  },
+  {
+    name: 'points-reorder',
+    group: 'points',
+    async run(page, issue, { api }) {
+      await open(page, issue);
+      const points = field(page, 'points');
+      await type(points, '5');
+      // The order of the backlog changes in between: it must not refuse the save
+      const moved = await api('POST', `/api/projects/${project}/backlog/cards/${issue}/move`, { to: 'top' });
+      if (moved.status !== 200) {
+        throw new Error(`the move to the top of the backlog answered ${moved.status} ${moved.text}`);
+      }
+      const request = page.waitForRequest((r) => r.method() === 'PUT'
+        && new URL(r.url()).pathname === `/api/issues/${issue}/plan`, { timeout: TIMEOUT });
+      request.catch(() => {});
+      const put = exchange(page, 'PUT', `/api/issues/${issue}/plan`);
+      await points.save.click({ timeout: TIMEOUT });
+      const body = (await request).postDataJSON();
+      const status = (await put).status();
+      const after = (await api('GET', `/api/issues/${issue}/plan`)).json;
+      const problems = [];
+      if (typeof body.version !== 'number') {
+        problems.push(`the body has version ${JSON.stringify(body.version)}, not a number`);
+      }
+      if (status !== 200) {
+        problems.push(`the save answered ${status}, not 200`);
+      }
+      if (after.points !== 5) {
+        problems.push(`the points are now ${JSON.stringify(after.points)}, not 5`);
+      }
+      return problems.length
+        ? { ok: false, text: `points saved after a reorder: ${problems.join('; ')} (body ${JSON.stringify(body)})` }
+        : { ok: true, text: `points saved after a reorder: the body is ${JSON.stringify(body)}, the save answered 200, the points are 5` };
     },
   },
 

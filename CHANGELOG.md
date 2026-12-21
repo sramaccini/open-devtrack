@@ -14,6 +14,10 @@ The entries are written by hand at each release from the commits ([docs/release.
   (`@logicwarez/quadrava-cli`). `PACKAGES_TOKEN` in `.env` is no longer read and can be removed.
 - **Issue page, custom fields**: saving a custom field sends that field alone (with the version of the issue), no longer
   all the custom fields of the issue.
+- **Story points changed by someone else are no longer overwritten from the issue page**: `PUT /api/issues/{key}/plan`
+  takes an optional `version` (the one `GET` answers, raised only when the story points change) and answers 412 when it
+  is old; without it the points are saved as before. There is a new migration, `V66`, with the column
+  `points_version`; the plan view and the request schema gain `version`.
 
 ## [1.0.0-rc.23] - 2026-12-03
 
