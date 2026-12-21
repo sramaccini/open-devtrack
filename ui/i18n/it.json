@@ -838,6 +838,7 @@
   "issues.start": "Inizio",
   "values.issue_field.start": "Data di inizio",
   "issues.attachment_preview": "Anteprima",
+  "issues.changed_meanwhile": "Qualcun altro ha modificato la issue nel frattempo: la pagina mostra ora i valori aggiornati. Controlla e salva di nuovo",
   "issues.shortcut_description": "Modifica la descrizione",
   "issues.shortcut_assignee": "Cambia l'assegnatario",
   "issues.shortcut_labels": "Modifica le etichette",

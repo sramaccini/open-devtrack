@@ -1,7 +1,7 @@
 # OpenDevTrack screens
 
 The front end of OpenDevTrack is this Quadrava project: screens, navigation, themes and translations, as JSON documents
-validated by the schemas of the pinned Quadrava version (0.42.0, ADR-01). No Angular code: the runtime image of Quadrava
+validated by the schemas of the pinned Quadrava version (0.43.0, ADR-01). No Angular code: the runtime image of Quadrava
 loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 | Path | Registry kind | What |
@@ -54,12 +54,15 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   `kindField: kind`, `changes` translated with `values.issue_field` and `values`, `filters`, `orderToggle` newest
   first, `orderBind` `state.activityOrder`, `workLog` with `minutes` and its own `onEdit` and `onDelete` (Quadrava 0.35.0, Q57): the dialog of the table of the work logs, the time from `minutes` as `2h 30m`, and `removeWorkLog`; every step that changed the issue refreshes `activity`); on the right (4) a row with the status and, as icons, the flag, the menu Watchers, the votes, Copy link (the `copyLink` step, Quadrava 0.29.0, Q45), Share and the menu More actions, then Details, Planning and Time tracking (ADR-30: a `progress` of `timeSpentMinutes` against it plus `remainingEstimateMinutes`, the form `time-form` on `issue` with the two estimates saved by `patchIssue`, the table of `worklogs` (who and time spent, the start in the tooltip) (who, the start as `relative` and the time spent) with Edit, a `dialog` with `started` in a `datetime` field with `zone: offset` (Quadrava 0.35.0, Q58), as in «Log work», and Delete in «⋯» (`rowActionsInline: 0`), and «Log work», also in «…», a `dialog` on `addWorkLog`). Details and Planning are forms with `edit: inline` too (Quadrava 0.28.0, Q44: lookups and
   selects confirm on pick, checkboxes on toggle, the fields of `fieldsFrom` alike), each field saved on its own by
-  `onSave`. The issue forms call `patchIssue` (`issues/patch`, `PATCH /api/issues/{key}`): only the field that
+  `onSave`. The five inline forms of the page have `drafts` (Quadrava 0.43.0, Q74): a changed field stays open, with its
+  own ✓, when another opens and when the source is read again, and a notice asks «Keep mine» or «Use theirs» when its
+  saved value has changed; on a 412 they show `issues.changed_meanwhile` and refresh their source, so the text stays and
+  the next ✓ goes with the new version. The issue forms call `patchIssue` (`issues/patch`, `PATCH /api/issues/{key}`): only the field that
   changed and the version; a custom field (`field` is then `custom.<key>`) goes by its key alone inside `custom`, so a
   custom field not yet saved, or changed by someone else, is not sent;
   Planning calls `savePlan` for the points, with the version of the points read from `plan` (`form.version`, in the
   body of the screen and in `boards/savePlan`; a body of a reference replaces the one of the data source, so both carry
-  it): another save in between answers 412 and the page shows `common.changed_meanwhile`; an order or a sprint changed
+  it): another save in between answers 412; an order or a sprint changed
   in between does not matter, because that version moves with the points only. It calls `moveToSprint` (`boards/backlogPlan`, the move of the backlog) for
   the sprint, a lookup on the columns of the backlog shown when `_perm.plan` (else its name as text). The two menus are `menuButton`s with `display: icon` (Quadrava 0.24.0, Q40): the eye with `count` (the
   watchers) and `pressed` (watching), whose menu has watch or stop and «Watchers», a `view` step with the table of
@@ -105,12 +108,12 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 ## Publishing
 
-The Quadrava CLI (`@logicwarez/quadrava-cli@0.42.0`, the version of the runtime) is on npmjs and needs no token to
+The Quadrava CLI (`@logicwarez/quadrava-cli@0.43.0`, the version of the runtime) is on npmjs and needs no token to
 install. From the root of the repository, with a Keycloak access token of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
 
 ```bash
-npx --yes @logicwarez/quadrava-cli@0.42.0 validate ui
-npx --yes @logicwarez/quadrava-cli@0.42.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
+npx --yes @logicwarez/quadrava-cli@0.43.0 validate ui
+npx --yes @logicwarez/quadrava-cli@0.43.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
 ```
 
 The same command publishes to `testing` and `production`: the registry has no protected environments (ADR-12), the
@@ -178,7 +181,7 @@ change in `brand/` or `brand/pack.json`, rebuild it from a zip of the folder (`z
 
 ```
 cd brand && zip -r ../odt-brand.zip pack.json svg png && cd ..
-npx --yes @logicwarez/quadrava-cli@0.42.0 assets add odt-brand.zip ui
+npx --yes @logicwarez/quadrava-cli@0.43.0 assets add odt-brand.zip ui
 ```
 
 ## Workflow

@@ -5,9 +5,9 @@
 #                            end on the host (profile dev), publish ui/ to its registry, then the Quadrava runtime in
 #                            front of it
 #   e2e/authz/run.sh check   sign in through the runtime and run the Quadrava conformance kits (BFF, authorization,
-#                            registry) and the tenant checks
+#                            registry), the tenant checks, axe-core and the scenarios of drafts, strict
 #   e2e/authz/run.sh drafts  the browser scenarios of the unsaved edits of the issue page (e2e/a11y/drafts.mjs, signed in
-#                            as mario.rossi); it only reports unless given --strict, and it is not part of check yet.
+#                            as mario.rossi); it only reports unless given --strict, as check does.
 #                            Takes its options after the command, for example: drafts --only draft-details --strict
 #   e2e/authz/run.sh zap     the ZAP baseline scan, signed in (ADR-23; Docker pulls the image of ZAP)
 #   e2e/authz/run.sh down    stop the back end and remove the containers
@@ -21,9 +21,9 @@ root="$(cd "$here/../.." && pwd)"
 work="$here/.work"
 
 # The conformance kits of Quadrava, downloaded file by file from the tag of the pinned release (ADR-01).
-QUADRAVA_KITS="${QUADRAVA_KITS:-https://raw.githubusercontent.com/sramaccini/quadrava/v0.42.0/frontend/tools}"
+QUADRAVA_KITS="${QUADRAVA_KITS:-https://raw.githubusercontent.com/sramaccini/quadrava/v0.43.0/frontend/tools}"
 # The CLI of the same release, which checks and publishes ui/.
-QUADRAVA_CLI="${QUADRAVA_CLI:-@logicwarez/quadrava-cli@0.42.0}"
+QUADRAVA_CLI="${QUADRAVA_CLI:-@logicwarez/quadrava-cli@0.43.0}"
 
 DB_PORT="${DB_PORT:-25432}"
 REDIS_PORT="${REDIS_PORT:-26379}"
@@ -83,10 +83,12 @@ up() {
 
   log "back end (start, log in .work/backend.log)"
   set -a; . "$work/.env"; set +a
+  # The browser scenarios of check make in a few minutes the requests of many people: over the 600 a minute of a session
   DB_URL="jdbc:postgresql://localhost:$DB_PORT/opendevtrack" DB_USER=opendevtrack DB_PASSWORD="$DB_PASSWORD" \
   REDIS_PORT="$REDIS_PORT" IAM_CLIENT_SECRET="$BFF_CLIENT_SECRET" ODT_SECRET_KEY="$ODT_SECRET_KEY" ODT_BEARER_CLIENTS=opendevtrack-tools,opendevtrack-ci \
   IAM_ISSUER_URI="http://localhost:$KEYCLOAK_PORT/realms/opendevtrack" FRONTEND_URL="$front" PORT="$APP_PORT" \
   SPRING_MAIL_HOST=localhost SPRING_MAIL_PORT="$SMTP_PORT" ODT_MAIL_OUTBOX_DELAY=PT5S ODT_WEBHOOKS_ALLOW_PRIVATE=true \
+  ODT_SESSION_RATE_LIMIT=100000 \
     nohup "${JAVA_HOME:?set JAVA_HOME to a JDK 25}/bin/java" ${E2E_JAVA_OPTS:-} -jar "$jar" \
       --spring.profiles.active=dev > "$work/backend.log" 2>&1 &
   echo $! > "$work/backend.pid"
@@ -235,6 +237,11 @@ check() {
     && node axe.mjs --front "$front" --user mario.rossi --password "$DEV_USER_PASSWORD" --project "$key" \
       --report "$work/axe.json" ${A11Y_CHANNEL:+--channel "$A11Y_CHANNEL"}) || failed=1
 
+  log "Issue page: unsaved text and changes of someone else (e2e/a11y/drafts.mjs)"
+  drafts --strict || failed=1
+  log "Issue page: the same in Italian, for what depends on the language"
+  drafts --strict --only conflict,axe --locale it-IT || failed=1
+
   [ "$failed" = 0 ] && log "all checks passed" || { log "some checks failed"; return 1; }
 }
 
@@ -247,7 +254,7 @@ drafts() {
       ${A11Y_CHANNEL:+--channel "$A11Y_CHANNEL"} "$@")
 }
 
-# Baseline scan of ZAP (passive:it reads what it finds, attacks nothing) through the runtime, signed in as mario.rossi:
+# Baseline scan of ZAP (passive: it reads what it finds, attacks nothing) through the runtime, signed in as mario.rossi:
 # the cookies of the session go into every request it makes. A medium or high alert fails, unless e2e/zap/allowlist.json
 # names it with a reason (ADR-23). ZAP_TARGET is the address of the runtime as the container of ZAP sees it.
 zap() {

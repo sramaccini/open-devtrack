@@ -330,6 +330,7 @@
               "type": "form",
               "source": "issue",
               "edit": "inline",
+              "drafts": true,
               "fields": [
                 {
                   "name": "summary",
@@ -349,7 +350,10 @@
                       "if": "{{error.status == 412}}",
                       "then": [
                         {
-                          "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                          "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                        },
+                        {
+                          "refresh": "issue"
                         }
                       ]
                     }
@@ -495,6 +499,7 @@
               "type": "form",
               "source": "issue",
               "edit": "inline",
+              "drafts": true,
               "fields": [
                 {
                   "name": "description",
@@ -513,7 +518,10 @@
                       "if": "{{error.status == 412}}",
                       "then": [
                         {
-                          "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                          "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                        },
+                        {
+                          "refresh": "issue"
                         }
                       ]
                     }
@@ -2180,6 +2188,7 @@
                   "layout": "grid",
                   "source": "issue",
                   "edit": "inline",
+                  "drafts": true,
                   "fields": [
                     {
                       "name": "key",
@@ -2455,7 +2464,10 @@
                               "if": "{{error.status == 412}}",
                               "then": [
                                 {
-                                  "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                  "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                                },
+                                {
+                                  "refresh": "issue"
                                 }
                               ],
                               "else": [
@@ -2498,6 +2510,7 @@
                   "layout": "grid",
                   "source": "plan",
                   "edit": "inline",
+                  "drafts": true,
                   "fields": [
                     {
                       "name": "points",
@@ -2567,7 +2580,10 @@
                               "if": "{{error.status == 412}}",
                               "then": [
                                 {
-                                  "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                  "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                                },
+                                {
+                                  "refresh": "plan"
                                 }
                               ],
                               "else": [
@@ -2621,6 +2637,7 @@
                   "layout": "grid",
                   "source": "issue",
                   "edit": "inline",
+                  "drafts": true,
                   "columns": 1,
                   "fields": [
                     {
@@ -2680,7 +2697,10 @@
                               "if": "{{error.status == 412}}",
                               "then": [
                                 {
-                                  "toast": "{{ t('common.changed_meanwhile', 'Someone else changed it in the meantime: reload and try again') }}"
+                                  "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                                },
+                                {
+                                  "refresh": "issue"
                                 }
                               ],
                               "else": [

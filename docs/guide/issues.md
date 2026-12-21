@@ -91,8 +91,14 @@ The sprint is one not completed of the project, or the backlog, for whoever plan
 the reporter is changed by an admin of the project (a member of the project, as in Jira), and the new reporter watches
 the issue.
 
-Each field, or box, saves only itself, and shows the issue again as saved. If someone else saved the issue in the
-meantime, saving says so: reload it and make the change again, so that no change is lost.
+Each field, or box, saves only itself, and shows the issue again as saved. What you typed and did not save stays while the
+rest of the page changes: you can open more fields and save each with its own ✓, vote, log work or change the status. A
+field you opened and did not change closes when you open another. Leaving or reloading the page drops what is not saved.
+
+If someone else changes the field you are typing in, a notice under it shows the value saved now, as soon as the page
+reads the issue again. «Keep mine» keeps your text, which you can then save over that value; «Use theirs» drops it. Until
+you choose, the field cannot be saved. If they changed other fields and the page had not read them yet, saving says so and
+shows the latest values: your text is still there, save it again.
 
 ### Comments and mentions
 

@@ -8,8 +8,15 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Issue page, unsaved text is kept**: what you typed in a field and did not save stays while the rest of the page
+  changes, several fields can be open together, each with its own ✓, and a notice asks which text stays when someone
+  else changed the same field. A save refused because the issue changed shows the latest values and keeps your text.
+
 ### Changed
 
+- **Quadrava 0.43.0** (was 0.42.0): the runtime image and the CLI.
 - **Publishing the screens needs no GitHub token**: `./odt.sh publish-ui` takes the Quadrava CLI from npmjs
   (`@logicwarez/quadrava-cli`). `PACKAGES_TOKEN` in `.env` is no longer read and can be removed.
 - **Building needs no GitHub token**: authz-library 2.9.0 (was 2.8.0) comes from Maven Central, with no change to the

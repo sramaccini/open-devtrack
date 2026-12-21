@@ -1,7 +1,8 @@
 // Unsaved edits on the issue page (JIRA-04): text typed in a box and not saved must survive what else happens on the
-// page. Each scenario types in a box, does something else (saves another field, votes, switches field, …) and looks at
-// the box again, in a headless browser, signed in as a user of the development tenants. It writes data: it makes its own
-// project, with its own issues, and so refuses any --front that is not on this machine.
+// page, and a change of someone else is never overwritten in silence. Each scenario types in a box, does something else
+// (saves another field, votes, switches field, …) and looks at the box again, in a headless browser, signed in as a user
+// of the development tenants; the someone else is anna.bianchi, with the same password. It writes data: it makes its own project, with its own
+// issues, and so refuses any --front that is not on this machine.
 //
 //   node e2e/a11y/drafts.mjs --front http://localhost:28090 --user mario.rossi --password … [--only draft-details,switch]
 //
@@ -10,10 +11,12 @@
 // A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in --only (always), 1 with a
 // FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body, points), separated by commas.
-// --locale (default en-GB), --channel msedge (or chrome) uses a browser installed on the machine instead of the Chromium
-// of Playwright.
+// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe), separated by commas.
+// --locale (default en-GB; with it-IT the groups conflict and axe), --channel msedge (or chrome) uses a browser
+// installed on the machine instead of the Chromium of Playwright.
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { AxeBuilder } from '@axe-core/playwright';
 
 const argv = process.argv.slice(2);
 const args = Object.fromEntries(argv.reduce((pairs, value, i, all) =>
@@ -41,7 +44,19 @@ const front = args.front.replace(/\/$/, '');
 
 const SAVED = 'Saved description of the issue';
 const TYPED = 'A sentence typed and not saved';
+const OTHER = 'A description saved by someone else';
 const TIMEOUT = 15000;
+
+// The texts of the page in the language of the run: those of ui/, and those built into Quadrava
+const locale = args.locale ?? 'en-GB';
+const language = locale.startsWith('it') ? 'it' : 'en';
+const here = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+const texts = here(`../../ui/i18n/${language}.json`);
+const CHANGED = texts['issues.changed_meanwhile'];
+const NOTICE = language === 'it'
+  ? { keep: 'Tieni il mio', use: 'Usa il loro' }
+  : { keep: 'Keep mine', use: 'Use theirs' };
+const allowed = here('allowlist.json').allowed;
 
 // What a scenario sees on the page ------------------------------------------------------------------------------
 
@@ -54,6 +69,8 @@ const field = (page, name) => {
     view: box.locator('[id$="-view"]'),
     editor: box.locator('[contenteditable="true"], input:not([type="hidden"]), textarea').first(),
     save: box.locator('.editor-actions button').first(),
+    cancel: box.locator('.editor-actions').first().locator('button').last(),
+    notice: box.locator('.draft-notice'),
   };
 };
 
@@ -141,7 +158,7 @@ async function pickPriority(page) {
 }
 
 /** The other actions of the panel on the right, each of them ends with a reload of the issue (D-05). */
-const vote = (page) => page.getByRole('button', { name: /Votes/ }).click({ timeout: TIMEOUT });
+const vote = (page) => page.getByRole('button', { name: new RegExp(texts['issues.votes']) }).click({ timeout: TIMEOUT });
 
 async function watch(page) {
   await page.getByRole('button', { name: /Watchers/ }).click({ timeout: TIMEOUT });
@@ -175,6 +192,51 @@ const kept = (typed, now, how) => now === typed
   ? { ok: true, text: `${how}: the text typed is still in the editor` }
   : { ok: false, text: `${how}: typed ${quote(typed)}, shown ${quote(now)}` };
 
+/** The outcome of a scenario that checks more than one thing. */
+const verdict = (how, problems, good) => problems.length
+  ? { ok: false, text: `${how}: ${problems.join('; ')}` }
+  : { ok: true, text: `${how}: ${good}` };
+
+/** The bodies of the writes the page sends to a path from now on. */
+function sent(page, method, path) {
+  const bodies = [];
+  page.on('request', (request) => {
+    if (request.method() === method && new URL(request.url()).pathname === path) {
+      bodies.push(request.postDataJSON());
+    }
+  });
+  return bodies;
+}
+
+/** Someone else, in a session of their own, saves a change of the issue. */
+async function otherSaves(other, issue, change) {
+  const { version } = (await other('GET', `/api/issues/${issue}`)).json;
+  const saved = await other('PATCH', `/api/issues/${issue}`, { ...change, version });
+  if (saved.status !== 200) {
+    throw new Error(`the save of the other user answered ${saved.status} ${saved.text}`);
+  }
+}
+
+/** The description typed here, saved by someone else, and the page reloaded by a vote: the notice is under the editor. */
+async function openNotice(page, issue, other, saved = OTHER) {
+  await open(page, issue);
+  const description = field(page, 'description');
+  await type(description, TYPED);
+  await otherSaves(other, issue, { description: saved });
+  await act(page, issue, () => vote(page));
+  await description.notice.waitFor({ timeout: TIMEOUT });
+  return description;
+}
+
+/** axe-core on the page as it is now, with the rules and the allow-list of axe.mjs. */
+async function axe(page, how) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const found = result.violations.filter((v) => ['serious', 'critical'].includes(v.impact)
+    && !allowed.some((a) => a.rule === v.id && (!a.screens || a.screens.includes('issue-detail'))));
+  return verdict(how, found.map((v) => `${v.impact} ${v.id} (${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')})`),
+    'no serious or critical violation');
+}
+
 // The scenarios ---------------------------------------------------------------------------------------------------
 
 /** Types in a box, does something else on the page, and looks at the box. */
@@ -207,6 +269,45 @@ const scenarios = [
   draft('draft-status', 'description', TYPED, 'a status change', changeStatus),
   draft('draft-summary', 'summary', 'A summary typed and not saved', 'a priority picked in Details', pickPriority),
   draft('draft-estimate', 'originalEstimate', '3h', 'a priority picked in Details', pickPriority),
+
+  {
+    name: 'draft-custom',
+    group: 'drafts',
+    async run(page, issue) {
+      await open(page, issue);
+      const customer = field(page, 'custom.customer');
+      const summary = field(page, 'summary');
+      await type(customer, 'Initech');
+      await type(summary, 'A summary saved meanwhile');
+      await act(page, issue, () => summary.save.click({ timeout: TIMEOUT }));
+      return kept('Initech', await shown(customer), 'the summary saved while the customer is typed');
+    },
+  },
+  {
+    name: 'draft-points',
+    group: 'drafts',
+    async run(page, issue, { api }) {
+      const sprint = await api('POST', `/api/projects/${project}/sprints`, { name: 'Sprint one' });
+      if (sprint.status !== 201) {
+        throw new Error(`creating a sprint answered ${sprint.status} ${sprint.text}`);
+      }
+      await open(page, issue);
+      const points = field(page, 'points');
+      await type(points, '5');
+      const reloaded = exchange(page, 'GET', `/api/issues/${issue}/plan`);
+      await field(page, 'sprintId').view.click({ timeout: TIMEOUT });
+      await page.locator('.ant-select-item-option, [role="option"]').filter({ hasText: 'Sprint one' }).first().click({ timeout: TIMEOUT });
+      await reloaded;
+      await page.waitForTimeout(600);
+      const plan = (await api('GET', `/api/issues/${issue}/plan`)).json;
+      const now = await shown(points);
+      return verdict('a sprint picked while the points are typed', [
+        ...(plan.sprint === 'Sprint one' ? [] : [`the plan saved is ${JSON.stringify(plan)}`]),
+        ...(plan.points == null ? [] : [`the points were saved too: ${plan.points}`]),
+        ...(now === '5' ? [] : [`the points typed are now ${quote(now)}`]),
+      ], 'the sprint is saved, the points typed are still in the editor');
+    },
+  },
 
   // Two fields of one form (Time tracking): the editor of the first one when the second one is opened
   {
@@ -242,7 +343,46 @@ const scenarios = [
     },
   },
 
-  // Where the loss comes from: the reload of the issue, and nothing else
+  {
+    name: 'switch-pick',
+    group: 'switch',
+    async run(page, issue) {
+      await open(page, issue);
+      const customer = field(page, 'custom.customer');
+      await type(customer, 'Initech');
+      const bodies = sent(page, 'PATCH', `/api/issues/${issue}`);
+      await act(page, issue, () => pickPriority(page));
+      const now = await shown(customer);
+      const extra = bodies.flatMap((body) => Object.keys(body)).filter((key) => key !== 'priority' && key !== 'version');
+      return verdict('a priority picked in the form of a customer typed', [
+        ...(bodies.length === 1 && !extra.length ? [] : [`the page sent ${JSON.stringify(bodies)}`]),
+        ...(now === 'Initech' ? [] : [`the customer typed is now ${quote(now)}`]),
+      ], 'only the priority is sent, the customer typed is still in the editor');
+    },
+  },
+  {
+    name: 'switch-save-one',
+    group: 'switch',
+    async run(page, issue, { api }) {
+      await open(page, issue);
+      const customer = field(page, 'custom.customer');
+      const region = field(page, 'custom.region');
+      await type(customer, 'Initech');
+      await type(region, 'Apac');
+      const bodies = sent(page, 'PATCH', `/api/issues/${issue}`);
+      await act(page, issue, () => region.save.click({ timeout: TIMEOUT }));
+      const now = await shown(customer);
+      const { custom } = (await api('GET', `/api/issues/${issue}`)).json;
+      return verdict('✓ on the region while the customer is typed', [
+        ...(bodies.length === 1 && JSON.stringify(bodies[0].custom) === '{"region":"Apac"}' ? []
+          : [`the page sent ${JSON.stringify(bodies)}`]),
+        ...(custom.region === 'Apac' && custom.customer === 'Acme' ? [] : [`saved now: ${JSON.stringify(custom)}`]),
+        ...(now === 'Initech' ? [] : [`the customer typed is now ${quote(now)}`]),
+      ], 'only the region is sent and saved, the customer stays open with its text');
+    },
+  },
+
+  // Where the loss came from before the drafts of Quadrava 0.43.0: the reload of the issue, and nothing else
   {
     name: 'cause-held',
     group: 'cause',
@@ -276,7 +416,7 @@ const scenarios = [
       const after = await shown(description);
       const text =`while the reload is held ${during === TYPED ? 'the text is still there' : `the text is ${quote(during)}`}; ` +
         `after it is let go ${after === TYPED ? 'the text is kept' : `the text is lost, shown ${quote(after)}`}`;
-      return { ok: during === TYPED, text };
+      return { ok: during === TYPED && after === TYPED, text };
     },
   },
   {
@@ -338,7 +478,7 @@ const scenarios = [
       if (status !== 412) {
         problems.push(`the save answered ${status}, not 412`);
       }
-      const toast = await page.getByText(/Someone else changed it in the meantime/).first()
+      const toast = await page.getByText(CHANGED).first()
         .waitFor({ timeout: 5000 }).then(() => true, () => false);
       if (!toast) {
         problems.push('the page showed no message that someone else changed the points');
@@ -426,6 +566,204 @@ const scenarios = [
         : { ok: true, text: `a custom field saved: the body is ${JSON.stringify(body)}, the region is still "Emea"` };
     },
   },
+
+  // Someone else saves while a text is typed here
+  {
+    name: 'conflict-other',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      await open(page, issue);
+      const summary = field(page, 'summary');
+      await type(summary, 'A summary typed here');
+      await otherSaves(other, issue, { priority: 'high' });
+      await act(page, issue, () => vote(page));
+      const notices = await summary.notice.count();
+      await act(page, issue, () => summary.save.click({ timeout: TIMEOUT }));
+      const now = (await api('GET', `/api/issues/${issue}`)).json;
+      return verdict('someone else changed another field', [
+        ...(notices ? ['a notice is shown under the summary'] : []),
+        ...(now.summary === 'A summary typed here' && now.priority === 'high' ? []
+          : [`saved now: ${JSON.stringify({ summary: now.summary, priority: now.priority })}`]),
+      ], 'no notice, the save goes through, both changes are saved');
+    },
+  },
+  {
+    name: 'conflict-refused',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      await open(page, issue);
+      const summary = field(page, 'summary');
+      await type(summary, 'A summary typed here');
+      await otherSaves(other, issue, { priority: 'high' });
+      const bodies = sent(page, 'PATCH', `/api/issues/${issue}`);
+      const refused = exchange(page, 'PATCH', `/api/issues/${issue}`);
+      const reloaded = exchange(page, 'GET', `/api/issues/${issue}`);
+      await summary.save.click({ timeout: TIMEOUT });
+      const status = (await refused).status();
+      const message = await page.getByText(CHANGED).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+      const read = await reloaded.then(() => true, () => false);
+      await page.waitForTimeout(1500);
+      const text = await shown(summary);
+      const problems = [
+        ...(status === 412 ? [] : [`the save answered ${status}, not 412`]),
+        ...(message ? [] : ['the message is not shown']),
+        ...(read ? [] : ['the issue is not read again']),
+        ...(bodies.length === 1 ? [] : [`the page sent ${bodies.length} saves`]),
+        ...(text === 'A summary typed here' ? [] : [`the summary typed is now ${quote(text)}`]),
+        ...(await summary.notice.count() ? ['a notice is shown under the summary'] : []),
+      ];
+      if (!problems.length) {
+        await act(page, issue, () => summary.save.click({ timeout: TIMEOUT }));
+        const now = (await api('GET', `/api/issues/${issue}`)).json;
+        if (now.summary !== 'A summary typed here' || now.priority !== 'high') {
+          problems.push(`saved now: ${JSON.stringify({ summary: now.summary, priority: now.priority })}`);
+        }
+      }
+      return verdict('a save refused with 412', problems,
+        'the message is shown, the text stays, nothing is saved again by itself, a second ✓ saves and both changes stay');
+    },
+  },
+  {
+    name: 'conflict-notice',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      const description = await openNotice(page, issue, other);
+      const bodies = sent(page, 'PATCH', `/api/issues/${issue}`);
+      const notice = await description.notice.innerText();
+      const enabled = await description.save.isEnabled();
+      await description.save.click({ force: true });
+      await description.editor.press('Control+Enter');
+      await page.waitForTimeout(1000);
+      const now = (await api('GET', `/api/issues/${issue}`)).json;
+      const text = await shown(description);
+      return verdict('someone else changed the field being typed', [
+        ...(notice.includes(OTHER) ? [] : [`the notice reads ${JSON.stringify(notice)}`]),
+        ...(enabled ? ['the save button is enabled'] : []),
+        ...(bodies.length ? [`the page sent ${JSON.stringify(bodies)}`] : []),
+        ...(now.description === OTHER ? [] : [`saved now: ${JSON.stringify(now.description)}`]),
+        ...(text === TYPED ? [] : [`the text typed is now ${quote(text)}`]),
+      ], 'the notice shows the value saved now, and neither the button nor Ctrl+Enter saves');
+    },
+  },
+  {
+    name: 'conflict-mine',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      const description = await openNotice(page, issue, other);
+      await description.notice.getByRole('button', { name: NOTICE.keep }).click({ timeout: TIMEOUT });
+      await description.notice.waitFor({ state: 'detached', timeout: TIMEOUT });
+      const before = (await api('GET', `/api/issues/${issue}`)).json.description;
+      const text = await shown(description);
+      await act(page, issue, () => description.save.click({ timeout: TIMEOUT }));
+      const after = (await api('GET', `/api/issues/${issue}`)).json.description;
+      return verdict('«Keep mine»', [
+        ...(text === TYPED ? [] : [`the text typed is now ${quote(text)}`]),
+        ...(before === OTHER ? [] : [`saved before the save: ${JSON.stringify(before)}`]),
+        ...(after === TYPED ? [] : [`saved after the save: ${JSON.stringify(after)}`]),
+      ], 'the text stays and can then be saved, not before');
+    },
+  },
+  {
+    name: 'conflict-theirs',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      const description = await openNotice(page, issue, other);
+      const bodies = sent(page, 'PATCH', `/api/issues/${issue}`);
+      await description.notice.getByRole('button', { name: NOTICE.use }).click({ timeout: TIMEOUT });
+      await description.view.waitFor({ timeout: TIMEOUT });
+      const view = await description.view.innerText();
+      const now = (await api('GET', `/api/issues/${issue}`)).json.description;
+      return verdict('«Use theirs»', [
+        ...(view.includes(OTHER) ? [] : [`the page shows ${JSON.stringify(view)}`]),
+        ...(bodies.length ? [`the page sent ${JSON.stringify(bodies)}`] : []),
+        ...(now === OTHER ? [] : [`saved now: ${JSON.stringify(now)}`]),
+      ], 'the editor closes on the value of the other user, nothing is sent');
+    },
+  },
+  {
+    name: 'conflict-cancel',
+    group: 'conflict',
+    async run(page, issue, { other }) {
+      const description = await openNotice(page, issue, other);
+      await description.cancel.click({ timeout: TIMEOUT });
+      await description.view.waitFor({ timeout: TIMEOUT });
+      const view = await description.view.innerText();
+      return verdict('Cancel with the notice open', view.includes(OTHER) ? [] : [`the page shows ${JSON.stringify(view)}`],
+        'the page shows the value saved by the other user');
+    },
+  },
+  {
+    name: 'conflict-points',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      await open(page, issue);
+      const points = field(page, 'points');
+      await type(points, '5');
+      const { version } = (await other('GET', `/api/issues/${issue}/plan`)).json;
+      const saved = await other('PUT', `/api/issues/${issue}/plan`, { points: 9, version });
+      if (saved.status !== 200) {
+        throw new Error(`the points of the other user answered ${saved.status} ${saved.text}`);
+      }
+      const refused = exchange(page, 'PUT', `/api/issues/${issue}/plan`);
+      await points.save.click({ timeout: TIMEOUT });
+      const status = (await refused).status();
+      const notice = await points.notice.waitFor({ timeout: 5000 }).then(() => points.notice.innerText(), () => null);
+      const text = await shown(points);
+      const problems = [
+        ...(status === 412 ? [] : [`the save answered ${status}, not 412`]),
+        ...(notice?.includes('9') ? [] : [`the notice reads ${JSON.stringify(notice)}`]),
+        ...(text === '5' ? [] : [`the points typed are now ${quote(text)}`]),
+      ];
+      if (!problems.length) {
+        await points.notice.getByRole('button', { name: NOTICE.keep }).click({ timeout: TIMEOUT });
+        const put = exchange(page, 'PUT', `/api/issues/${issue}/plan`);
+        await points.save.click({ timeout: TIMEOUT });
+        const again = (await put).status();
+        const now = (await api('GET', `/api/issues/${issue}/plan`)).json.points;
+        if (again !== 200 || now !== 5) {
+          problems.push(`after «Keep mine» the save answered ${again}, the points are ${now}`);
+        }
+      }
+      return verdict('story points changed by someone else', problems,
+        'refused with 412, the notice shows 9, after «Keep mine» the 5 is saved');
+    },
+  },
+  {
+    name: 'conflict-markup',
+    group: 'conflict',
+    async run(page, issue, { other }) {
+      const markup = 'Saved <img src="x-none" onerror="window.__ran = true"> with markup';
+      const description = await openNotice(page, issue, other, markup);
+      const notice = await description.notice.innerText();
+      const images = await page.locator('main img[src*="x-none"]').count();
+      const ran = await page.evaluate(() => window.__ran === true);
+      return verdict('markup in the value of someone else', [
+        ...(notice.includes('with markup') ? [] : [`the notice reads ${JSON.stringify(notice)}`]),
+        ...(images ? ['the page has the image of the value'] : []),
+        ...(ran ? ['the handler of the image ran'] : []),
+      ], 'the notice shows the value, without the image, and nothing runs');
+    },
+  },
+
+  // axe.mjs sees the page at rest: here with editors and with the notice open
+  {
+    name: 'axe-editor',
+    group: 'axe',
+    async run(page, issue) {
+      await open(page, issue);
+      await type(field(page, 'description'), TYPED);
+      await type(field(page, 'custom.customer'), 'Initech');
+      return axe(page, 'two editors open');
+    },
+  },
+  {
+    name: 'axe-notice',
+    group: 'axe',
+    async run(page, issue, { other }) {
+      await openNotice(page, issue, other);
+      return axe(page, 'the notice open');
+    },
+  },
 ];
 
 // What it does ----------------------------------------------------------------------------------------------------
@@ -448,17 +786,17 @@ const line = (kind, name, text) => {
 
 const browser = await chromium.launch({ channel: args.channel });
 let project;
-let signedIn;
-try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: args.locale ?? 'en-GB' });
-  signedIn = await context.newPage();
-  // Sign in through the runtime and Keycloak, as a person does
-  await signedIn.goto(`${front}/`);
-  await signedIn.fill('#username', args.user);
-  await signedIn.fill('#password', args.password);
-  await Promise.all([signedIn.waitForURL(`${front}/**`), signedIn.click('#kc-login')]);
 
-  const api = (method, path, body) => signedIn.evaluate(async (call) => {
+/** Signs a user in, in a browser context of their own, and gives the calls of the API in their session. */
+async function signIn(user) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale });
+  const home = await context.newPage();
+  // Sign in through the runtime and Keycloak, as a person does
+  await home.goto(`${front}/`);
+  await home.fill('#username', user);
+  await home.fill('#password', args.password);
+  await Promise.all([home.waitForURL(`${front}/**`), home.click('#kc-login')]);
+  const api = (method, path, body) => home.evaluate(async (call) => {
     const xsrf = decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/) || [])[1] || '');
     const response = await fetch(call.path, {
       method: call.method,
@@ -474,6 +812,24 @@ try {
     }
     return { status: response.status, json, text: text.slice(0, 300) };
   }, { method, path, body });
+  return { context, api };
+}
+
+try {
+  const { context, api } = await signIn(args.user);
+  // Someone else, only for the scenarios that need them, in the tenant of the project: run.sh check moves her to another
+  let other;
+  if (wanted.some((s) => ['conflict', 'axe'].includes(s.group))) {
+    ({ api: other } = await signIn('anna.bianchi'));
+    const tenantOf = async (call) => (await call('GET', '/bff/user')).json?.currentTenant;
+    const tenant = await tenantOf(api);
+    if (await tenantOf(other) !== tenant) {
+      await other('POST', '/bff/tenant', { tenant });
+    }
+    if (!tenant || await tenantOf(other) !== tenant) {
+      throw new Error('anna.bianchi is not in the tenant of the project');
+    }
+  }
   const need = async (what, status, call) => {
     const answer = await call;
     if (answer.status !== status) {
@@ -509,19 +865,34 @@ try {
     }
   }
 
-  for (const scenario of wanted) {
+  const runOne = async (scenario) => {
     let page;
+    let zoomed;
     try {
       const issue = await issueFor(scenario.name);
-      page = await context.newPage();
-      const result = await scenario.run(page, issue, { api });
+      const { scale, ...viewport } = scenario.viewport ?? { width: 1280, height: 800 };
+      if (scale) {
+        // The zoom of the browser: fewer pixels for the page, each drawn larger, in the same session
+        zoomed = await browser.newContext({ viewport, deviceScaleFactor: scale, locale, storageState: await context.storageState() });
+      }
+      page = await (zoomed ?? context).newPage();
+      await page.setViewportSize(viewport);
+      const result = await scenario.run(page, issue, { api, other });
       line(result.ok ? 'ok' : 'FAIL', scenario.name, result.text);
     } catch (error) {
       line('ERROR', scenario.name, String(error.message ?? error).split('\n')[0]);
     } finally {
       await page?.close();
+      await zoomed?.close();
     }
-  }
+  };
+  // A few at a time, each with its own issue and page
+  const queue = [...wanted];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (queue.length) {
+      await runOne(queue.shift());
+    }
+  }));
 } catch (error) {
   if (!counts.ERROR) {
     line('ERROR', 'setup', error.message);

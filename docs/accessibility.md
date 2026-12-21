@@ -21,6 +21,9 @@ it names, with the request that fixes it. A violation of the Content-Security-Po
 browser on one of the screens, fails too. The report is `e2e/authz/.work/axe.json`, uploaded by CI with the ZAP
 report.
 
+`e2e/a11y/drafts.mjs`, also part of `check`, runs the same rules on the issue page in use: with editors open and with the
+notice of a value changed by someone else, in English and in Italian.
+
 ```bash
 e2e/authz/run.sh up
 e2e/authz/run.sh check          # A11Y_CHANNEL=msedge to use an installed Edge instead of the Chromium of Playwright

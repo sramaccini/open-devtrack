@@ -1492,6 +1492,14 @@
           "maximum": 12,
           "description": "Inside a grid: columns taken (1 if absent, never more than those of the grid)."
         },
+        "sticky": {
+          "type": "boolean",
+          "description": "Inside a grid: the component stays in view near the top of the window while the page scrolls, with its own scroll when it is taller than the window. It has no effect while the grid is a single column (below 600 px) and on paper. false if absent."
+        },
+        "stickyHeader": {
+          "type": "boolean",
+          "description": "With sticky, on a section or a box in a column: its first component stays at the top of the panel while the rest scrolls under it. false if absent."
+        },
         "region": {
           "enum": [
             "north",
@@ -1987,6 +1995,10 @@
                   "inline"
                 ],
                 "description": "How the fields are changed: form (the inputs always open, saved by the actions, form if absent) or inline (each field shows its value as text; a click, Enter or Space opens the editor of that field only, which is confirmed or cancelled on its own and runs onSave). Inline applies to text, number, textarea, richtext, select, radio, multiselect, tags, date, datetime and lookup fields; a select or a lookup opens with its list and is confirmed by choosing a value. Checkboxes and switches stay controls that run onSave at every change and go back if it fails; file, password and repeater fields are drawn as in a normal form."
+              },
+              "drafts": {
+                "type": "boolean",
+                "description": "With edit: inline, the text not saved yet is kept (false if absent). More fields can stay open together, each with its own ✓ and ✕; a new read of the data source replaces only the fields without unsaved text. When the saved value has changed under a text, a notice under the field shows it with «Keep mine» and «Use theirs», and the field cannot be saved until one is chosen."
               },
               "onSave": {
                 "type": "array",
