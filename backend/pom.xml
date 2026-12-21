@@ -26,7 +26,7 @@
 
     <properties>
         <java.version>25</java.version>
-        <authz-library.version>2.8.0</authz-library.version>
+        <authz-library.version>2.9.0</authz-library.version>
         <spring-modulith.version>2.1.2</spring-modulith.version>
         <aws-sdk.version>2.46.7</aws-sdk.version>
         <json-schema-validator.version>1.5.9</json-schema-validator.version>
@@ -54,18 +54,6 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
-
-    <!-- authz-library is published on GitHub Packages, which needs a token with read:packages also for reading:
-         a <server> with id "authz-library" in ~/.m2/settings.xml (see backend/README.md). -->
-    <repositories>
-        <repository>
-            <id>authz-library</id>
-            <url>https://maven.pkg.github.com/sramaccini/authz-library</url>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
 
     <dependencies>
         <!-- authz-bff brings authz-session -->

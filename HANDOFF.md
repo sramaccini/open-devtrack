@@ -10,7 +10,7 @@ Quadrava and authz-library, and the ADRs say where.
 
 - Repository github.com/sramaccini/open-devtrack, branch `main`: licence MPL-2.0 with CLA, contribution rules and
   project rules as Quadrava (ADR-05). Decisions D1–D9 and ADR-10 accepted, in `docs/`.
-- `backend/`: the monolith on authz-library 2.8.0, split into the Spring Modulith modules of the plan
+- `backend/`: the monolith on authz-library 2.9.0, split into the Spring Modulith modules of the plan
   (`ModularityTests`: `verify()` and the module documentation). The `odt.*` permission catalogue is a repeatable
   Flyway migration of the RBAC schema (ADR-07); the dev profile adds tenants, users and the UI author/approver roles.
 - Module `uiregistry` (ADR-03): `contracts/registry.yaml` 0.8.0 (asset packs, kind `assets`), adapted from the Quadrava reference registry
@@ -27,7 +27,7 @@ Quadrava and authz-library, and the ADRs say where.
   language in the settings dialog of the user menu; the message bell of ADR-22), 0.8.0 on 6 November (`data.<name>` in the expressions: Q9), 0.9.0 on 6 November (links from the rows, Q10;
   request size of the runtime image, Q11), 0.10.0 on 6 November (comment actions, Q8; tags field, Q5), 0.11.0 on 6 November (the side menu runs the full height of the page; «lowcode» renamed «lc», which OpenDevTrack did not use), 0.11.1 on 7 November (Q12 on the kanban; the collapse button of the side menu back on its edge), 0.12.0 on 7 November (application sections in the settings dialog, Q13; chart axis labels that fit, Q14; the CLI checks the navigation as the runtime does), 0.12.1 on 7 November (an address that opens the settings dialog on a section, Q15), 0.13.0 on 8 November (field widths and the flow layout of forms, used by every form of `ui/`), 0.13.1 on 12 November (a value of a select outside its options shown as it is: a status of a workflow in `issue-detail`), 0.14.0 on 13 November (Q16–Q20: «All events» for `*` in `webhook-list`, form actions that wrap, a CSP and `QUADRAVA_HSTS` in the runtime image, read-only fields with the contrast of their text, nginx not root; the allow-list of `e2e/a11y` is empty, O17 and O18 closed; the CSP had `https:` images and inline styles, ZAP 10055: Q21), 0.15.0 on 13 November (Q21: style elements with a nonce, images from the origin; O19 closed, the ZAP allow-list empty, `e2e/a11y` fails on a CSP violation).
 - CI (`.github/workflows/ci.yml`), green on its first run: `quadrava validate` of `ui/` and the back end tests, then the e2e with the
-  kits. It reads the Quadrava CLI from npmjs, without a token, and authz-library from GitHub Packages with the secret `AUTHZ_PACKAGES_TOKEN` (or the workflow token if the packages grant this repository access).
+  kits. It reads the Quadrava CLI from npmjs, and authz-library from Maven Central, both without a token.
 - F2 E1 Projects: modules `project` (projects of the tenant, issue numbering), `access` (members and project roles
   viewer/developer/admin, always one admin) and `identity` (users of the tenant for pickers); screens
   `project-list`, `project-new`, `project-detail` with members. Project permissions reach the screens as `_perm`
@@ -113,19 +113,17 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
 - `TEMP` in short 8.3 form: `export JAVA_TOOL_OPTIONS='-Djdk.net.unixdomain.tmpdir=C:\tmp\ud'` before `mvn`, and
   `E2E_JAVA_OPTS='-Djdk.net.unixdomain.tmpdir=C:\tmp\ud'` for `e2e/authz/run.sh up`. A problem of the machine: not in
   the poms.
-- Node through fnm: `eval "$(fnm env --shell bash)"; fnm use 24.21.0`. No `gh`, no Python. The token for
-  `npm.pkg.github.com` in `~/.npmrc` is the one `stack/` and `e2e/deploy` read authz-library with; the Quadrava CLI
-  (`@logicwarez/quadrava-cli`, npmjs) needs none.
+- Node through fnm: `eval "$(fnm env --shell bash)"; fnm use 24.21.0`. No `gh`, no Python. No token is
+  needed to build: authz-library is on Maven Central, the Quadrava CLI (`@logicwarez/quadrava-cli`) on npmjs.
 - Docker is needed by the back end tests (Testcontainers) and by the e2e. `e2e/authz/run.sh zap` runs the ZAP image
   against the e2e; from Git Bash on Windows set `ZAP_TARGET=http://host.docker.internal:28090`. The e2e login is limited to 20 per minute per
   IP by authz-library: wait a minute between two `check` runs or a check and a browser login.
-- No `~/.m2/settings.xml`: the authz-library artifacts resolve from the local Maven repository, where the
-  authz-library build installed them. A clean machine or CI needs the token (backend/README.md).
+- No `~/.m2/settings.xml`. The authz-library build installs its artifacts in the local Maven repository, so a build here
+  may use those; a clean machine and CI read them from Maven Central.
 - Ports 8180 and 8090 are used by containers of other projects: the e2e environment uses 25432, 26379, 28080, 28090,
   28180.
 - `stack/stack.sh up` (stack/README.md): everything in Docker for trying and reviewing, with sample projects, on
-  18080, 18090, 18180, 18025; the back end image is built from `backend/` with the npm token of `~/.npmrc` as
-  the Maven credentials.
+  18080, 18090, 18180, 18025; the back end image is built from `backend/`.
 - Commits only as `Simone Ramaccini <s.ramaccini@gmail.com>` (repository `git config`; the global one has another
   address), no trailers or tool attributions anywhere.
 
@@ -151,8 +149,7 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
    authz-library too since 2.6.0 (A10, #24). O5 is built: `keycloak/themes/opendevtrack`, the logo and colours of
    `brand/` and a strength meter on the login pages, used by the realm of `e2e/authz` and `stack`. O4 is built: `.github/workflows/release.yml` publishes the
    signed image and its SBOM on a tag (not run yet), checked as `docs/operations/README.md` says. The first manual
-   accessibility check runs on the first release candidate. The Dependabot secret `AUTHZ_PACKAGES_TOKEN`
-   (read:packages) must be set by the maintainer, or the Maven updates fail. Then the documentation, the public
+   accessibility check runs on the first release candidate. Then the documentation, the public
    demo and 1.0: ADR-25, accepted on 19 November 2026 and built in its order (its three open questions are the maintainer's:
    the host of the demo, public registries for authz-library and the Quadrava CLI, the Dependabot secret). Step 1
    (`deploy/compose`, `docs/admin`) and step 2 are done: tags `vX.Y.Z-rc.N` are candidates, `release.yml` checks the

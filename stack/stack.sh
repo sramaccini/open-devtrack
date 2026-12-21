@@ -11,9 +11,7 @@
 #   stack/stack.sh down     stop the containers, keeping the data
 #   stack/stack.sh reset    stop the containers and delete the data (the credentials are kept)
 #
-# Needs Docker with Compose, bash and curl, and a GitHub token with read:packages for authz-library:
-# PACKAGES_TOKEN, or the one of npm.pkg.github.com in ~/.npmrc. Everything generated goes into stack/.work
-# (gitignored). Development only.
+# Needs Docker with Compose, bash and curl. Everything generated goes into stack/.work (gitignored). Development only.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -64,29 +62,6 @@ credentials() {
   SAMPLES_PASSWORD="$DEV_USER_PASSWORD"
 }
 
-# The GitHub token for authz-library: PACKAGES_TOKEN, else the one npm already uses for npm.pkg.github.com.
-packages() {
-  if [ -z "${PACKAGES_TOKEN:-}" ] && [ -f "$HOME/.npmrc" ]; then
-    PACKAGES_TOKEN="$(sed -n 's#^//npm.pkg.github.com/:_authToken=##p' "$HOME/.npmrc" | head -1)"
-  fi
-  [ -n "${PACKAGES_TOKEN:-}" ] || { echo "set PACKAGES_TOKEN to a GitHub token with read:packages" >&2; exit 1; }
-  export PACKAGES_TOKEN
-  # Written for the build only, in the gitignored .work: the Maven server of backend/README.md.
-  umask 077
-  cat > "$work/maven-settings.xml" <<EOF
-<settings>
-  <servers>
-    <server>
-      <id>authz-library</id>
-      <username>token</username>
-      <password>$PACKAGES_TOKEN</password>
-    </server>
-  </servers>
-</settings>
-EOF
-  umask 022
-}
-
 # Access token of a user for the tools client (password grant, development only): the registry takes bearer tokens.
 token() {
   curl -fs -d grant_type=password -d client_id=opendevtrack-tools -d scope=openid \
@@ -120,7 +95,6 @@ screenshots() {
 
 up() {
   credentials
-  packages
   log "back end image (built from backend/) and containers"
   "${compose[@]}" up -d --wait postgres redis mailpit echo keycloak
   "${compose[@]}" up -d --build backend
@@ -134,7 +108,7 @@ up() {
 
 case "${1:-}" in
   up) up ;;
-  publish) credentials; packages; publish ;;
+  publish) credentials; publish ;;
   seed) credentials; seed ;;
   info) credentials; info ;;
   logs) credentials; "${compose[@]}" logs -f backend ;;

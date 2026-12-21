@@ -1,9 +1,7 @@
 # syntax=docker/dockerfile:1
 # The image of the OpenDevTrack back end, built from the sources (stack/README.md).
 #
-# authz-library is read from GitHub Packages: the build takes a Maven settings.xml with the server "authz-library"
-# (backend/README.md) as the BuildKit secret "maven-settings"; it is never copied into a layer.
-#   docker build --secret id=maven-settings,src=<settings.xml> -t opendevtrack-backend backend
+#   docker build -t opendevtrack-backend backend
 #
 # With a jar already built (CI, issue #47: Maven there runs with the dependencies of actions/setup-java, while the cache
 # mount below is empty on every runner and Maven Central answers 429), the image takes it from the build context
@@ -18,7 +16,6 @@ COPY .mvn .mvn
 COPY pom.xml .
 COPY src src
 RUN --mount=type=cache,target=/root/.m2/repository \
-    --mount=type=secret,id=maven-settings,target=/root/.m2/settings.xml,required=true \
     mvn -q -B package -DskipTests \
     && cp "$(ls target/opendevtrack-backend-*.jar | grep -vE -- '-(sources|javadoc)\.jar$' | head -1)" /app.jar
 

@@ -83,7 +83,6 @@ services:
   backend:
     build:
       context: ../backend
-      secrets: [maven-settings]
     image: opendevtrack-backend:local
     network_mode: service:keycloak
     depends_on:
@@ -132,10 +131,6 @@ services:
       - ../ui:/work/ui:ro
     command: ["npx", "--yes", "@logicwarez/quadrava-cli@0.42.0", "publish", "ui",
               "--registry", "http://backend:8080", "--app", "opendevtrack", "--env", "development"]
-
-secrets:
-  maven-settings:
-    file: ./.work/maven-settings.xml
 
 volumes:
   pgdata:

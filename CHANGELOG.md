@@ -12,6 +12,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Publishing the screens needs no GitHub token**: `./odt.sh publish-ui` takes the Quadrava CLI from npmjs
   (`@logicwarez/quadrava-cli`). `PACKAGES_TOKEN` in `.env` is no longer read and can be removed.
+- **Building needs no GitHub token**: authz-library 2.9.0 (was 2.8.0) comes from Maven Central, with no change to the
+  data; its log messages are now in English. The image of the back end builds with a plain `docker build`, and
+  `PACKAGES_TOKEN` is no longer read by `stack/` or CI.
 - **Issue page, custom fields**: saving a custom field sends that field alone (with the version of the issue), no longer
   all the custom fields of the issue.
 - **Story points changed by someone else are no longer overwritten from the issue page**: `PUT /api/issues/{key}/plan`

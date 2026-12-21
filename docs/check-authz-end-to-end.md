@@ -65,6 +65,6 @@ they came from `main` at `9fa1916`, since the authorization kit with session coo
   2.2.0 and adopted: the tables are in the schema `authz`.
 - **Maven packages need a token**: GitHub Packages answers `401` without one, also to read. This machine has no
   `settings.xml`: the build used the copies of 2.0.1 already in the local Maven repository (installed by the
-  authz-library build), not a download. CI needs the token as a secret.
+  authz-library build), not a download. No longer so since authz-library 2.9.0, which is on Maven Central (A11).
 - **The demo screens of the runtime show nothing to these users** («Nessuna funzione disponibile»): correct, the
   navigation is filtered by permissions they do not have.

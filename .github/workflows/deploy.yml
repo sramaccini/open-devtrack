@@ -21,14 +21,10 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  PACKAGES_TOKEN: ${{ secrets.AUTHZ_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
 
 jobs:
   compose:
@@ -42,9 +38,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          server-id: authz-library
-          server-username: PACKAGES_USER
-          server-password: PACKAGES_TOKEN
       # The Maven repository that the back end job of ci.yml saves (#47)
       - uses: actions/cache/restore@v4
         with:
@@ -52,8 +45,6 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
       - name: Jar of the back end
-        env:
-          PACKAGES_USER: ${{ github.actor }}
         run: |
           mvn -B -q -f backend/pom.xml package -DskipTests
           echo "BACKEND_JAR=$(ls backend/target/opendevtrack-backend-*.jar | grep -vE -- '-(sources|javadoc)\.jar$' | head -1)" >> "$GITHUB_ENV"

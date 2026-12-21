@@ -12,8 +12,7 @@
 #   e2e/authz/run.sh zap     the ZAP baseline scan, signed in (ADR-23; Docker pulls the image of ZAP)
 #   e2e/authz/run.sh down    stop the back end and remove the containers
 #
-# Needs Docker, curl, JDK 25 (JAVA_HOME), Maven with access to the authz-library packages (backend/README.md) and
-# Node 24 in the PATH, for the Quadrava CLI (ui/README.md).
+# Needs Docker, curl, JDK 25 (JAVA_HOME), Maven and Node 24 in the PATH, for the Quadrava CLI (ui/README.md).
 # Everything generated goes into e2e/authz/.work (gitignored). Development only.
 set -euo pipefail
 

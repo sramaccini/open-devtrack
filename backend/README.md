@@ -1,28 +1,9 @@
 # OpenDevTrack back end
 
 The monolith: Spring Boot 4.1, Java 25 (ADR-02), with login, session and global roles from the authz-library libraries
-`com.logicwarez.authz:authz-bff` and `authz-rbac` (which bring `authz-session`), split into Spring Modulith modules
+`com.logicwarez.authz:authz-bff` and `authz-rbac` (which bring `authz-session`), from Maven Central, split into Spring Modulith modules
 (`ModularityTests` checks their boundaries). The first with code is `uiregistry`, the registry of the screen definitions
 (ADR-03).
-
-## authz-library from GitHub Packages
-
-The libraries are published on GitHub Packages (`https://maven.pkg.github.com/sramaccini/authz-library`), which asks for
-a token also to read. Create a personal access token with the `read:packages` scope and add it to `~/.m2/settings.xml`:
-
-```xml
-<settings>
-  <servers>
-    <server>
-      <id>authz-library</id>
-      <username>YOUR_GITHUB_USER</username>
-      <password>YOUR_TOKEN</password>
-    </server>
-  </servers>
-</settings>
-```
-
-The `id` must match the repository declared in `pom.xml`. In CI the same server is written from a secret.
 
 ## Build and run
 

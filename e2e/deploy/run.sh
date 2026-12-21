@@ -7,10 +7,9 @@
 #   e2e/deploy/run.sh check   login through Caddy and Keycloak, headers, permissions, a project
 #   e2e/deploy/run.sh down    remove the containers and their volumes
 #
-# Needs Docker with Compose, bash and curl and, to build the image, a GitHub token with read:packages for
-# authz-library (PACKAGES_TOKEN, or the one of npm.pkg.github.com in ~/.npmrc). DEPLOY_IMAGE skips the build and uses
-# that image; BACKEND_JAR builds the image from that jar instead of running Maven in Docker. Development only: the
-# certificates are those of the local authority of Caddy, so curl runs with -k.
+# Needs Docker with Compose, bash and curl. DEPLOY_IMAGE skips the build of the image and uses that one; BACKEND_JAR
+# builds the image from that jar instead of running Maven in Docker. Development only: the certificates are those of the
+# local authority of Caddy, so curl runs with -k.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -31,13 +30,6 @@ log() { printf '\n== %s\n' "$*"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 # A path Docker understands, also from Git Bash on Windows
 host_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-
-packages() {
-  if [ -z "${PACKAGES_TOKEN:-}" ] && [ -f "$HOME/.npmrc" ]; then
-    PACKAGES_TOKEN="$(sed -n 's#^//npm.pkg.github.com/:_authToken=##p' "$HOME/.npmrc" | head -1)"
-  fi
-  [ -n "${PACKAGES_TOKEN:-}" ] || { echo "set PACKAGES_TOKEN to a GitHub token with read:packages" >&2; exit 1; }
-}
 
 credentials() {
   mkdir -p "$work/password-blacklists"
@@ -74,12 +66,7 @@ EOF
 
 image() {
   if [ -n "${DEPLOY_IMAGE:-}" ]; then return 0; fi
-  packages
   log "image of the back end, from backend/"
-  umask 077
-  printf '<settings><servers><server><id>authz-library</id><username>token</username><password>%s</password></server></servers></settings>\n' \
-    "$PACKAGES_TOKEN" > "$work/maven-settings.xml"
-  umask 022
   # BACKEND_JAR: a jar already built (CI, issue #47); the image takes it and Maven does not run in Docker
   local from=()
   if [ -n "${BACKEND_JAR:-}" ]; then
@@ -89,7 +76,7 @@ image() {
   fi
   # The output of the build goes to a file and is shown only when the build fails, with the messages of Maven
   # (issue #44: `docker build -q` printed nothing but the failed step).
-  if ! docker build --progress=plain "${from[@]}" --secret id=maven-settings,src="$work/maven-settings.xml" \
+  if ! docker build --progress=plain "${from[@]}" \
       -t opendevtrack-backend:deploy-check "$root/backend" > "$work/image-build.log" 2>&1; then
     echo "the build of the image failed; the end of its output ($work/image-build.log):" >&2
     tail -n 120 "$work/image-build.log" >&2

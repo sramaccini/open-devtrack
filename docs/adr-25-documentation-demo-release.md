@@ -170,7 +170,10 @@ What there is today:
 2. **authz-library and the Quadrava CLI on public registries** (Maven Central, npmjs.com), so that building needs no
    token. This would be a request to each project (A11, Q25). It is not required for 1.0, since installations use the
    images.
+   - **Note of 21 December 2026.** Both are done: the Quadrava CLI is on npmjs since 0.42.0, authz-library on Maven
+     Central since 2.9.0. Building needs no token.
 3. **`AUTHZ_PACKAGES_TOKEN`**: a token with `read:packages`, set in Settings → Secrets → Dependabot.
+   - **Note of 21 December 2026.** No longer needed: Dependabot reads authz-library from Maven Central.
 
 ## Alternatives considered
 
