@@ -1216,6 +1216,8 @@
           "id": "issue-side",
           "type": "section",
           "span": 4,
+          "sticky": true,
+          "stickyHeader": true,
           "components": [
             {
               "id": "issue-head",

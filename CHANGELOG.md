@@ -13,6 +13,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Issue page, unsaved text is kept**: what you typed in a field and did not save stays while the rest of the page
   changes, several fields can be open together, each with its own ✓, and a notice asks which text stays when someone
   else changed the same field. A save refused because the issue changed shows the latest values and keeps your text.
+- **Issue page, the right-hand side stays in view**: the status and the details stay at hand while the page scrolls, with a
+  scroll of their own when they are taller than the window. On a phone and on paper nothing changes.
 
 ### Changed
 

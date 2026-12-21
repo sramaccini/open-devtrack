@@ -1,7 +1,8 @@
 // Unsaved edits on the issue page (JIRA-04): text typed in a box and not saved must survive what else happens on the
 // page, and a change of someone else is never overwritten in silence. Each scenario types in a box, does something else
 // (saves another field, votes, switches field, …) and looks at the box again, in a headless browser, signed in as a user
-// of the development tenants; the someone else is anna.bianchi, with the same password. It writes data: it makes its own project, with its own
+// of the development tenants; the someone else is anna.bianchi, with the same password. The group panel looks at the side
+// panel, which stays in view while the page scrolls (JIRA-05). It writes data: it makes its own project, with its own
 // issues, and so refuses any --front that is not on this machine.
 //
 //   node e2e/a11y/drafts.mjs --front http://localhost:28090 --user mario.rossi --password … [--only draft-details,switch]
@@ -11,8 +12,8 @@
 // A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in --only (always), 1 with a
 // FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe), separated by commas.
-// --locale (default en-GB; with it-IT the groups conflict and axe), --channel msedge (or chrome) uses a browser
+// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel), separated by commas.
+// --locale (default en-GB; with it-IT the groups conflict, axe and panel), --channel msedge (or chrome) uses a browser
 // installed on the machine instead of the Chromium of Playwright.
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -54,8 +55,8 @@ const here = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), '
 const texts = here(`../../ui/i18n/${language}.json`);
 const CHANGED = texts['issues.changed_meanwhile'];
 const NOTICE = language === 'it'
-  ? { keep: 'Tieni il mio', use: 'Usa il loro' }
-  : { keep: 'Keep mine', use: 'Use theirs' };
+  ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale' }
+  : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel' };
 const allowed = here('allowlist.json').allowed;
 
 // What a scenario sees on the page ------------------------------------------------------------------------------
@@ -236,6 +237,77 @@ async function axe(page, how) {
   return verdict(how, found.map((v) => `${v.impact} ${v.id} (${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')})`),
     'no serious or critical violation');
 }
+
+// The side panel --------------------------------------------------------------------------------------------------
+
+/** Where the panel and its first row are now, in pixels of the window, and whether the panel scrolls by itself. */
+const layout = (page) => page.evaluate(() => {
+  const box = (node) => {
+    const { top, bottom, left, height } = node.getBoundingClientRect();
+    return { top, bottom, left, height };
+  };
+  const panel = document.querySelector('[data-node-id="issue-side"]');
+  const style = getComputedStyle(panel);
+  return {
+    panel: box(panel), head: box(document.querySelector('[data-node-id="issue-head"]')),
+    title: box(document.querySelector('[data-node-id="issue-title-form"]')),
+    window: { width: innerWidth, height: innerHeight }, pageWidth: document.documentElement.scrollWidth,
+    position: style.position, scrollTop: panel.scrollTop, tabindex: panel.getAttribute('tabindex'),
+    scrolls: panel.scrollHeight > panel.clientHeight + 1 && style.overflowY !== 'visible',
+  };
+});
+
+const node = (page, id) => page.locator(`[data-node-id="${id}"]`).first();
+
+/** What is drawn at the centre of an element is the element itself: it is in the window, not covered and not cut. */
+const seen = (locator) => locator.evaluate((element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+  return !!hit && element.contains(hit);
+});
+
+const statusButton = (page) => node(page, 'issue-status').locator('button').first();
+
+/** Scrolls the page, whatever element scrolls it, until the end of Activity is in the window. */
+async function toTheEnd(page) {
+  await node(page, 'issue-activity').evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  await page.waitForTimeout(400);
+}
+
+async function scrollPanel(page, top) {
+  await node(page, 'issue-side').evaluate((element, to) => element.scrollTo(0, to), top);
+  await page.waitForTimeout(300);
+}
+
+/** A page longer than the window: a long description and some comments. */
+async function lengthen(issue, api) {
+  const { version } = (await api('GET', `/api/issues/${issue}`)).json;
+  const description = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1} of a long description.`).join('\n\n');
+  const saved = await api('PATCH', `/api/issues/${issue}`, { description, version });
+  if (saved.status !== 200) {
+    throw new Error(`the long description answered ${saved.status} ${saved.text}`);
+  }
+  for (let i = 1; i <= 6; i += 1) {
+    const comment = await api('POST', `/api/issues/${issue}/comments`, { body: `Comment ${i}` });
+    if (comment.status !== 201) {
+      throw new Error(`the comment answered ${comment.status} ${comment.text}`);
+    }
+  }
+}
+
+/** A scenario of the side panel, on a long page in a window of the size given. */
+const panel = (name, viewport, run) => ({
+  name,
+  group: 'panel',
+  viewport,
+  async run(page, issue, tools) {
+    await lengthen(issue, tools.api);
+    await open(page, issue);
+    return run(page, issue, tools);
+  },
+});
+
+const px = Math.round;
 
 // The scenarios ---------------------------------------------------------------------------------------------------
 
@@ -764,6 +836,160 @@ const scenarios = [
       return axe(page, 'the notice open');
     },
   },
+
+  // The side panel stays in view (JIRA-05): where things are for the user after a scroll, not only the styles
+  panel('panel-sticky', { width: 1280, height: 800 }, async (page) => {
+    await toTheEnd(page);
+    const now = await layout(page);
+    return verdict('scrolled to the end of Activity', [
+      ...(now.title.bottom < 0 ? [] : ['the page did not scroll']),
+      ...(now.panel.top >= 0 && now.panel.top <= 100 ? [] : [`the panel starts at ${px(now.panel.top)}`]),
+      ...(now.panel.bottom <= now.window.height + 1 ? [] : [`the panel ends at ${px(now.panel.bottom)}, below the window`]),
+      ...(await seen(statusButton(page)) ? [] : ['the status button cannot be seen']),
+    ], `the panel starts at ${px(now.panel.top)} and the status button is in view`);
+  }),
+  panel('panel-head', { width: 1280, height: 400 }, async (page) => {
+    await toTheEnd(page);
+    const before = await layout(page);
+    await scrollPanel(page, 100000);
+    const now = await layout(page);
+    const last = await node(page, 'issue-time').evaluate((element) => element.getBoundingClientRect().bottom);
+    return verdict('a window shorter than the panel', [
+      ...(now.scrolls && now.scrollTop > 50 ? [] : ['the panel does not scroll']),
+      // It moves by the padding of the section at most, then it stays at the top of the panel
+      ...(now.head.top >= now.panel.top - 1 && now.head.top <= before.head.top + 1 ? [] : [`the first row moved from ${px(before.head.top)} to ${px(now.head.top)}`]),
+      ...(last <= now.window.height + 1 ? [] : [`Time tracking ends at ${px(last)}, below the window`]),
+      ...(await seen(statusButton(page)) ? [] : ['the status button cannot be seen']),
+    ], 'the panel scrolls to the end of Time tracking, its first row stays at the top');
+  }),
+  panel('panel-keyboard', { width: 1280, height: 400 }, async (page) => {
+    await toTheEnd(page);
+    await statusButton(page).focus();
+    const problems = [];
+    let steps = 0;
+    // Forward to the last control of the panel, then back: upwards the fixed row could cover the focused element
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 80; i += 1) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(60);
+        const at = await page.evaluate(() => {
+          const active = document.activeElement;
+          const side = document.querySelector('[data-node-id="issue-side"]');
+          if (!active || !side.contains(active) || active === side) {
+            return null;
+          }
+          const head = document.querySelector('[data-node-id="issue-head"]');
+          const { top, bottom } = active.getBoundingClientRect();
+          return { top, bottom, inHead: head.contains(active), under: head.getBoundingClientRect().bottom, window: innerHeight,
+            what: active.getAttribute('aria-label') || active.textContent.trim().slice(0, 30) || active.id };
+        });
+        if (!at) {
+          break;
+        }
+        steps += 1;
+        if (at.top < 0 || at.top > at.window - 8 || (!at.inHead && at.top < at.under - 1)) {
+          problems.push(`${key}: «${at.what}» goes from ${px(at.top)} to ${px(at.bottom)}, the row ends at ${px(at.under)}, the window at ${at.window}`);
+        }
+      }
+      if (key === 'Tab') {
+        await page.keyboard.press('Shift+Tab');
+      }
+    }
+    if (steps < 20) {
+      problems.push(`only ${steps} elements took the focus`);
+    }
+    return verdict('Tab and Shift+Tab through the panel', problems.slice(0, 4),
+      `${steps} steps, the focused element always in the window and not under the first row`);
+  }),
+  panel('panel-phone', { width: 320, height: 640 }, async (page) => {
+    const start = await layout(page);
+    await toTheEnd(page);
+    const now = await layout(page);
+    return verdict('a phone', [
+      ...(start.position === 'sticky' ? ['the panel is sticky'] : []),
+      ...(start.scrolls || start.tabindex !== null ? ['the panel has a scroll of its own'] : []),
+      ...(Math.abs(start.panel.top - now.panel.top) > 100 ? [] : ['the panel does not move with the page']),
+      ...(start.panel.left < 60 ? [] : ['the page is not one column']),
+    ], 'one column, the panel moves with the page and has no scroll of its own');
+  }),
+  panel('panel-zoom', { width: 640, height: 400, scale: 2 }, async (page) => {
+    const problems = [];
+    for (const id of ['issue-status', 'issue-form', 'plan-form', 'time-form']) {
+      await node(page, id).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(150);
+      const inView = await node(page, id).evaluate((element) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return bottom > 0 && top < innerHeight;
+      });
+      if (!inView) {
+        problems.push(`${id} cannot be brought into view`);
+      }
+    }
+    const now = await layout(page);
+    if (now.pageWidth > now.window.width + 1) {
+      problems.push(`the page is ${now.pageWidth} wide in a window of ${now.window.width}`);
+    }
+    return verdict('200% of 1280 x 800', problems, 'every section can be brought into view, no horizontal scroll');
+  }),
+  panel('panel-print', { width: 1280, height: 400 }, async (page) => {
+    await page.emulateMedia({ media: 'print' });
+    await page.waitForTimeout(300);
+    const paper = await node(page, 'issue-side').evaluate((element) => {
+      const { position, maxHeight, overflowY } = getComputedStyle(element);
+      return { position, maxHeight, overflowY };
+    });
+    return verdict('on paper', paper.position !== 'sticky' && paper.maxHeight === 'none' && paper.overflowY === 'visible' ? []
+      : [`the panel is ${JSON.stringify(paper)}`], 'the panel is as tall as its content');
+  }),
+  panel('panel-reload', { width: 1280, height: 400 }, async (page, issue) => {
+    await toTheEnd(page);
+    await scrollPanel(page, 200);
+    const before = await layout(page);
+    // With the mouse, where the button is: a click of Playwright first scrolls the panel to the place of the fixed row
+    const button = await page.getByRole('button', { name: new RegExp(texts['issues.votes']) }).boundingBox();
+    await act(page, issue, () => page.mouse.click(button.x + button.width / 2, button.y + button.height / 2));
+    const now = await layout(page);
+    return verdict('a vote with the panel scrolled', [
+      ...(before.scrollTop > 100 ? [] : [`the panel was scrolled by ${px(before.scrollTop)} only`]),
+      ...(Math.abs(now.scrollTop - before.scrollTop) < 5 ? [] : [`its scroll went from ${px(before.scrollTop)} to ${px(now.scrollTop)}`]),
+      ...(Math.abs(now.panel.top - before.panel.top) < 5 ? [] : [`it went from ${px(before.panel.top)} to ${px(now.panel.top)}`]),
+    ], 'the panel stays in view, where it was scrolled');
+  }),
+  panel('panel-menu', { width: 1280, height: 400 }, async (page) => {
+    await toTheEnd(page);
+    await statusButton(page).click({ timeout: TIMEOUT });
+    const item = page.getByRole('menuitem').first();
+    await item.waitFor({ timeout: TIMEOUT });
+    await page.waitForTimeout(400);
+    const menu = await seen(item);
+    await page.keyboard.press('Escape');
+    await field(page, 'priority').view.click({ timeout: TIMEOUT });
+    const option = page.locator('.ant-select-item-option').first();
+    await option.waitFor({ timeout: TIMEOUT });
+    await page.waitForTimeout(400);
+    return verdict('the status menu and the list of the priorities', [
+      ...(menu ? [] : ['the status menu is covered or cut']),
+      ...(await seen(option) ? [] : ['the list of the priorities is covered or cut']),
+    ], 'both can be seen');
+  }),
+  panel('panel-axe', { width: 1280, height: 400 }, async (page) => {
+    await type(field(page, 'custom.customer'), 'Initech');
+    // The rules on regions that scroll say something only when the panel really scrolls
+    const { scrolls, tabindex } = await layout(page);
+    const named = await page.getByRole('region', { name: NOTICE.panel }).count();
+    if (!scrolls || tabindex !== '0' || !named) {
+      return { ok: false, text: `the panel scrolls: ${scrolls}, tabindex ${tabindex}, regions with its name: ${named}` };
+    }
+    return axe(page, 'an editor open in a panel that scrolls');
+  }),
+  panel('panel-axe-notice', { width: 1280, height: 400 }, async (page, issue, { other }) => {
+    const customer = field(page, 'custom.customer');
+    await type(customer, 'Initech');
+    await otherSaves(other, issue, { custom: { customer: 'Umbrella' } });
+    await act(page, issue, () => vote(page));
+    await customer.notice.waitFor({ timeout: TIMEOUT });
+    return axe(page, 'the notice open in a panel that scrolls');
+  }),
 ];
 
 // What it does ----------------------------------------------------------------------------------------------------
@@ -819,7 +1045,7 @@ try {
   const { context, api } = await signIn(args.user);
   // Someone else, only for the scenarios that need them, in the tenant of the project: run.sh check moves her to another
   let other;
-  if (wanted.some((s) => ['conflict', 'axe'].includes(s.group))) {
+  if (wanted.some((s) => ['conflict', 'axe', 'panel'].includes(s.group))) {
     ({ api: other } = await signIn('anna.bianchi'));
     const tenantOf = async (call) => (await call('GET', '/bff/user')).json?.currentTenant;
     const tenant = await tenantOf(api);

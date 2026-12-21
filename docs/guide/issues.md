@@ -59,7 +59,8 @@ Assignee, **I** assigns the issue to you (not when you are its assignee or its r
 opens the form of the links, the cursor in Issue, and **M** puts the cursor in the comment box of the Activity. They
 are off while you type in a field or a window is open.
 
-On the right is what describes it:
+On the right is what describes it. It stays in view while the page scrolls, with the row of the status at its top, and has a
+scroll of its own when it is taller than the window; on a phone it scrolls with the page:
 
 - the **status** button at the top, coloured by the category of the status (grey to do, blue in progress, green done).
   Its menu lists the statuses the issue can move to now, as badges: choosing one runs that transition. A transition

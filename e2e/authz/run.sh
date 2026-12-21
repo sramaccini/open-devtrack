@@ -237,10 +237,10 @@ check() {
     && node axe.mjs --front "$front" --user mario.rossi --password "$DEV_USER_PASSWORD" --project "$key" \
       --report "$work/axe.json" ${A11Y_CHANNEL:+--channel "$A11Y_CHANNEL"}) || failed=1
 
-  log "Issue page: unsaved text and changes of someone else (e2e/a11y/drafts.mjs)"
+  log "Issue page: unsaved text, changes of someone else, the side panel (e2e/a11y/drafts.mjs)"
   drafts --strict || failed=1
   log "Issue page: the same in Italian, for what depends on the language"
-  drafts --strict --only conflict,axe --locale it-IT || failed=1
+  drafts --strict --only conflict,axe,panel --locale it-IT || failed=1
 
   [ "$failed" = 0 ] && log "all checks passed" || { log "some checks failed"; return 1; }
 }

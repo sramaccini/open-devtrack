@@ -22,7 +22,8 @@ browser on one of the screens, fails too. The report is `e2e/authz/.work/axe.jso
 report.
 
 `e2e/a11y/drafts.mjs`, also part of `check`, runs the same rules on the issue page in use: with editors open and with the
-notice of a value changed by someone else, in English and in Italian.
+notice of a value changed by someone else, also in the side panel while it scrolls by itself, in English and in Italian. It
+also goes through that panel with Tab and Shift+Tab: the focused element is never under its fixed first row.
 
 ```bash
 e2e/authz/run.sh up
