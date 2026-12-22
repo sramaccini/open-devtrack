@@ -1,7 +1,7 @@
 # ADR-20: Editing workflows, and workflows by issue type
 
 Status: Accepted (8 November 2026; decided by the maintainer) — after F4; the two pieces ADR-10 left for when a
-project needs them
+project needs them; the names of statuses and transitions are in ADR-38
 
 ## Context
 

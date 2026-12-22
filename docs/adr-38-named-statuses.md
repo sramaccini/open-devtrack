@@ -1,6 +1,6 @@
 # ADR-38: Names for the statuses and transitions of a workflow
 
-Status: Proposed (22 December 2026) — F5; extends ADR-20
+Status: Accepted (22 December 2026; decided by the maintainer, each proposal of A to C accepted) — F5; extends ADR-20
 
 ## Context
 
@@ -77,7 +77,7 @@ the recent activity of the Summary.
   dashboards, subtasks and linked work items; the names in the history of an issue. Until then those places show the code,
   as today. The phase closes with step 2.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. One language or two.** Proposal: one name, as for custom fields and link types; the built-in statuses stay
   translated. Alternative: one name per language (`{"en": …, "it": …}`), better for a team that reads both, but two texts
