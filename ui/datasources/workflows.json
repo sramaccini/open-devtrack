@@ -28,6 +28,7 @@
       "method": "PUT",
       "url": "/api/projects/{{params.key}}/workflows/{{params.workflow}}/transitions/{{code}}",
       "body": {
+        "name": "{{formFields.name}}",
         "from": "{{formFields.from}}",
         "to": "{{formFields.to}}",
         "guard": "{{formFields.guard}}",
@@ -72,6 +73,7 @@
       "method": "PUT",
       "url": "/api/projects/{{params.key}}/workflows/{{params.workflow}}/statuses/{{code}}",
       "body": {
+        "name": "{{formFields.name}}",
         "category": "{{formFields.category}}",
         "position": "{{formFields.position}}",
         "version": "{{form.version}}"

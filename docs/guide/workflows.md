@@ -23,8 +23,10 @@ The admins of a project open a workflow from the table **Workflows** of the proj
 
 ### Statuses
 
-- **Code**: lower-case letters, digits and `_`, from a letter. It never changes. The built-in statuses are shown by
-  their name in the language of the user, and the others by their code.
+- **Name**: what everybody reads, in the language of the team, for example on the status button of an issue. A status
+  without a name shows its code; a built-in one shows its own text, in the language of the user.
+- **Code**: lower-case letters, digits and `_`, from a letter. It never changes. The columns written by hand on a board,
+  the conditions and the public API use the code, so the table shows it beside the name.
 - **Category**: To do, In progress or Done. Boards, reports and the search group statuses by category: an issue is
   resolved when its status is in the category Done.
 - **Position**: the order of the statuses, from 1.
@@ -33,18 +35,28 @@ Some rules keep a workflow usable:
 
 - the first status, where new issues start, is in the category To do;
 - each category keeps at least one status;
-- a code has the same category in every workflow of the project.
+- a code has the same category in every workflow of the project;
+- a name has at most 60 characters, at least one that can be seen, and no hidden ones;
+- no two statuses of a project read the same, in English or in Italian; capital letters make no difference.
 
-«New status» adds one, last when its position is empty. «Remove» on a status asks where its issues go. They move
-there, each move recorded in their history, and the transitions from or to that status are removed.
+«New status» asks for the name first and adds the status, last when its position is empty. «Edit» changes the name,
+the category and the position. The name belongs to the project: every workflow with that status shows it.
+
+A built-in status can have a name too: «In progress» can become «Under way». That name replaces the text in both
+languages. Empty the name in «Edit» to remove it, and the built-in text comes back in the language of each user.
+
+«Remove» on a status asks where its issues go. They move there, each move recorded in their history, and the
+transitions from or to that status are removed.
 
 ### Transitions
 
-A transition has a code, a status it starts from, and the status it leads to. Its «From status» may be empty: then it
+A transition has a name, a code, a status it starts from, and the status it leads to. The name follows the same rules
+as that of a status, but it may be empty, and two transitions may have the same one. Without a name the table shows
+the code, or the text of a built-in transition in the language of the user. Its «From status» may be empty: then it
 starts from every status. A transition may also have a condition (below).
 
-«New transition» adds one. «Edit» changes its statuses and its condition, and «Remove» takes it away. The issues stay
-where they are.
+«New transition» adds one. «Edit» changes its name, its statuses and its condition, and «Remove» takes it away. The
+issues stay where they are.
 
 ### Conditions
 

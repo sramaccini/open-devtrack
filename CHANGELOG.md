@@ -10,6 +10,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Added
 
+- **Names of statuses and transitions, in the workflow editor** (ADR-38): «New status» and «New transition» ask for a
+  name first, and «Edit» changes or removes it. The tables of the editor show the name with the code beside it, and the
+  lists of statuses show the names ([docs/guide/workflows.md](docs/guide/workflows.md)).
 - **Names of statuses and transitions, in the API** (ADR-38): an admin of a project gives a status or a transition a name
   of at most 60 characters, with the requests that add and change them, and the status button of an issue shows it. A
   project without names shows what it showed before. The new fields are `name` and `label` of the statuses and

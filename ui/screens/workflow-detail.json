@@ -151,6 +151,14 @@
                 },
                 "fields": [
                   {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('projects.status_name', 'Name') }}",
+                    "required": true,
+                    "maxLength": 60,
+                    "tooltip": "{{ t('projects.status_name_help', 'What everybody reads, in the language of the team. Another status of the project cannot show the same') }}"
+                  },
+                  {
                     "name": "code",
                     "type": "text",
                     "label": "{{ t('projects.code', 'Code') }}",
@@ -188,7 +196,7 @@
                         "if": "{{error.status == 400}}",
                         "then": [
                           {
-                            "toast": "{{ t('projects.status_invalid', 'Check the code, the category and the position: the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
+                            "toast": "{{ t('projects.status_invalid', 'Check the name, the code, the category and the position: a name has at most 60 characters, at least one visible and none hidden; the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
                           }
                         ],
                         "else": [
@@ -196,7 +204,7 @@
                             "if": "{{error.status == 409}}",
                             "then": [
                               {
-                                "toast": "{{ t('projects.status_exists', 'The workflow already has a status with this code') }}"
+                                "toast": "{{ t('projects.status_exists', 'The workflow already has a status with this code, or another status of the project already shows this name, in English or in Italian') }}"
                               }
                             ],
                             "else": [
@@ -219,6 +227,9 @@
               "refresh": "statuses"
             },
             {
+              "refresh": "statusOptions"
+            },
+            {
               "refresh": "transitions"
             }
           ]
@@ -235,6 +246,13 @@
                 "submitLabel": "{{ t('projects.add', 'Add') }}",
                 "fields": [
                   {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('projects.transition_name', 'Name') }}",
+                    "maxLength": 60,
+                    "tooltip": "{{ t('projects.name_empty_help', 'Empty: the built-in text, or the code') }}"
+                  },
+                  {
                     "name": "code",
                     "type": "text",
                     "label": "{{ t('projects.code', 'Code') }}",
@@ -250,7 +268,7 @@
                     "lookup": {
                       "source": "statusOptions",
                       "valueField": "code",
-                      "labelField": "code",
+                      "labelField": "label",
                       "minChars": 0
                     }
                   },
@@ -262,7 +280,7 @@
                     "lookup": {
                       "source": "statusOptions",
                       "valueField": "code",
-                      "labelField": "code",
+                      "labelField": "label",
                       "minChars": 0
                     }
                   },
@@ -283,7 +301,7 @@
                         "if": "{{error.status == 400}}",
                         "then": [
                           {
-                            "toast": "{{ t('projects.transition_invalid', 'Check from, to and the condition: two different statuses, the condition in CEL') }}"
+                            "toast": "{{ t('projects.transition_invalid', 'Check the name, from, to and the condition: a name of at most 60 characters, at least one visible and none hidden, two different statuses, the condition in CEL') }}"
                           }
                         ],
                         "else": [
@@ -343,9 +361,12 @@
           "label": "{{ t('projects.position', 'Position') }}"
         },
         {
+          "field": "label",
+          "label": "{{ t('issues.status', 'Status') }}"
+        },
+        {
           "field": "code",
-          "label": "{{ t('issues.status', 'Status') }}",
-          "valueKey": "values.status"
+          "label": "{{ t('projects.code', 'Code') }}"
         },
         {
           "field": "category",
@@ -369,11 +390,19 @@
                 "title": "{{ t('projects.edit_status', 'Edit status') }}",
                 "submitLabel": "{{ t('common.save', 'Save') }}",
                 "initial": {
+                  "name": "{{row.name}}",
                   "category": "{{row.category}}",
                   "position": "{{row.position}}",
                   "version": "{{row.version}}"
                 },
                 "fields": [
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('projects.status_name', 'Name') }}",
+                    "maxLength": 60,
+                    "tooltip": "{{ t('projects.name_empty_help', 'Empty: the built-in text, or the code') }}"
+                  },
                   {
                     "name": "category",
                     "type": "select",
@@ -416,12 +445,22 @@
                             "if": "{{error.status == 400}}",
                             "then": [
                               {
-                                "toast": "{{ t('projects.status_invalid', 'Check the code, the category and the position: the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
+                                "toast": "{{ t('projects.status_invalid', 'Check the name, the code, the category and the position: a name has at most 60 characters, at least one visible and none hidden; the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
                               }
                             ],
                             "else": [
                               {
-                                "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                "if": "{{error.status == 409}}",
+                                "then": [
+                                  {
+                                    "toast": "{{ t('projects.status_name_taken', 'Another status of the project already shows this text, in English or in Italian') }}"
+                                  }
+                                ],
+                                "else": [
+                                  {
+                                    "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -437,6 +476,9 @@
             },
             {
               "refresh": "statuses"
+            },
+            {
+              "refresh": "statusOptions"
             },
             {
               "refresh": "transitions"
@@ -466,7 +508,7 @@
                     "lookup": {
                       "source": "statusOptions",
                       "valueField": "code",
-                      "labelField": "code",
+                      "labelField": "label",
                       "minChars": 0
                     }
                   }
@@ -490,7 +532,7 @@
                             "if": "{{error.status == 400}}",
                             "then": [
                               {
-                                "toast": "{{ t('projects.status_invalid', 'Check the code, the category and the position: the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
+                                "toast": "{{ t('projects.status_invalid', 'Check the name, the code, the category and the position: a name has at most 60 characters, at least one visible and none hidden; the first status is To do, each category keeps a status, a code has the same category in every workflow') }}"
                               }
                             ],
                             "else": [
@@ -511,6 +553,9 @@
             },
             {
               "refresh": "statuses"
+            },
+            {
+              "refresh": "statusOptions"
             },
             {
               "refresh": "transitions"
@@ -534,19 +579,20 @@
       "source": "transitions",
       "columns": [
         {
+          "field": "label",
+          "label": "{{ t('issues.transition', 'Transition') }}"
+        },
+        {
           "field": "code",
-          "label": "{{ t('issues.transition', 'Transition') }}",
-          "valueKey": "values.transition"
+          "label": "{{ t('projects.code', 'Code') }}"
         },
         {
-          "field": "from",
-          "label": "{{ t('projects.from_status', 'From status') }}",
-          "valueKey": "values.status"
+          "field": "fromLabel",
+          "label": "{{ t('projects.from_status', 'From status') }}"
         },
         {
-          "field": "to",
-          "label": "{{ t('issues.to_status', 'To status') }}",
-          "valueKey": "values.status"
+          "field": "toLabel",
+          "label": "{{ t('issues.to_status', 'To status') }}"
         },
         {
           "field": "guard",
@@ -565,12 +611,20 @@
                 "title": "{{ t('projects.edit_transition', 'Edit transition') }}",
                 "submitLabel": "{{ t('common.save', 'Save') }}",
                 "initial": {
+                  "name": "{{row.name}}",
                   "from": "{{row.from}}",
                   "to": "{{row.to}}",
                   "guard": "{{row.guard}}",
                   "version": "{{row.version}}"
                 },
                 "fields": [
+                  {
+                    "name": "name",
+                    "type": "text",
+                    "label": "{{ t('projects.transition_name', 'Name') }}",
+                    "maxLength": 60,
+                    "tooltip": "{{ t('projects.name_empty_help', 'Empty: the built-in text, or the code') }}"
+                  },
                   {
                     "name": "from",
                     "type": "lookup",
@@ -579,7 +633,7 @@
                     "lookup": {
                       "source": "statusOptions",
                       "valueField": "code",
-                      "labelField": "code",
+                      "labelField": "label",
                       "minChars": 0
                     }
                   },
@@ -591,7 +645,7 @@
                     "lookup": {
                       "source": "statusOptions",
                       "valueField": "code",
-                      "labelField": "code",
+                      "labelField": "label",
                       "minChars": 0
                     }
                   },
@@ -623,7 +677,7 @@
                             "if": "{{error.status == 400}}",
                             "then": [
                               {
-                                "toast": "{{ t('projects.transition_invalid', 'Check from, to and the condition: two different statuses, the condition in CEL') }}"
+                                "toast": "{{ t('projects.transition_invalid', 'Check the name, from, to and the condition: a name of at most 60 characters, at least one visible and none hidden, two different statuses, the condition in CEL') }}"
                               }
                             ],
                             "else": [
@@ -657,7 +711,7 @@
           "visibleIf": "{{row._perm.edit}}",
           "onClick": [
             {
-              "confirm": "{{ t('projects.remove_transition_confirm', 'Remove the transition {code}? The issues stay where they are.', {'code': row.code}) }}"
+              "confirm": "{{ t('projects.remove_transition_confirm', 'Remove the transition «{name}»? The issues stay where they are.', {'name': row.label}) }}"
             },
             {
               "call": "removeTransition",

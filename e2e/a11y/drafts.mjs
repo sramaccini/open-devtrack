@@ -2,19 +2,20 @@
 // page, and a change of someone else is never overwritten in silence. Each scenario types in a box, does something else
 // (saves another field, votes, switches field, …) and looks at the box again, in a headless browser, signed in as a user
 // of the development tenants; the someone else is anna.bianchi, with the same password. The group panel looks at the side
-// panel, which stays in view while the page scrolls (JIRA-05). It writes data: it makes its own project, with its own
-// issues, and so refuses any --front that is not on this machine.
+// panel, which stays in view while the page scrolls (JIRA-05). The group names looks at the names of statuses and
+// transitions (JIRA-03, ADR-38): its scenarios change a workflow, so each has a project of its own. It writes data: it
+// makes its own projects, with their issues, and so refuses any --front that is not on this machine.
 //
 //   node e2e/a11y/drafts.mjs --front http://localhost:28090 --user mario.rossi --password … [--only draft-details,switch]
 //
 // One line per scenario: "ok   name: …" when the text is kept, "FAIL name: …" (with the text typed and the text shown)
-// when it is lost, "ERROR name: …" when the scenario could not run (an element not found is an ERROR, never an ok).
-// A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in --only (always), 1 with a
-// FAIL and --strict, else 0: without --strict the script only reports.
+// when it is lost or something else is wrong, "ERROR name: …" when the scenario could not run (an element not found is
+// an ERROR, never an ok). A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in
+// --only (always), 1 with a FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel), separated by commas.
-// --locale (default en-GB; with it-IT the groups conflict, axe and panel), --channel msedge (or chrome) uses a browser
-// installed on the machine instead of the Chromium of Playwright.
+// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel, names),
+// separated by commas. --locale (default en-GB; with it-IT the groups conflict, axe, panel and names), --channel msedge
+// (or chrome) uses a browser installed on the machine instead of the Chromium of Playwright.
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
@@ -96,8 +97,8 @@ async function type(f, text) {
 }
 
 /** Opens the page of an issue and waits until it is drawn and quiet. */
-async function open(page, issue) {
-  await page.goto(`${front}/projects/issue-detail?key=${project}&issue=${issue}`);
+async function open(page, issue, key = project) {
+  await page.goto(`${front}/projects/issue-detail?key=${key}&issue=${issue}`);
   await page.waitForLoadState('networkidle');
   await field(page, 'description').view.waitFor({ timeout: TIMEOUT });
   await field(page, 'priority').view.waitFor({ timeout: TIMEOUT });
@@ -308,6 +309,77 @@ const panel = (name, viewport, run) => ({
 });
 
 const px = Math.round;
+
+// The names of statuses and transitions ---------------------------------------------------------------------------
+
+/** A call of the API that prepares a scenario: its answer, or an error when it is not a success. */
+async function must(api, method, path, body) {
+  const answer = await api(method, path, body);
+  if (answer.status < 200 || answer.status > 299) {
+    throw new Error(`${method} ${path} answered ${answer.status} ${answer.text}`);
+  }
+  return answer.json;
+}
+
+let projects = 0;
+
+/**
+ * A project of its own, whose workflow has one more status, in_review, with the name given or none, and a transition
+ * that leads to it from every status. Gives its key, the id of its workflow and the path of the workflow in the API.
+ */
+async function reviewProject(api, name = 'In review') {
+  projects += 1;
+  const key = `N${Date.now().toString(36).toUpperCase().slice(-7)}${projects.toString(36).toUpperCase()}`;
+  await must(api, 'POST', '/api/projects', { key, name: `Names ${key}` });
+  const workflow = (await must(api, 'GET', `/api/projects/${key}/workflows`))[0].id;
+  const path = `/api/projects/${key}/workflows/${workflow}`;
+  await must(api, 'POST', `${path}/statuses`, { code: 'in_review', category: 'in_progress', ...(name ? { name } : {}) });
+  await must(api, 'POST', `${path}/transitions`, { code: 'review', to: 'in_review' });
+  return { key, workflow, path };
+}
+
+/** The cells of the row of a code, in a table of the workflow editor; null when there is none. */
+async function cells(page, table, code) {
+  const rows = await node(page, table).locator('tbody tr').evaluateAll((all) =>
+    all.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.innerText.trim())));
+  return rows.find((row) => row.includes(code)) ?? null;
+}
+
+/** The row of a code in a table of the workflow editor has these texts, in this order: null, or what it has. */
+async function rowIs(page, table, code, expected) {
+  let row;
+  for (let i = 0; i < 25; i += 1) {
+    row = await cells(page, table, code);
+    if (row && row.join('|').includes(expected.join('|'))) {
+      return null;
+    }
+    await page.waitForTimeout(200);
+  }
+  return `the row of ${code} is ${JSON.stringify(row)}, not ${JSON.stringify(expected)}`;
+}
+
+/** Opens «Edit» on the row of a code and gives the window. */
+async function editRow(page, table, code) {
+  const row = node(page, table).locator('tbody tr').filter({ has: page.getByRole('cell', { name: code, exact: true }) });
+  await row.getByRole('button', { name: texts['common.edit'] }).click({ timeout: TIMEOUT });
+  return page.getByRole('dialog');
+}
+
+const input = (dialog, name) => dialog.locator(`[data-lc-input$="-${name}"] input`).first();
+
+/** Sends the window with its button, checks the answer and gives the body that the page sent. */
+async function submit(page, dialog, button, method, path, status) {
+  const answer = exchange(page, method, path);
+  await dialog.getByRole('button', { name: texts[button], exact: true }).click({ timeout: TIMEOUT });
+  const response = await answer;
+  if (response.status() !== status) {
+    throw new Error(`${method} ${path} answered ${response.status()}, not ${status}`);
+  }
+  if (status < 300) {
+    await dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+  }
+  return response.request().postDataJSON();
+}
 
 // The scenarios ---------------------------------------------------------------------------------------------------
 
@@ -990,6 +1062,89 @@ const scenarios = [
     await customer.notice.waitFor({ timeout: TIMEOUT });
     return axe(page, 'the notice open in a panel that scrolls');
   }),
+
+  // The names in the workflow editor (JIRA-03): what the page sends, what the tables show, what the issue shows
+  {
+    name: 'names-editor',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, workflow, path } = await reviewProject(api);
+      const { version } = (await must(api, 'GET', `${path}/statuses`))[0];
+      await must(api, 'PUT', `${path}/statuses/in_progress`, { name: 'Under way', version });
+      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
+      await page.waitForLoadState('networkidle');
+      const problems = [];
+      const see = async (...row) => problems.push(...[await rowIs(page, ...row)].filter(Boolean));
+      const status = (code) => texts[`values.status.${code}`];
+
+      // A cleared name is sent as an empty text: left out or null it would change nothing (ADR-38, point 6)
+      await see('status-table', 'in_progress', ['Under way', 'in_progress']);
+      let dialog = await editRow(page, 'status-table', 'in_progress');
+      await input(dialog, 'name').fill('');
+      const cleared = await submit(page, dialog, 'common.save', 'PUT', `${path}/statuses/in_progress`, 200);
+      if (cleared.name !== '') {
+        return { ok: false, text: `a cleared name is not sent as an empty text: the page sent ${JSON.stringify(cleared)}` };
+      }
+      await see('status-table', 'in_progress', [status('in_progress'), 'in_progress']);
+
+      // A new status and a new transition, with their names
+      await page.getByRole('button', { name: texts['projects.add_status'] }).click({ timeout: TIMEOUT });
+      await input(dialog, 'name').fill('In testing');
+      await input(dialog, 'code').fill('in_test');
+      await submit(page, dialog, 'projects.add', 'POST', `${path}/statuses`, 201);
+      await see('status-table', 'in_test', ['In testing', 'in_test']);
+      await page.getByRole('button', { name: texts['projects.add_transition'] }).click({ timeout: TIMEOUT });
+      await input(dialog, 'name').fill('Send to testing');
+      await input(dialog, 'code').fill('test');
+      await dialog.locator('[data-lc-input$="-to"] nz-select').click({ timeout: TIMEOUT });
+      await page.locator('.ant-select-item-option[title="In testing"]').click({ timeout: TIMEOUT });
+      const added = await submit(page, dialog, 'projects.add', 'POST', `${path}/transitions`, 201);
+      if (added.to !== 'in_test') {
+        problems.push(`the new transition leads to ${JSON.stringify(added.to)}, not to the code`);
+      }
+      await see('workflow-table', 'test', ['Send to testing', 'test', '', 'In testing']);
+
+      // The name of a transition is cleared in the same way
+      await page.reload();
+      await page.waitForLoadState('networkidle');
+      dialog = await editRow(page, 'workflow-table', 'test');
+      await input(dialog, 'name').fill('');
+      const unnamed = await submit(page, dialog, 'common.save', 'PUT', `${path}/transitions/test`, 200);
+      if (unnamed.name !== '') {
+        problems.push(`the cleared name of a transition is sent as ${JSON.stringify(unnamed.name)}`);
+      }
+      await see('workflow-table', 'test', ['test', 'test', '', 'In testing']);
+
+      // A name that another status shows is refused, in words
+      dialog = await editRow(page, 'status-table', 'done');
+      await input(dialog, 'name').fill('in TESTING');
+      await submit(page, dialog, 'common.save', 'PUT', `${path}/statuses/done`, 409);
+      await page.getByText(texts['projects.status_name_taken']).first().waitFor({ timeout: TIMEOUT });
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+
+      // Opened and saved as it is, a built-in status keeps its translation and gets no name
+      dialog = await editRow(page, 'status-table', 'todo');
+      const before = await input(dialog, 'name').inputValue();
+      await submit(page, dialog, 'common.save', 'PUT', `${path}/statuses/todo`, 200);
+      await see('status-table', 'todo', [status('todo'), 'todo']);
+      const { name } = (await must(api, 'GET', `${path}/statuses`)).find((s) => s.code === 'todo');
+      if (before !== '' || name !== null) {
+        problems.push(`To do opened with the name ${JSON.stringify(before)} and has now ${JSON.stringify(name)}`);
+      }
+
+      // The status button of an issue shows the name given in the editor
+      const issue = await must(api, 'POST', `/api/projects/${key}/issues`, { summary: 'A named status', type: 'task' });
+      await must(api, 'POST', `/api/issues/${issue.key}/transitions`, { transition: 'test', version: issue.version });
+      await open(page, issue.key, key);
+      const button = (await statusButton(page).innerText()).trim();
+      if (button !== 'In testing') {
+        problems.push(`the status button reads ${JSON.stringify(button)}`);
+      }
+      return verdict('names in the workflow editor', problems,
+        `given, refused, kept and read on the issue; the cleared name was sent as ${JSON.stringify(cleared)}`);
+    },
+  },
 ];
 
 // What it does ----------------------------------------------------------------------------------------------------
@@ -1095,7 +1250,7 @@ try {
     let page;
     let zoomed;
     try {
-      const issue = await issueFor(scenario.name);
+      const issue = scenario.group === 'names' ? null : await issueFor(scenario.name);
       const { scale, ...viewport } = scenario.viewport ?? { width: 1280, height: 800 };
       if (scale) {
         // The zoom of the browser: fewer pixels for the page, each drawn larger, in the same session

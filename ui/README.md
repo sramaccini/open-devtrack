@@ -186,16 +186,20 @@ npx --yes @logicwarez/quadrava-cli@0.43.0 assets add odt-brand.zip ui
 
 ## Workflow
 
-The Workflows tab of `project-detail` (ADR-20, B) lists the workflows of the project (name, default, the issue
-types each one serves, how many statuses and transitions), with New workflow above the table (a copy of the
-default), Open and Remove (only a workflow that serves no type, not the default). `workflow-detail` (params
-`key`, `workflow`; data sources `workflows/*`) shows one: its name and the issue types it serves (read-only for the
-default, which serves the types no other workflow maps), saved together; then a table of the statuses (position,
-status, category, how many issues of its types) and one of the transitions (from, to, condition), with New status and
-New transition among the buttons and Edit and Remove on each row, for an admin of the project (ADR-20, A). Removing a status asks where its issues go (a
-lookup on the statuses). The rows carry the version of the workflow: a change made on an older copy answers 412 and
-the screen says so. Statuses and transitions outside the catalogues are shown by their code (`values.status.*`,
-`values.transition.*` translate only the built-in ones); categories are `values.category.*`.
+The Workflows tab of `project-detail` (ADR-20, B) lists the workflows of the project (name, default, the issue types
+each one serves, how many statuses and transitions), with New workflow above the table (a copy of the default), Open
+and Remove (only a workflow that serves no type, not the default). `workflow-detail` (params `key`, `workflow`; data
+sources `workflows/*`) shows one: its name and the issue types it serves (read-only for the default, which serves the
+types no other workflow maps), saved together; then a table of the statuses (position, label, code, category, how many
+issues of its types) and one of the transitions (label, code, from, to, condition), with New status and New transition
+among the buttons and Edit and Remove on each row, for an admin of the project (ADR-20, A). Removing a status asks
+where its issues go (a lookup on the statuses). The rows carry the version of the workflow: a change made on an older
+copy answers 412 and the screen says so. The text of a status or a transition is the `label` of the back end (the name
+given by an admin, else the built-in text in the language of the user, else the code: ADR-38), so the tables have no
+`valueKey` on it, and the code has a column of its own; the lookups show the label and send the code. New and Edit
+have the field `name`: it starts from the `name` of the row, never from its label, so a built-in text is not saved as
+a name, and a cleared one is sent as an empty text, which removes it. A name already shown by another status answers
+409. Categories are `values.category.*`.
 
 ## Boards and backlog
 
