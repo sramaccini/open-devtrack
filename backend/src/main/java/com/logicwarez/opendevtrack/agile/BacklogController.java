@@ -112,10 +112,14 @@ class BacklogController {
         if (!column.equals(BACKLOG) && !open.containsKey(column)) {
             return Problems.badRequest("No sprint not completed with this id in the project");
         }
+        boolean placed = present(request.beforeId()) || present(request.afterId());
+        if (placed) {
+            // Before the sprint writes the row: a save of the points takes the lock first, then the row
+            planRepository.lock(scope.get().projectId());
+        }
         PlanEntity plan = plans.plan(issue.get().id(), scope.get().projectId());
         SprintEntity to = open.get(column);
         boolean replanned = !Objects.equals(plan.sprintId(), to == null ? null : to.id());
-        boolean placed = present(request.beforeId()) || present(request.afterId());
         if (replanned && !scope.get().can(Scopes.SPRINTS)) {
             return Problems.forbidden("Only a developer or an admin of the project plans the sprints");
         }

@@ -10,9 +10,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.Objects;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** The plan of an issue (ADR-15): its place in the order of the project, its sprint (none: the backlog), its points. */
+/**
+ * The plan of an issue (ADR-15): its place in the order of the project, its sprint (none: the backlog), its points. An
+ * update writes only the columns that changed: a move that read the row before a save of the points does not write the
+ * old points, and their version, over the new ones.
+ */
 @Entity
+@DynamicUpdate
 @Table(schema = "odt_agile", name = "issue_plan")
 class PlanEntity {
 

@@ -96,9 +96,12 @@ class Plans {
     PlanEntity plan(UUID issueId, UUID projectId) {
         return plans.findById(issueId).orElseGet(() -> {
             plans.lock(projectId);
-            PlanEntity created = plans.save(new PlanEntity(issueId, projectId, Rank.after(plans.last(projectId).orElse(null))));
-            planned(created);
-            return created;
+            // Someone else may have made it while this transaction waited for the lock
+            return plans.findById(issueId).orElseGet(() -> {
+                PlanEntity created = plans.save(new PlanEntity(issueId, projectId, Rank.after(plans.last(projectId).orElse(null))));
+                planned(created);
+                return created;
+            });
         });
     }
 

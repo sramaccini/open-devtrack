@@ -622,6 +622,62 @@ class AgileApiTest {
         }
     }
 
+    @Test
+    void aMoveThatReadThePlanKeepsThePointsSavedMeanwhile() throws Exception {
+        assertThat(moveWhilePointsAreSaved("{\"to\":\"bottom\"}")).isEqualTo(200);
+        assertPointsSaved();
+    }
+
+    @Test
+    void aMoveToASprintBetweenTwoCardsWaitsForThePointsSavedMeanwhile() throws Exception {
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), luisa).content("{}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        assertThat(moveWhilePointsAreSaved("{\"column\":\"" + sprint + "\",\"beforeId\":\"ODT-3\"}")).isEqualTo(200);
+        assertPointsSaved();
+        assertThat(JsonPath.<String>read(plan("ODT-1", paola), "$.sprint")).isEqualTo("ODT Sprint 1");
+    }
+
+    @Test
+    void aMoveOfAnIssueWithoutAPlanKeepsThePointsSavedMeanwhile() throws Exception {
+        jdbc.update("DELETE FROM odt_agile.issue_plan");
+        assertThat(moveWhilePointsAreSaved("{\"to\":\"bottom\"}")).isEqualTo(200);
+        assertPointsSaved();
+    }
+
+    /**
+     * Moves ODT-1 while its first points, 8, are being saved, made to overlap on purpose: the test holds the lock of the
+     * project, as the save of the points does, until the move waits for it, then writes the points and commits.
+     */
+    private int moveWhilePointsAreSaved(String move) throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        UUID project = jdbc.queryForObject("SELECT id FROM odt_project.project WHERE project_key = 'ODT'", UUID.class);
+        UUID issue = jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE summary = 'One'", UUID.class);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Integer> moved = transactions.execute(status -> {
+                planRepository.lock(project);
+                Future<Integer> one = pool.submit(() -> mvc.perform(
+                                as(post("/api/projects/ODT/backlog/cards/ODT-1/move"), luisa).content(move))
+                        .andReturn().getResponse().getStatus());
+                awaitWaiting(1);
+                PlanEntity plan = planRepository.findById(issue).orElseGet(() -> new PlanEntity(issue, project, Rank.after(null)));
+                plan.points(8);
+                planRepository.saveAndFlush(plan);
+                return one;
+            });
+            return moved.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+            TestInfrastructure.awaitListeners(jdbc);
+        }
+    }
+
+    private void assertPointsSaved() throws Exception {
+        String after = plan("ODT-1", paola);
+        assertThat(JsonPath.<Integer>read(after, "$.points")).isEqualTo(8);
+        assertThat(JsonPath.<Integer>read(after, "$.version")).isEqualTo(1);
+    }
+
     /** Waits until {@code count} sessions wait for the advisory lock that this connection holds; fails after 10 seconds. */
     private void awaitWaiting(int count) {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
