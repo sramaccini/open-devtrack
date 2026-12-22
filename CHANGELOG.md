@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.25] - 2026-12-22
+
 ### Fixed
 
 - **Story points saved while someone else moves the issue**: a move in the backlog or to a sprint at the same moment no
@@ -17,6 +19,12 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Spring Boot 4.1.4** (was 4.1.2), with Tomcat 11.0.30 (was 11.0.27), which fixes CVE-2026-118028. The flaw is in the
   rewrite valve of Tomcat, which OpenDevTrack does not configure.
+
+### Upgrading
+
+From 1.0.0-rc.24: put the digest of the new image in `.env`, then `./odt.sh up`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). Only the back end changes; the Quadrava runtime stays
+at 0.43.0, there are no migrations, and the search documents need no rebuild.
 
 ## [1.0.0-rc.24] - 2026-12-21
 
