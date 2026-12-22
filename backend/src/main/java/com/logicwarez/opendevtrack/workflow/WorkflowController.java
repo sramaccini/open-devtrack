@@ -454,7 +454,7 @@ class WorkflowController {
     /**
      * The form of a name, already trimmed (null for none): its length in characters, not in code units, and nothing that
      * breaks a line or that nobody sees, as what turns the text around it or makes two names look the same. The two
-     * joiners pass: some scripts and many emoji need them.
+     * joiners pass, since some scripts and many emoji need them, but not alone: a name shows at least one character.
      */
     private static Optional<ResponseEntity<?>> wrongName(String name) {
         if (name == null) {
@@ -462,6 +462,9 @@ class WorkflowController {
         }
         if (name.codePointCount(0, name.length()) > MAX_NAME) {
             return Optional.of(Problems.badRequest("A name is at most " + MAX_NAME + " characters"));
+        }
+        if (name.codePoints().allMatch(c -> Character.isSpaceChar(c) || Character.isWhitespace(c) || joiner(c))) {
+            return Optional.of(Problems.badRequest("A name has at least one visible character"));
         }
         return name.codePoints().anyMatch(WorkflowController::hidden)
                 ? Optional.of(Problems.badRequest("A name has no control, bidirectional or zero-width characters"))
@@ -471,7 +474,11 @@ class WorkflowController {
     private static boolean hidden(int c) {
         int type = Character.getType(c);
         return Character.isISOControl(c) || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
-                || (type == Character.FORMAT && c != ZERO_WIDTH_NON_JOINER && c != ZERO_WIDTH_JOINER);
+                || (type == Character.FORMAT && !joiner(c));
+    }
+
+    private static boolean joiner(int c) {
+        return c == ZERO_WIDTH_NON_JOINER || c == ZERO_WIDTH_JOINER;
     }
 
     /**

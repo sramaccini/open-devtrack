@@ -306,9 +306,10 @@ class WorkflowEditApiTest {
     void aNameIsTrimmedAndHasNoHiddenCharacters() throws Exception {
         call(post(STATUSES), "{\"code\":\"in_review\",\"category\":\"in_progress\"}", 201);
         rename("in_review", "  In review  ").andExpect(status().isOk()).andExpect(jsonPath("$.name").value("In review"));
-        // Too long, a line feed, a line separator, and what nobody sees: right to left, zero-width space, byte order mark.
+        // Too long, a line feed, a line separator, and what nobody sees: right to left, zero-width space, byte order mark;
+        // and a name that shows nothing.
         for (String wrong : List.of("x".repeat(61), "In\\nreview", "In\\u2028review", "In \\u202Eweiver", "In\\u200B review",
-                "In\\uFEFF review")) {
+                "In\\uFEFF review", "\\u200D", "\\u00A0\\u200C\\u00A0")) {
             rename("in_review", wrong).andExpect(status().isBadRequest());
         }
         call(post(STATUSES), "{\"code\":\"qa\",\"name\":\"" + "x".repeat(61) + "\",\"category\":\"in_progress\"}", 400);
