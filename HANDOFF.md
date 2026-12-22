@@ -277,6 +277,10 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      (`sticky`, Q75, #102), story points no longer overwritten; migration V66. Image @sha256:fadda645… with its signature
      verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc24.bak, log
      /root/upgrade-rc24.log); `watch.sh` ok.
+   - `v1.0.0-rc.25` tagged on eab51e8: story points kept when someone else moves the issue (e2d2ea3), Spring Boot 4.1.4
+     with Tomcat 11.0.30 (CVE-2026-118028, #105); no migrations. Image @sha256:2a13a818… with its signature verified by
+     cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc25.bak, log /root/upgrade-rc25.log);
+     `watch.sh` ok. Open from the checks of the issue page: #104, #106 (lock order, possible 500), #107.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
