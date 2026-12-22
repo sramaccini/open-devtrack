@@ -989,6 +989,9 @@
           "code" : {
             "type" : "string"
           },
+          "name" : {
+            "type" : "string"
+          },
           "position" : {
             "type" : "integer",
             "format" : "int32"
@@ -1126,6 +1129,9 @@
             "type" : "string"
           },
           "guard" : {
+            "type" : "string"
+          },
+          "name" : {
             "type" : "string"
           },
           "to" : {

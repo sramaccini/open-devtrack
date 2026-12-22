@@ -55,6 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -656,6 +657,8 @@ class IssueController {
         IssueEntity issue = found.get().issue();
         return workflows.graph(issue.projectId(), issue.type().value())
                 .<ResponseEntity<?>>map(g -> ResponseEntity.ok(new IssueWorkflow(g.name(), issue.status(),
+                        workflows.labels(List.of(issue.projectId()), LocaleContextHolder.getLocale())
+                                .status(issue.projectId(), issue.status()),
                         categories(issue).get(issue.status()),
                         g.statuses().stream().map(s -> new IssueWorkflowStatus(s.code(), s.category())).toList(),
                         g.transitions().stream().map(t -> new IssueWorkflowTransition(t.code(), t.from(), t.to())).toList())))

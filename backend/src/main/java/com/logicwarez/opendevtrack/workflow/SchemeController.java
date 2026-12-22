@@ -43,7 +43,9 @@ import org.springframework.web.bind.annotation.RestController;
  * The workflows of a project and the types of issue each one serves (ADR-20, B), edited by an admin of the project. A
  * new workflow is a copy of the default one; a type that no workflow maps follows the default. When a type moves to
  * another workflow, its issues in a status that workflow lacks move to its first status of the same category (else to
- * its first status), recorded in their history. A workflow is removed when it is not the default and serves no type.
+ * its first status), recorded in their history. A workflow is removed when it is not the default and serves no type. The
+ * changes go one at a time with those of {@link WorkflowController}, which reads and changes all the workflows of a
+ * project.
  */
 @RestController
 @Transactional(readOnly = true)
@@ -113,7 +115,10 @@ class SchemeController {
                 .orElseGet(() -> Problems.notFound(WorkflowController.NO_WORKFLOW));
     }
 
-    /** A copy of the default workflow, with its statuses and transitions, under a new name; it serves no type yet. */
+    /**
+     * A copy of the default workflow, with its statuses and transitions and the names of these, under a new name; it
+     * serves no type yet. The names of the statuses are of the project: nothing to copy.
+     */
     @ApiDoc(value = "Adds a workflow, a copy of the default",
             answer = WorkflowView.class, status = 201, project = "odt.project.edit")
     @PostMapping(WORKFLOWS)
@@ -126,6 +131,7 @@ class SchemeController {
         if (!canEdit(project.get())) {
             return Problems.forbidden(WorkflowController.NOT_ADMIN);
         }
+        workflowRepository.lock(project.get().id());
         Optional<WorkflowEntity> source = workflows.workflow(project.get().id());
         if (source.isEmpty()) {
             return Problems.notFound("The project has no workflow");
@@ -145,6 +151,7 @@ class SchemeController {
             TransitionEntity t = from.get(i);
             TransitionEntity c = new TransitionEntity(copy.id(), t.code(), t.fromStatus(), t.toStatus(), i);
             c.guard(t.guardCel());
+            c.name(t.name());
             transitions.save(c);
         }
         workflowRepository.flush();
@@ -168,6 +175,7 @@ class SchemeController {
         if (!canEdit(project.get())) {
             return Problems.forbidden(WorkflowController.NOT_ADMIN);
         }
+        workflowRepository.lock(project.get().id());
         Optional<WorkflowEntity> found = workflowRepository.findByIdAndProjectId(workflow, project.get().id());
         if (found.isEmpty()) {
             return Problems.notFound(WorkflowController.NO_WORKFLOW);
@@ -218,6 +226,7 @@ class SchemeController {
         if (!canEdit(project.get())) {
             return Problems.forbidden(WorkflowController.NOT_ADMIN);
         }
+        workflowRepository.lock(project.get().id());
         Optional<WorkflowEntity> found = workflowRepository.findByIdAndProjectId(workflow, project.get().id());
         if (found.isEmpty()) {
             return Problems.notFound(WorkflowController.NO_WORKFLOW);

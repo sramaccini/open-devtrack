@@ -8,6 +8,20 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Names of statuses and transitions, in the API** (ADR-38): an admin of a project gives a status or a transition a name
+  of at most 60 characters, with the requests that add and change them, and the status button of an issue shows it. A
+  project without names shows what it showed before. The new fields are `name` and `label` of the statuses and
+  transitions of a workflow, `fromLabel` and `toLabel` of its transitions, `statusLabel` of the workflow of an issue, and
+  `name` in the requests ([docs/api.md](docs/api.md)); nothing is removed. There is a new migration, `V67`, with the table
+  `status_name` and the column `name` of the transitions; it changes no data.
+
+### Fixed
+
+- **Two admins who edit two workflows of a project at the same moment**: the changes now go one after the other, so the
+  same status can no longer end up in two different categories.
+
 ## [1.0.0-rc.25] - 2026-12-22
 
 ### Fixed

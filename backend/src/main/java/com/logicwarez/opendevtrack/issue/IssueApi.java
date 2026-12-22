@@ -96,12 +96,12 @@ final class IssueApi {
     }
 
     /**
-     * The workflow an issue follows, to draw it: its name, the status of the issue and its category, the statuses in
-     * order with their category, and every transition ({@code from} null when it starts from any status), without their
-     * guards.
+     * The workflow an issue follows, to draw it: its name, the status of the issue, the text to show for it
+     * ({@code statusLabel}, ADR-38) and its category, the statuses in order with their category, and every transition
+     * ({@code from} null when it starts from any status), without their guards.
      */
-    record IssueWorkflow(String name, String status, String category, List<IssueWorkflowStatus> statuses,
-                         List<IssueWorkflowTransition> transitions) {
+    record IssueWorkflow(String name, String status, String statusLabel, String category,
+                         List<IssueWorkflowStatus> statuses, List<IssueWorkflowTransition> transitions) {
     }
 
     record IssueWorkflowStatus(String code, String category) {

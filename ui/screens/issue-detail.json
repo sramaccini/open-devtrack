@@ -1230,7 +1230,7 @@
                 {
                   "id": "issue-status",
                   "type": "menuButton",
-                  "label": "{{ has(data.workflow) ? (data.workflow.status == 'todo' ? t('values.status.todo', 'To do') : data.workflow.status == 'in_progress' ? t('values.status.in_progress', 'In progress') : data.workflow.status == 'done' ? t('values.status.done', 'Done') : data.workflow.status) : '…' }}",
+                  "label": "{{ has(data.workflow) ? data.workflow.statusLabel : '…' }}",
                   "tone": "{{ has(data.workflow) ? (data.workflow.category == 'done' ? 'success' : data.workflow.category == 'in_progress' ? 'primary' : 'neutral') : 'neutral' }}",
                   "items": [
                     {

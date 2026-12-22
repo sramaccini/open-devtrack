@@ -7,9 +7,11 @@ package com.logicwarez.opendevtrack.workflow;
 import com.logicwarez.opendevtrack.shared.Conditions;
 import com.logicwarez.opendevtrack.shared.IssueStatuses;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * from a status, and whether one of them can run, in the workflow of the type of the issue (the scheme of the project,
  * else its default workflow). The module issue keeps the status; here only the map of its fields is seen. The project
  * permissions given are those of the user ({@code odt.issue.transition} is needed for any transition), and the guards
- * see them through {@code can()}.
+ * see them through {@code can()}. What a status or a transition is called is decided here too ({@link #labels}).
  */
 @Service
 @Transactional(readOnly = true)
@@ -37,15 +39,17 @@ public class Workflows {
     private final WorkflowRepository workflows;
     private final SchemeRepository schemes;
     private final StatusRepository statuses;
+    private final StatusNameRepository names;
     private final TransitionRepository transitions;
     private final IssueStatuses issues;
     private final Conditions guards;
 
     Workflows(WorkflowRepository workflows, SchemeRepository schemes, StatusRepository statuses,
-              TransitionRepository transitions, IssueStatuses issues, Conditions guards) {
+              StatusNameRepository names, TransitionRepository transitions, IssueStatuses issues, Conditions guards) {
         this.workflows = workflows;
         this.schemes = schemes;
         this.statuses = statuses;
+        this.names = names;
         this.transitions = transitions;
         this.issues = issues;
         this.guards = guards;
@@ -54,8 +58,8 @@ public class Workflows {
     public record Status(String code, String category, int position) {
     }
 
-    /** A transition; {@code from} is null when it is allowed from every status. */
-    public record Transition(String code, String from, String to) {
+    /** A transition; {@code from} is null when it is allowed from every status, {@code name} when it has none. */
+    public record Transition(String code, String from, String to, String name) {
     }
 
     /** A workflow as a graph: its statuses in order and its transitions, without their guards. */
@@ -80,6 +84,19 @@ public class Workflows {
             }
         }
         return List.copyOf(all.values());
+    }
+
+    /**
+     * What to show for the statuses of these projects, and for transitions, in the language (ADR-38). The names are read
+     * here, with one query: a list asks once for all its rows.
+     */
+    public Labels labels(Collection<UUID> projectIds, Locale locale) {
+        Map<UUID, Map<String, String>> byProject = new HashMap<>();
+        if (!projectIds.isEmpty()) {
+            names.findByProjectIdIn(projectIds).forEach(n ->
+                    byProject.computeIfAbsent(n.projectId(), p -> new HashMap<>()).put(n.code(), n.name()));
+        }
+        return new Labels(byProject, locale);
     }
 
     /** The statuses of the workflow of the type in the project. */
@@ -203,6 +220,6 @@ public class Workflows {
     }
 
     private static Transition transition(TransitionEntity t) {
-        return new Transition(t.code(), t.fromStatus(), t.toStatus());
+        return new Transition(t.code(), t.fromStatus(), t.toStatus(), t.name());
     }
 }

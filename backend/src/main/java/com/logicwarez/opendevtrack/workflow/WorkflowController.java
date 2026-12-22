@@ -21,9 +21,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -46,7 +48,9 @@ import org.springframework.web.bind.annotation.RestController;
  * same category in every workflow of the project. The first status is in the category {@code todo} and each category
  * keeps at least one status; a status is removed by moving the issues that follow the workflow to another one (through
  * {@link IssueStatuses}), with the transitions from or to it. Every change but an addition carries the version of the
- * workflow (412 when it changed meanwhile). A guard is checked when it is saved: a CEL error is a 400.
+ * workflow (412 when it changed meanwhile). A guard is checked when it is saved: a CEL error is a 400. A status and a
+ * transition may have a name (ADR-38), that of a status shared by the workflows of the project; {@code label} is what to
+ * show. The changes to the workflows of a project go one at a time ({@link WorkflowRepository#lock}).
  */
 @RestController
 @Transactional(readOnly = true)
@@ -57,6 +61,9 @@ class WorkflowController {
     static final String NO_WORKFLOW = "Workflow not found";
     static final String NOT_ADMIN = "Only an admin of the project changes its workflows";
     private static final Pattern CODE = Pattern.compile("^[a-z][a-z0-9_]{0,49}$");
+    private static final int MAX_NAME = 60;
+    private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
+    private static final int ZERO_WIDTH_JOINER = 0x200D;
     private static final List<String> CATEGORIES = List.of("todo", "in_progress", "done");
     private static final String DEFAULT = "/api/projects/{key}/workflow";
     private static final String ONE = "/api/projects/{key}/workflows/{workflow}";
@@ -65,6 +72,7 @@ class WorkflowController {
     private final Workflows workflows;
     private final WorkflowRepository workflowRepository;
     private final StatusRepository statuses;
+    private final StatusNameRepository names;
     private final TransitionRepository transitions;
     private final IssueStatuses issues;
     private final Conditions guards;
@@ -73,12 +81,13 @@ class WorkflowController {
     private final AdminLog log;
 
     WorkflowController(Projects projects, Workflows workflows, WorkflowRepository workflowRepository,
-                       StatusRepository statuses, TransitionRepository transitions, IssueStatuses issues,
-                       Conditions guards, ProjectAccess access, CurrentUser user, AdminLog log) {
+                       StatusRepository statuses, StatusNameRepository names, TransitionRepository transitions,
+                       IssueStatuses issues, Conditions guards, ProjectAccess access, CurrentUser user, AdminLog log) {
         this.projects = projects;
         this.workflows = workflows;
         this.workflowRepository = workflowRepository;
         this.statuses = statuses;
+        this.names = names;
         this.transitions = transitions;
         this.issues = issues;
         this.guards = guards;
@@ -88,26 +97,32 @@ class WorkflowController {
     }
 
     /**
-     * A status; the position counts from 1, {@code issues} is how many issues that follow the workflow are in it now.
+     * A status; {@code name} is what an admin wrote, or null, and {@code label} the text to show in the language of the
+     * request. The position counts from 1, {@code issues} is how many issues that follow the workflow are in it now.
      */
-    record StatusView(String code, String category, int position, long issues, long version,
+    record StatusView(String code, String name, String label, String category, int position, long issues, long version,
                       @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
-    record WorkflowTransitionView(String code, String from, String to, String guard, long version,
-                          @JsonProperty("_perm") Map<String, Boolean> perm) {
+    /** A transition, with its name and what to show as in {@link StatusView}; from is null for every status. */
+    record WorkflowTransitionView(String code, String name, String label, String from, String fromLabel, String to,
+                                  String toLabel, String guard, long version,
+                                  @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
-    /** A new status (code, category, position: last when empty) or a change of one (category, position, version). */
-    record StatusRequest(String code, String category, Integer position, Long version) {
+    /**
+     * A new status (code, name, category, position: last when empty) or a change of one (name, category, position,
+     * version). The name left out stays as it is, an empty one is removed.
+     */
+    record StatusRequest(String code, String name, String category, Integer position, Long version) {
     }
 
     /** The removal of a status: where its issues go. */
     record RemoveRequest(String moveTo, Long version) {
     }
 
-    /** A transition: from empty for every status, guard empty for none. */
-    record WorkflowTransitionRequest(String code, String from, String to, String guard, Long version) {
+    /** A transition: from empty for every status, guard empty for none, the name as in {@link StatusRequest}. */
+    record WorkflowTransitionRequest(String code, String name, String from, String to, String guard, Long version) {
     }
 
     record StatusRemoved(String code, String movedTo, int moved) {
@@ -117,7 +132,7 @@ class WorkflowController {
     private record Editing(ProjectRef project, WorkflowEntity workflow, ResponseEntity<?> problem) {
     }
 
-    /** The statuses in their order; with {@code q}, those whose code holds it (the lookups of the screens). */
+    /** The statuses in their order; with {@code q}, those whose code or label holds it (the lookups of the screens). */
     @ApiDoc(value = "The statuses of the default workflow, or of one",
             answer = StatusView.class, list = true, project = "odt.issue.browse")
     @GetMapping({DEFAULT + "/statuses", ONE + "/statuses"})
@@ -133,9 +148,11 @@ class WorkflowController {
         }
         boolean edit = canEdit(project.get());
         List<String> types = workflows.types(w.get());
+        Labels labels = labels(project.get());
         return ResponseEntity.ok(statuses.findByWorkflowIdOrderByPosition(w.get().id()).stream()
-                .filter(s -> q == null || s.code().contains(q.strip().toLowerCase(Locale.ROOT)))
-                .map(s -> view(project.get(), w.get(), types, s, edit)).toList());
+                .filter(s -> q == null || s.code().contains(lower(q.strip()))
+                        || lower(labels.status(project.get().id(), s.code())).contains(lower(q.strip())))
+                .map(s -> view(project.get(), w.get(), types, s, labels, edit)).toList());
     }
 
     @ApiDoc(value = "The transitions of the default workflow, or of one",
@@ -151,13 +168,15 @@ class WorkflowController {
             return workflow == null ? ResponseEntity.ok(List.of()) : Problems.notFound(NO_WORKFLOW);
         }
         boolean edit = canEdit(project.get());
+        Labels labels = labels(project.get());
         return ResponseEntity.ok(transitions.findByWorkflowIdOrderByPosition(w.get().id()).stream()
-                .map(t -> view(w.get(), t, edit)).toList());
+                .map(t -> view(w.get(), t, labels, edit)).toList());
     }
 
-    /** What the audit log keeps of a transition: code, from (null for every status), to and guard. */
+    /** What the audit log keeps of a transition: code, name, from (null for every status), to and guard. */
     private static Map<String, Object> logged(TransitionEntity t) {
-        return values("transition", t.code(), "from", t.fromStatus(), "to", t.toStatus(), "guard", t.guardCel());
+        return values("transition", t.code(), "name", t.name(), "from", t.fromStatus(), "to", t.toStatus(),
+                "guard", t.guardCel());
     }
 
     @ApiDoc(value = "Adds a status", answer = StatusView.class, status = 201, project = "odt.project.edit")
@@ -189,6 +208,12 @@ class WorkflowController {
         if (at < 1 || at > all.size() + 1) {
             return Problems.badRequest("The position is from 1 to " + (all.size() + 1));
         }
+        String was = labels(editing.project()).statusName(w.projectId(), code);
+        String name = request.name() == null ? was : blank(request.name());
+        Optional<ResponseEntity<?>> refused = wrongName(name).or(() -> taken(editing.project(), code, name));
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         StatusEntity status = new StatusEntity(w.id(), code, request.category(), at - 1);
         all.add(at - 1, status);
         Optional<String> wrong = wrong(all);
@@ -197,14 +222,15 @@ class WorkflowController {
         }
         number(all);
         statuses.saveAll(all);
+        rename(w, code, was, name);
         log.project(editing.project().id(), "workflow.status_added", w.name(), null,
-                values("status", code, "category", status.category(), "position", at));
+                values("status", code, "name", name, "category", status.category(), "position", at));
         List<String> types = workflows.types(w);
         return saved(w, () -> ResponseEntity.status(HttpStatus.CREATED)
-                .body(view(editing.project(), w, types, status, true)));
+                .body(view(editing.project(), w, types, status, labels(editing.project()), true)));
     }
 
-    /** The category or the position of a status; the code never changes. */
+    /** The name, the category or the position of a status; the code never changes. */
     @ApiDoc(value = "Changes a status", answer = StatusView.class, project = "odt.project.edit")
     @PutMapping({DEFAULT + "/statuses/{code}", ONE + "/statuses/{code}"})
     @Transactional
@@ -233,7 +259,15 @@ class WorkflowController {
         if (at < 1 || at > all.size()) {
             return Problems.badRequest("The position is from 1 to " + all.size());
         }
-        var before = values("status", code, "category", status.category(), "position", all.indexOf(status) + 1);
+        String was = labels(editing.project()).statusName(w.projectId(), code);
+        String name = request.name() == null ? was : blank(request.name());
+        if (!Objects.equals(was, name)) {
+            Optional<ResponseEntity<?>> refused = wrongName(name).or(() -> taken(editing.project(), code, name));
+            if (refused.isPresent()) {
+                return refused.get();
+            }
+        }
+        var before = values("status", code, "name", was, "category", status.category(), "position", all.indexOf(status) + 1);
         status.category(category);
         all.remove(status);
         all.add(at - 1, status);
@@ -243,10 +277,12 @@ class WorkflowController {
         }
         number(all);
         statuses.saveAll(all);
+        rename(w, code, was, name);
         log.project(editing.project().id(), "workflow.status_changed", w.name(), before,
-                values("status", code, "category", category, "position", at));
+                values("status", code, "name", name, "category", category, "position", at));
         List<String> types = workflows.types(w);
-        return saved(w, () -> ResponseEntity.ok(view(editing.project(), w, types, status, true)));
+        return saved(w, () -> ResponseEntity.ok(
+                view(editing.project(), w, types, status, labels(editing.project()), true)));
     }
 
     /** Removes a status: the issues that follow the workflow move to {@code moveTo}, the transitions from or to it go. */
@@ -306,18 +342,19 @@ class WorkflowController {
         if (all.stream().anyMatch(t -> t.code().equals(code))) {
             return Problems.conflict("The workflow already has a transition with this code");
         }
-        Optional<ResponseEntity<?>> invalid = invalid(w, request);
+        Optional<ResponseEntity<?>> invalid = invalid(w, request).or(() -> wrongName(blank(request.name())));
         if (invalid.isPresent()) {
             return invalid.get();
         }
         TransitionEntity t = new TransitionEntity(w.id(), code, blank(request.from()), request.to(), all.size());
         t.guard(blank(request.guard()));
+        t.name(blank(request.name()));
         transitions.save(t);
         log.project(editing.project().id(), "workflow.transition_added", w.name(), null, logged(t));
-        return saved(w, () -> ResponseEntity.status(HttpStatus.CREATED).body(view(w, t, true)));
+        return saved(w, () -> ResponseEntity.status(HttpStatus.CREATED).body(view(w, t, labels(editing.project()), true)));
     }
 
-    /** From, to and guard of a transition; the code never changes. */
+    /** Name, from, to and guard of a transition; the code never changes. */
     @ApiDoc(value = "Changes a transition", answer = WorkflowTransitionView.class, project = "odt.project.edit")
     @PutMapping({DEFAULT + "/transitions/{code}", ONE + "/transitions/{code}"})
     @Transactional
@@ -332,16 +369,19 @@ class WorkflowController {
         if (found.isEmpty()) {
             return Problems.notFound("Transition not found");
         }
-        Optional<ResponseEntity<?>> invalid = invalid(w, request);
+        Optional<ResponseEntity<?>> invalid = invalid(w, request).or(() -> wrongName(blank(request.name())));
         if (invalid.isPresent()) {
             return invalid.get();
         }
         TransitionEntity t = found.get();
         var before = logged(t);
         t.change(blank(request.from()), request.to(), blank(request.guard()));
+        if (request.name() != null) {
+            t.name(blank(request.name()));
+        }
         transitions.save(t);
         log.project(editing.project().id(), "workflow.transition_changed", w.name(), before, logged(t));
-        return saved(w, () -> ResponseEntity.ok(view(w, t, true)));
+        return saved(w, () -> ResponseEntity.ok(view(w, t, labels(editing.project()), true)));
     }
 
     @ApiDoc(value = "Removes a transition", status = 204, project = "odt.project.edit")
@@ -371,7 +411,11 @@ class WorkflowController {
                 : workflowRepository.findByIdAndProjectId(workflow, project.id());
     }
 
-    /** The project, the workflow and the right to edit it; the version when the change needs it (or gives it). */
+    /**
+     * The project, the workflow and the right to edit it; the version when the change needs it (or gives it). The lock
+     * of the project is taken after the right, so that only its admins hold it, and before anything is read of the
+     * workflows: each change sees what the one before it left.
+     */
     private Editing editing(String key, UUID workflow, Long version, boolean versionNeeded) {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
@@ -380,6 +424,7 @@ class WorkflowController {
         if (!canEdit(project.get())) {
             return new Editing(null, null, Problems.forbidden(NOT_ADMIN));
         }
+        workflowRepository.lock(project.get().id());
         Optional<WorkflowEntity> w = find(project.get(), workflow);
         if (w.isEmpty()) {
             return new Editing(null, null, Problems.notFound(workflow == null ? "The project has no workflow" : NO_WORKFLOW));
@@ -404,6 +449,80 @@ class WorkflowController {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The form of a name, already trimmed (null for none): its length in characters, not in code units, and nothing that
+     * breaks a line or that nobody sees, as what turns the text around it or makes two names look the same. The two
+     * joiners pass: some scripts and many emoji need them.
+     */
+    private static Optional<ResponseEntity<?>> wrongName(String name) {
+        if (name == null) {
+            return Optional.empty();
+        }
+        if (name.codePointCount(0, name.length()) > MAX_NAME) {
+            return Optional.of(Problems.badRequest("A name is at most " + MAX_NAME + " characters"));
+        }
+        return name.codePoints().anyMatch(WorkflowController::hidden)
+                ? Optional.of(Problems.badRequest("A name has no control, bidirectional or zero-width characters"))
+                : Optional.empty();
+    }
+
+    private static boolean hidden(int c) {
+        int type = Character.getType(c);
+        return Character.isISOControl(c) || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
+                || (type == Character.FORMAT && c != ZERO_WIDTH_NON_JOINER && c != ZERO_WIDTH_JOINER);
+    }
+
+    /**
+     * No two statuses present in the project show the same text, in English or in Italian, ignoring case, when at least
+     * one of them has a name: checked for a name given or removed, and for a status added, with the name it had before.
+     */
+    private Optional<ResponseEntity<?>> taken(ProjectRef project, String code, String name) {
+        Labels here = labels(project);
+        List<Workflows.Status> all = workflows.statuses(project.id());
+        for (Locale language : Labels.LANGUAGES) {
+            Labels labels = here.in(language);
+            String shown = labels.status(code, name);
+            for (Workflows.Status other : all) {
+                if (!other.code().equals(code) && (name != null || labels.statusName(project.id(), other.code()) != null)
+                        && lower(labels.status(project.id(), other.code())).equals(lower(shown))) {
+                    return Optional.of(Problems.conflict("Another status of the project is already shown as " + shown));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String lower(String text) {
+        return text.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Writes the name of a status when it changes. The other workflows of the project with that status change with it, so
+     * their version moves on too: a change made on an older copy of any of them is a 412.
+     */
+    private void rename(WorkflowEntity w, String code, String was, String name) {
+        if (Objects.equals(was, name)) {
+            return;
+        }
+        if (name == null) {
+            names.deleteById(new StatusNameEntity.Key(w.projectId(), code));
+        } else {
+            names.save(new StatusNameEntity(w.projectId(), code, name));
+        }
+        Instant now = Instant.now();
+        for (WorkflowEntity other : workflowRepository.findByProjectIdOrderByIsDefaultDescIdAsc(w.projectId())) {
+            if (!other.id().equals(w.id()) && statuses.findByWorkflowIdOrderByPosition(other.id()).stream()
+                    .anyMatch(s -> s.code().equals(code))) {
+                other.changed(now);
+            }
+        }
+    }
+
+    /** What to show, in the language of the request. */
+    private Labels labels(ProjectRef project) {
+        return workflows.labels(List.of(project.id()), LocaleContextHolder.getLocale());
     }
 
     /** From (empty for every status) and to are statuses of the workflow, not the same; the guard is CEL. */
@@ -470,13 +589,17 @@ class WorkflowController {
         return answer;
     }
 
-    private StatusView view(ProjectRef project, WorkflowEntity w, List<String> types, StatusEntity s, boolean edit) {
-        return new StatusView(s.code(), s.category(), s.position() + 1, issues.count(project.id(), types, s.code()),
-                w.version(), Map.of("edit", edit));
+    private StatusView view(ProjectRef project, WorkflowEntity w, List<String> types, StatusEntity s, Labels labels,
+                            boolean edit) {
+        return new StatusView(s.code(), labels.statusName(project.id(), s.code()), labels.status(project.id(), s.code()),
+                s.category(), s.position() + 1, issues.count(project.id(), types, s.code()), w.version(),
+                Map.of("edit", edit));
     }
 
-    private static WorkflowTransitionView view(WorkflowEntity w, TransitionEntity t, boolean edit) {
-        return new WorkflowTransitionView(t.code(), t.fromStatus(), t.toStatus(), t.guardCel(), w.version(), Map.of("edit", edit));
+    private static WorkflowTransitionView view(WorkflowEntity w, TransitionEntity t, Labels labels, boolean edit) {
+        return new WorkflowTransitionView(t.code(), t.name(), labels.transition(t.code(), t.name()), t.fromStatus(),
+                t.fromStatus() == null ? null : labels.status(w.projectId(), t.fromStatus()), t.toStatus(),
+                labels.status(w.projectId(), t.toStatus()), t.guardCel(), w.version(), Map.of("edit", edit));
     }
 
     private static String blank(String value) {

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 interface WorkflowRepository extends JpaRepository<WorkflowEntity, UUID> {
 
@@ -17,4 +18,13 @@ interface WorkflowRepository extends JpaRepository<WorkflowEntity, UUID> {
     Optional<WorkflowEntity> findByProjectIdAndIsDefaultTrue(UUID projectId);
 
     Optional<WorkflowEntity> findByIdAndProjectId(UUID id, UUID projectId);
+
+    /**
+     * One change at a time to the workflows of a project, until the end of the transaction. Taken before the workflow
+     * and the names are read: two admins may edit two different workflows, with no row in common, and the rules look at
+     * all of them (one category and one name per code).
+     */
+    @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended('workflow:' || CAST(:projectId AS text), 0)) AS text)",
+            nativeQuery = true)
+    String lock(UUID projectId);
 }

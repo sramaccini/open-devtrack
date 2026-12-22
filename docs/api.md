@@ -120,7 +120,24 @@ backlog, `GET /api/projects/{key}/epics?q=` lists the epics not done with `done`
 and `POST /api/projects/{key}/epic` with `{"issues": ["WEB-2", "WEB-3"], "epic": "WEB-1"}` (no `epic` to take
 them out) sets the epic of up to 100 stories, tasks and bugs, all or none, answering `changed`. `POST /api/issues/{key}/transitions` with `{"transition": "start", "version": 7}`. `GET /api/issues/{key}/workflow` gives
 the whole workflow the issue follows, to draw it: its name, the status of the issue, the statuses with their category and
-every transition with `from` (absent when it starts from any status) and `to`, without the guards.
+every transition with `from` (absent when it starts from any status) and `to`, without the guards. `statusLabel` is the
+text to show for the status of the issue.
+
+A status and a transition of a workflow may have a name (ADR-38), given by an admin of the project with the requests of
+`/api/projects/{key}/workflow` and `/api/projects/{key}/workflows/{id}` (`/statuses`, `/transitions`). They answer
+`name`, what the admin wrote or null, and `label`, the text to show: the name, else the text of a built-in one in the
+language of the request (`Accept-Language`), else the code; a transition has `fromLabel` and `toLabel` too. The code
+never changes and is what every request takes: `label` and `statusLabel` are only to be shown.
+
+- In a change, `name` left out changes nothing and an empty one removes it.
+- The name of a status is of the project: every workflow with that status shows it, and a status removed and added again
+  has it back. That of a transition is of its workflow, and a new workflow copies those of the default one.
+- **400**: more than 60 characters after trimming, or a control, bidirectional or zero-width character (the joiners
+  U+200C and U+200D are accepted).
+- **409**: another status of the project shows the same text, in English or in Italian, ignoring case. Two transitions
+  may have the same name.
+- **412**: an old `version`. A rename of a status raises the version of every workflow of the project that has it, so
+  read them again after one.
 
 ## Lists and the search
 

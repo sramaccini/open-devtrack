@@ -20,6 +20,10 @@ class TransitionEntity {
 
     private UUID workflowId;
     private String code;
+
+    /** What the project calls it (ADR-38), or null; two transitions may share a name. */
+    private String name;
+
     private String fromStatus;
     private String toStatus;
     private String guardCel;
@@ -42,6 +46,10 @@ class TransitionEntity {
         this.guardCel = guardCel;
     }
 
+    void name(String name) {
+        this.name = name;
+    }
+
     void position(int position) {
         this.position = position;
     }
@@ -52,6 +60,10 @@ class TransitionEntity {
 
     String code() {
         return code;
+    }
+
+    String name() {
+        return name;
     }
 
     String fromStatus() {

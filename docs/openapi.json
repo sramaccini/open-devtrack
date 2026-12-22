@@ -10040,6 +10040,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "statuses" : {
             "type" : "array",
             "items" : {
@@ -11324,6 +11327,9 @@
           "code" : {
             "type" : "string"
           },
+          "name" : {
+            "type" : "string"
+          },
           "position" : {
             "type" : "integer",
             "format" : "int32"
@@ -11352,6 +11358,12 @@
           "issues" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
           },
           "position" : {
             "type" : "integer",
@@ -11727,6 +11739,9 @@
           "guard" : {
             "type" : "string"
           },
+          "name" : {
+            "type" : "string"
+          },
           "to" : {
             "type" : "string"
           },
@@ -11751,10 +11766,22 @@
           "from" : {
             "type" : "string"
           },
+          "fromLabel" : {
+            "type" : "string"
+          },
           "guard" : {
             "type" : "string"
           },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
           "to" : {
+            "type" : "string"
+          },
+          "toLabel" : {
             "type" : "string"
           },
           "version" : {

@@ -239,4 +239,57 @@ class WorkflowSchemeApiTest {
         call(put(WORKFLOWS + "/" + fallback), "{\"name\":\"Standard\",\"version\":" + version(fallback) + "}", 200);
         mvc.perform(as(get(WORKFLOWS), luisa)).andExpect(jsonPath("$[0].name").value("Standard"));
     }
+
+    private void rename(String status, String name, int version, int expected) throws Exception {
+        call(put(status), "{\"name\":\"" + name + "\",\"version\":" + version + "}", expected);
+    }
+
+    @Test
+    void aCopyHasTheNamesOfTheDefault() throws Exception {
+        String fallback = JsonPath.read(read(get(WORKFLOWS)), "$[0].id");
+        rename(WORKFLOWS + "/" + fallback + "/statuses/in_progress", "Doing", version(fallback), 200);
+        call(put(WORKFLOWS + "/" + fallback + "/transitions/start"),
+                "{\"name\":\"Take it\",\"from\":\"todo\",\"to\":\"in_progress\",\"version\":" + version(fallback) + "}", 200);
+        String bugs = add("Bugs");
+        mvc.perform(as(get(WORKFLOWS + "/" + bugs + "/transitions"), luisa))
+                .andExpect(jsonPath("$[*].label").value(contains("Take it", "Finish", "Reopen")))
+                .andExpect(jsonPath("$[0].toLabel").value("Doing"))
+                .andExpect(jsonPath("$[1].name").isEmpty());
+        mvc.perform(as(get(WORKFLOWS + "/" + bugs + "/statuses"), luisa))
+                .andExpect(jsonPath("$[*].label").value(contains("To do", "Doing", "Done")));
+        // The name of a status is of the project: one row, whatever its workflows. That of a transition is of its workflow.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_workflow.status_name n JOIN odt_project.project p "
+                + "ON p.id = n.project_id WHERE p.project_key = 'ODT'", Integer.class)).isEqualTo(1);
+        call(put(WORKFLOWS + "/" + bugs + "/transitions/start"),
+                "{\"name\":\"\",\"from\":\"todo\",\"to\":\"in_progress\",\"version\":" + version(bugs) + "}", 200);
+        mvc.perform(as(get(WORKFLOWS + "/" + fallback + "/transitions"), luisa)).andExpect(jsonPath("$[0].name").value("Take it"));
+    }
+
+    @Test
+    void aRenameChangesEveryWorkflowWithTheStatus() throws Exception {
+        String fallback = JsonPath.read(read(get(WORKFLOWS)), "$[0].id");
+        String bugs = add("Bugs");
+        String without = add("Tasks");
+        String statuses = WORKFLOWS + "/" + without + "/statuses";
+        call(post(statuses), "{\"code\":\"doing\",\"category\":\"in_progress\"}", 201);
+        call(post(statuses + "/in_progress/remove"), "{\"moveTo\":\"doing\",\"version\":" + version(without) + "}", 200);
+
+        String named = WORKFLOWS + "/" + fallback + "/statuses/in_progress";
+        String copied = WORKFLOWS + "/" + bugs + "/statuses/in_progress";
+        int before = version(bugs);
+        int other = version(without);
+        rename(named, "Under way", version(fallback), 200);
+        assertThat(version(bugs)).isEqualTo(before + 1);
+        assertThat(version(without)).isEqualTo(other);
+        rename(copied, "Mine", before, 412);
+        call(put(copied), "{\"position\":3,\"version\":" + before + "}", 412);
+        // The name that is there already changes no other workflow.
+        rename(named, "Under way", version(fallback), 200);
+        assertThat(version(bugs)).isEqualTo(before + 1);
+        // From the copy, on its version of now: the default changes too.
+        int first = version(fallback);
+        rename(copied, "", before + 1, 200);
+        assertThat(version(fallback)).isEqualTo(first + 1);
+        mvc.perform(as(get(WORKFLOWS + "/" + fallback + "/statuses"), luisa)).andExpect(jsonPath("$[1].label").value("In progress"));
+    }
 }
