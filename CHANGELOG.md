@@ -13,6 +13,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Story points saved while someone else moves the issue**: a move in the backlog or to a sprint at the same moment no
   longer puts the old points back, and a move to a sprint between two cards no longer fails with a 500.
 
+### Security
+
+- **Spring Boot 4.1.4** (was 4.1.2), with Tomcat 11.0.30 (was 11.0.27), which fixes CVE-2026-118028. The flaw is in the
+  rewrite valve of Tomcat, which OpenDevTrack does not configure.
+
 ## [1.0.0-rc.24] - 2026-12-21
 
 ### Added
