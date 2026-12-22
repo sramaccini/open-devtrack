@@ -12,16 +12,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Requests and answers of {@link IssueController}. */
+/**
+ * Requests and answers of {@link IssueController}. A status or a transition is its code, the value to send back in a
+ * request; {@code statusLabel}, {@code label} and {@code toLabel} are only to be shown, in the language of the request
+ * (ADR-38).
+ */
 final class IssueApi {
 
     private IssueApi() {
     }
 
     /** A row of the issue list; {@code overdue} when past its due date and not done (ADR-19). */
-    record IssueRow(String key, long number, String type, String summary, String status, String priority,
-                    String assignee, LocalDate dueOn, String overdue, List<String> labels, Instant updatedAt,
-                    boolean flagged) {
+    record IssueRow(String key, long number, String type, String summary, String status, String statusLabel,
+                    String priority, String assignee, LocalDate dueOn, String overdue, List<String> labels,
+                    Instant updatedAt, boolean flagged) {
     }
 
     /** A label already used in a project, for the suggestions of the tags field of Quadrava (request Q5). */
@@ -29,7 +33,7 @@ final class IssueApi {
     }
 
     record IssueView(String key, String project, long number, String type, String summary, String description,
-                     String status, String priority, String assignee, String reporter, LocalDate dueOn,
+                     String status, String statusLabel, String priority, String assignee, String reporter, LocalDate dueOn,
                      LocalDate startOn, String reviewer, List<String> labels, Map<String, Object> custom, Instant createdAt, Instant updatedAt, long version, boolean watching,
                      boolean flagged, long votes, boolean voted, ParentView parent, String parentKey,
                      String originalEstimate, Integer originalEstimateMinutes, String remainingEstimate,
@@ -48,7 +52,7 @@ final class IssueApi {
      * The parent of an issue (ADR-28): an epic, or the issue of a subtask; {@code parentKey} in the issue is its key alone,
      * as a field of a form.
      */
-    record ParentView(String key, String summary, String type, String status) {
+    record ParentView(String key, String summary, String type, String status, String statusLabel) {
     }
 
     /**
@@ -63,10 +67,10 @@ final class IssueApi {
 
     /**
      * An epic not done, for the panel of the backlog (ADR-28): {@code done} and {@code total} of its issues, and
-     * {@code progress} as «3/5».
+     * {@code progress} as «3/5». {@code label} is the key with the summary, {@code statusLabel} the text of the status.
      */
-    record EpicRow(String key, String summary, String label, String status, String category, int done, int total,
-                   String progress) {
+    record EpicRow(String key, String summary, String label, String status, String statusLabel, String category,
+                   int done, int total, String progress) {
     }
 
     /** Issues of a project to put in {@code epic}, or out of their epic without it. */
@@ -81,15 +85,17 @@ final class IssueApi {
     record ParentCandidate(String key, String label) {
     }
 
-    record ChildRow(String key, String type, String summary, String status, String category, String priority,
-                    String assignee) {
+    record ChildRow(String key, String type, String summary, String status, String statusLabel, String category,
+                    String priority, String assignee) {
     }
 
     /**
-     * A transition that can run now: its code, the status it leads to and its category (todo, in_progress, done), and the
-     * version of the issue to send back.
+     * A transition that can run now: its code, the name that the project gave it, or null, and the text to show for it
+     * ({@code label}); the status it leads to, the text to show for that ({@code toLabel}) and its category (todo,
+     * in_progress, done); the version of the issue to send back.
      */
-    record TransitionView(String code, String to, String category, long version) {
+    record TransitionView(String code, String name, String label, String to, String toLabel, String category,
+                          long version) {
     }
 
     record TransitionRequest(String transition, Long version) {
@@ -98,16 +104,17 @@ final class IssueApi {
     /**
      * The workflow an issue follows, to draw it: its name, the status of the issue, the text to show for it
      * ({@code statusLabel}, ADR-38) and its category, the statuses in order with their category, and every transition
-     * ({@code from} null when it starts from any status), without their guards.
+     * ({@code from} null when it starts from any status), without their guards. Statuses and transitions have the
+     * {@code name} that the project gave them, or null, and the text to show ({@code label}).
      */
     record IssueWorkflow(String name, String status, String statusLabel, String category,
                          List<IssueWorkflowStatus> statuses, List<IssueWorkflowTransition> transitions) {
     }
 
-    record IssueWorkflowStatus(String code, String category) {
+    record IssueWorkflowStatus(String code, String name, String label, String category) {
     }
 
-    record IssueWorkflowTransition(String code, String from, String to) {
+    record IssueWorkflowTransition(String code, String name, String label, String from, String to) {
     }
 
     /**

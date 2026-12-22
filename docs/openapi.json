@@ -9179,6 +9179,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },
@@ -9564,6 +9567,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },
@@ -9892,6 +9898,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },
@@ -9992,6 +10001,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },
@@ -10065,6 +10077,12 @@
           },
           "code" : {
             "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
           }
         }
       },
@@ -10075,6 +10093,12 @@
             "type" : "string"
           },
           "from" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
             "type" : "string"
           },
           "to" : {
@@ -10329,6 +10353,9 @@
               "type" : "boolean"
             }
           },
+          "category" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -10349,6 +10376,9 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          },
+          "statusLabel" : {
             "type" : "string"
           },
           "summary" : {
@@ -10554,6 +10584,9 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          },
+          "statusLabel" : {
             "type" : "string"
           },
           "summary" : {
@@ -11502,7 +11535,16 @@
           "code" : {
             "type" : "string"
           },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
           "to" : {
+            "type" : "string"
+          },
+          "toLabel" : {
             "type" : "string"
           },
           "version" : {

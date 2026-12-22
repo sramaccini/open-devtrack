@@ -23,7 +23,8 @@ report.
 
 `e2e/a11y/drafts.mjs`, also part of `check`, runs the same rules on the issue page in use: with editors open and with the
 notice of a value changed by someone else, also in the side panel while it scrolls by itself, in English and in Italian. It
-also goes through that panel with Tab and Shift+Tab: the focused element is never under its fixed first row.
+also goes through that panel with Tab and Shift+Tab: the focused element is never under its fixed first row. The group
+`names` runs the rules with the menu of the status button open and with the workflow window open, in both languages.
 
 ```bash
 e2e/authz/run.sh up

@@ -18,12 +18,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +71,9 @@ class IssueApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    EntityManagerFactory entities;
+
     MockMvc mvc;
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -95,6 +102,20 @@ class IssueApiTest {
                 .andExpect(status().isOk());
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"paola\",\"role\":\"viewer\"}"))
                 .andExpect(status().isOk());
+    }
+
+    /** How many times the names of the statuses are read while the request runs. */
+    private long readsOfTheNames(MockHttpServletRequestBuilder request) throws Exception {
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(request).andExpect(status().isOk());
+            return Arrays.stream(statistics.getQueries()).filter(q -> q.contains("StatusNameEntity"))
+                    .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     private void createFirst() throws Exception {
@@ -132,6 +153,42 @@ class IssueApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value("With **two** tenants"))
                 .andExpect(jsonPath("$._perm.edit").value(false));
+    }
+
+    @Test
+    void theStatusComesWithWhatToShow() throws Exception {
+        mvc.perform(as(post("/api/projects/ODT/issues"), luisa).header("Accept-Language", "it").content("{\"summary\":\"Board\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("todo"))
+                .andExpect(jsonPath("$.statusLabel").value("Da fare"));
+        mvc.perform(as(get("/api/issues/ODT-1"), paola).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$.statusLabel").value("To do"));
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/todo"), mario).content("{\"name\":\"Backlog\",\"version\":0}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(patch("/api/issues/ODT-1"), luisa).header("Accept-Language", "it").content("{\"summary\":\"Boards\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("todo"))
+                .andExpect(jsonPath("$.statusLabel").value("Backlog"));
+        mvc.perform(as(get("/api/projects/ODT/issues"), paola))
+                .andExpect(jsonPath("$[0].status").value("todo"))
+                .andExpect(jsonPath("$[0].statusLabel").value("Backlog"));
+        // The answer of a transition has the text of the new status.
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), luisa).header("Accept-Language", "it")
+                        .content("{\"transition\":\"start\",\"version\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("in_progress"))
+                .andExpect(jsonPath("$.statusLabel").value("In corso"));
+    }
+
+    @Test
+    void aListReadsTheNamesOnce() throws Exception {
+        for (int rows : List.of(2, 6)) {
+            while (jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class) < rows) {
+                mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("{\"summary\":\"One more\"}"))
+                        .andExpect(status().isCreated());
+            }
+            assertThat(readsOfTheNames(as(get("/api/projects/ODT/issues"), luisa))).as("%s issues", rows).isEqualTo(1);
+        }
     }
 
     @Test

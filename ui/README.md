@@ -78,7 +78,11 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   `popover` under «…» for the optional comment. Buttons are icon-only unless a text is
   asked for; the label stays as the accessible name and the tooltip. The status is a `menuButton` (Quadrava
   0.23.0, Q39) on the data source `workflow`: its items are the transitions (a badge of the status they lead to,
-  toned by its category) and «View workflow», a `view` step with a `graph` of the workflow. Content and Details are two
+  toned by its category) and «View workflow», a `view` step with a `graph` of the workflow. The texts come from the API
+  (ADR-38), without a `valueKey`, which would win over the name of a built-in status: an item has `toLabel` as its badge
+  and `name` as its text, not `label`, so the menu of a project that names no transition shows the badges alone. The nodes
+  and the edges of the graph have `label`; the edges start without it (`edgeLabels: false`), as a large workflow is hard to
+  read with every name on. Content and Details are two
   forms on the same `issue`, saved by `saveContent` (the values in `form`) and `saveDetails`: each sends its own fields and takes the
   others from `data.issue`, so that a save never empties the other box.
 - **Project page**: `project-detail` has the tabs General (the form, its buttons and those of the permission scheme

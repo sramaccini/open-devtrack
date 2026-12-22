@@ -15,6 +15,8 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +30,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -67,9 +70,11 @@ class LinkController {
     private final CurrentUser user;
     private final ApplicationEventPublisher events;
     private final LinkTypes types;
+    private final Workflows workflows;
 
     LinkController(IssueRepository issues, IssueLinkRepository links, Issues finder, Projects projects,
-                   ProjectAccess access, CurrentUser user, ApplicationEventPublisher events, LinkTypes types) {
+                   ProjectAccess access, CurrentUser user, ApplicationEventPublisher events, LinkTypes types,
+                   Workflows workflows) {
         this.issues = issues;
         this.links = links;
         this.finder = finder;
@@ -78,14 +83,16 @@ class LinkController {
         this.user = user;
         this.events = events;
         this.types = types;
+        this.workflows = workflows;
     }
 
     /**
      * A link as one of its issues reads it: the relation, its type and end ({@code outward} at the {@code from} end),
-     * what it reads ({@code label}), and the issue at the other end.
+     * what it reads ({@code label}), and the issue at the other end, with the text to show for its status in its own
+     * project ({@code statusLabel}, ADR-38) and the category of that status.
      */
     record LinkView(UUID id, String relation, String type, boolean outward, String label, String key, String project, String summary, String status,
-                    @JsonProperty("_perm") Map<String, Boolean> perm) {
+                    String statusLabel, String category, @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
     record LinkRequest(String relation, String issue) {
@@ -112,14 +119,21 @@ class LinkController {
         Map<UUID, IssueEntity> others = issues.findByIdIn(all.stream().map(l -> l.other(id)).distinct().toList()).stream()
                 .filter(o -> finder.visible(o.projectId(), o))
                 .collect(Collectors.toMap(IssueEntity::id, Function.identity()));
-        Map<UUID, Optional<ProjectRef>> visible = new HashMap<>();
+        // Only of the projects that the user sees: nothing of the others is read, not even what they call a status.
+        Map<UUID, ProjectRef> visible = new HashMap<>();
+        others.values().stream().map(IssueEntity::projectId).distinct()
+                .forEach(p -> browsable(p).ifPresent(project -> visible.put(p, project)));
+        Labels labels = workflows.labels(visible.keySet(), LocaleContextHolder.getLocale());
+        Map<UUID, Map<String, String>> categories = new HashMap<>();
+        visible.keySet().forEach(p -> categories.put(p, categories(p)));
         boolean edit = permissions.contains("odt.issue.edit");
         return ResponseEntity.ok(all.stream()
                 .filter(l -> others.containsKey(l.other(id)) && byCode.containsKey(l.type()))
-                .flatMap(l -> {
+                .filter(l -> visible.containsKey(others.get(l.other(id)).projectId()))
+                .map(l -> {
                     IssueEntity other = others.get(l.other(id));
-                    return visible.computeIfAbsent(other.projectId(), this::browsable).stream()
-                            .map(p -> view(l, byCode.get(l.type()), id, key(p, other), p.key(), other, edit));
+                    return view(l, byCode.get(l.type()), id, visible.get(other.projectId()), other, labels,
+                            categories.get(other.projectId()), edit);
                 })
                 .toList());
     }
@@ -192,7 +206,9 @@ class LinkController {
         changed(issue, key, now, null, LinkTypes.relation(type, from.equals(issue.id())) + " " + otherKey);
         changed(other, otherKey, now, null, LinkTypes.relation(type, from.equals(other.id())) + " " + key);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(view(link, type, issue.id(), otherKey, target.get().project().key(), other, true));
+                .body(view(link, type, issue.id(), target.get().project(), other,
+                        workflows.labels(List.of(other.projectId()), LocaleContextHolder.getLocale()),
+                        categories(other.projectId()), true));
     }
 
     @ApiDoc(value = "Removes a link", status = 204, project = "odt.issue.edit")
@@ -224,11 +240,19 @@ class LinkController {
         return ResponseEntity.noContent().build();
     }
 
-    private LinkView view(IssueLinkEntity link, LinkTypeEntity type, UUID issueId, String otherKey, String project,
-                          IssueEntity other, boolean delete) {
+    private LinkView view(IssueLinkEntity link, LinkTypeEntity type, UUID issueId, ProjectRef project, IssueEntity other,
+                          Labels labels, Map<String, String> categories, boolean delete) {
         boolean outward = link.fromId().equals(issueId);
         return new LinkView(link.id(), LinkTypes.relation(type, outward), type.code(), outward, types.label(type, outward),
-                otherKey, project, other.summary(), other.status(), Map.of("delete", delete));
+                key(project, other), project.key(), other.summary(), other.status(),
+                labels.status(other.projectId(), other.status()), categories.getOrDefault(other.status(), "todo"),
+                Map.of("delete", delete));
+    }
+
+    /** The category of each status of the project, by code. */
+    private Map<String, String> categories(UUID projectId) {
+        return workflows.statuses(projectId).stream()
+                .collect(Collectors.toMap(Workflows.Status::code, Workflows.Status::category));
     }
 
     private Map<String, LinkTypeEntity> byCode(String tenantId) {

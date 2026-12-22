@@ -129,6 +129,12 @@ A status and a transition of a workflow may have a name (ADR-38), given by an ad
 language of the request (`Accept-Language`), else the code; a transition has `fromLabel` and `toLabel` too. The code
 never changes and is what every request takes: `label` and `statusLabel` are only to be shown.
 
+The answers about issues have the same texts beside the codes, in the language of `Accept-Language`: `statusLabel` beside
+`status` in an issue, its `parent`, its children, its links (with the `category` of the status, and the names of the
+project of the linked issue), the list of a project and the epics. A transition of an issue has `name`, `label` and
+`toLabel`, the text for the status it leads to; the statuses and the transitions of `GET /api/issues/{key}/workflow` have
+`name` and `label`.
+
 - In a change, `name` left out changes nothing and an empty one removes it.
 - The name of a status is of the project: every workflow with that status shows it, and a status removed and added again
   has it back. That of a transition is of its workflow, and a new workflow copies those of the default one.

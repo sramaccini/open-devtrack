@@ -37,6 +37,7 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import com.logicwarez.opendevtrack.workflow.Workflows.Decision;
 import java.time.Clock;
@@ -161,11 +162,12 @@ class IssueController {
         String text = q == null || q.isBlank() ? null : "%" + q.strip().toLowerCase(Locale.ROOT) + "%";
         Map<String, String> categories = new HashMap<>();
         workflows.statuses(project.get().id()).forEach(s -> categories.put(s.code(), s.category()));
+        Labels labels = labels(project.get().id());
         LocalDate today = LocalDate.now(clock);
         List<IssueRow> rows = issues.search(project.get().id(), blankToNull(status), who, text, Limit.of(MAX_LIST)).stream()
                 .filter(finder.visibleIn(project.get().id()))
                 .map(i -> new IssueRow(key(project.get(), i), i.number(), i.type().value(), i.summary(), i.status(),
-                        i.priority().value(), i.assignee(), i.dueOn(),
+                        labels.status(i.projectId(), i.status()), i.priority().value(), i.assignee(), i.dueOn(),
                         overdue(i.dueOn(), categories.get(i.status()), today) ? "overdue" : null, i.labels(), i.updatedAt(),
                         i.flagged()))
                 .toList();
@@ -545,6 +547,7 @@ class IssueController {
         ProjectRef project = found.get().project();
         IssueEntity issue = found.get().issue();
         Map<String, String> categories = categories(issue);
+        Labels labels = labels(project.id());
         Map<String, Integer> progress = new LinkedHashMap<>();
         progress.put("todo", 0);
         progress.put("in_progress", 0);
@@ -553,8 +556,8 @@ class IssueController {
                 .filter(finder.visibleIn(project.id())).map(c -> {
             String category = categories.getOrDefault(c.status(), "todo");
             progress.merge(category, 1, Integer::sum);
-            return new ChildRow(key(project, c), c.type().value(), c.summary(), c.status(), category,
-                    c.priority().value(), c.assignee());
+            return new ChildRow(key(project, c), c.type().value(), c.summary(), c.status(),
+                    labels.status(project.id(), c.status()), category, c.priority().value(), c.assignee());
         }).toList();
         return ResponseEntity.ok(new Children(rows, progress, progress.get("done"), rows.size(), childType(issue),
                 String.join(", ", rows.stream().map(ChildRow::key).toList())));
@@ -637,9 +640,11 @@ class IssueController {
         }
         IssueEntity issue = found.get().issue();
         Map<String, String> categories = categories(issue);
+        Labels labels = labels(issue.projectId());
         return ResponseEntity.ok(workflows.available(issue.projectId(), issue.type().value(), issue.status(),
                 guardInput(found.get()), userInput(), permissions).stream()
-                .map(t -> new TransitionView(t.code(), t.to(), categories.get(t.to()), issue.version())).toList());
+                .map(t -> new TransitionView(t.code(), t.name(), labels.transition(t.code(), t.name()), t.to(),
+                        labels.status(issue.projectId(), t.to()), categories.get(t.to()), issue.version())).toList());
     }
 
     /** The workflow the issue follows (the one its scheme gives to its type), to draw it; 404 in a project without one. */
@@ -655,14 +660,22 @@ class IssueController {
             return Problems.forbidden(NOT_A_MEMBER);
         }
         IssueEntity issue = found.get().issue();
-        return workflows.graph(issue.projectId(), issue.type().value())
+        UUID projectId = issue.projectId();
+        Labels labels = labels(projectId);
+        return workflows.graph(projectId, issue.type().value())
                 .<ResponseEntity<?>>map(g -> ResponseEntity.ok(new IssueWorkflow(g.name(), issue.status(),
-                        workflows.labels(List.of(issue.projectId()), LocaleContextHolder.getLocale())
-                                .status(issue.projectId(), issue.status()),
-                        categories(issue).get(issue.status()),
-                        g.statuses().stream().map(s -> new IssueWorkflowStatus(s.code(), s.category())).toList(),
-                        g.transitions().stream().map(t -> new IssueWorkflowTransition(t.code(), t.from(), t.to())).toList())))
+                        labels.status(projectId, issue.status()), categories(issue).get(issue.status()),
+                        g.statuses().stream().map(s -> new IssueWorkflowStatus(s.code(),
+                                labels.statusName(projectId, s.code()), labels.status(projectId, s.code()),
+                                s.category())).toList(),
+                        g.transitions().stream().map(t -> new IssueWorkflowTransition(t.code(), t.name(),
+                                labels.transition(t.code(), t.name()), t.from(), t.to())).toList())))
                 .orElseGet(() -> Problems.notFound("The project of the issue has no workflow"));
+    }
+
+    /** What to show for the statuses and transitions of the project, in the language of the request (ADR-38). */
+    private Labels labels(UUID projectId) {
+        return workflows.labels(List.of(projectId), LocaleContextHolder.getLocale());
     }
 
     /** The category of each status of the project, by code (a code has one category in a project). */
@@ -773,11 +786,13 @@ class IssueController {
                 Map.entry("child", permissions.contains("odt.issue.create") && i.type() != IssueType.SUBTASK),
                 Map.entry("worklog", permissions.contains("odt.worklog.add")),
                 Map.entry("secure", permissions.contains(IssueLevels.SECURE) && i.type() != IssueType.SUBTASK));
+        Labels labels = labels(project.id());
         ParentView parent = i.parentId() == null ? null : issues.findById(i.parentId())
                 .filter(p -> finder.visible(project.id(), p))
-                .map(p -> new ParentView(key(project, p), p.summary(), p.type().value(), p.status())).orElse(null);
+                .map(p -> new ParentView(key(project, p), p.summary(), p.type().value(), p.status(),
+                        labels.status(project.id(), p.status()))).orElse(null);
         return new IssueView(key(project, i), project.key(), i.number(), i.type().value(), i.summary(), i.description(),
-                i.status(), i.priority().value(), i.assignee(), i.reporter(), i.dueOn(), i.startOn(), i.reviewer(), i.labels(), i.custom(),
+                i.status(), labels.status(project.id(), i.status()), i.priority().value(), i.assignee(), i.reporter(), i.dueOn(), i.startOn(), i.reviewer(), i.labels(), i.custom(),
                 i.createdAt(), i.updatedAt(), i.version(), watchers.existsByIssueIdAndUsername(i.id(), user.username()),
                 i.flagged(), votes.countByIssueId(i.id()), votes.existsByIssueIdAndUsername(i.id(), user.username()), parent,
                 parent == null ? null : parent.key(), editor.durations(i.originalEstimate()), i.originalEstimate(),

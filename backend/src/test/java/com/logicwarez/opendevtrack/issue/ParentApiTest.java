@@ -162,6 +162,27 @@ class ParentApiTest {
     }
 
     @Test
+    void theParentTheChildrenAndTheEpicsSayWhatToShow() throws Exception {
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"Doing\",\"version\":0}")).andExpect(status().isOk());
+        for (String issue : List.of("ODT-1", "ODT-2", "ODT-3")) {
+            mvc.perform(as(post("/api/issues/" + issue + "/transitions"), luisa)
+                            .content("{\"transition\":\"start\",\"version\":" + version(issue) + "}"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(as(get("/api/issues/ODT-3"), paola))
+                .andExpect(jsonPath("$.parent.status").value("in_progress"))
+                .andExpect(jsonPath("$.parent.statusLabel").value("Doing"));
+        mvc.perform(as(get("/api/issues/ODT-2/children"), paola).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$.items[*].status").value(contains("in_progress", "todo")))
+                .andExpect(jsonPath("$.items[*].statusLabel").value(contains("Doing", "Da fare")));
+        mvc.perform(as(get("/api/projects/ODT/epics"), paola))
+                .andExpect(jsonPath("$[0].status").value("in_progress"))
+                .andExpect(jsonPath("$[0].statusLabel").value("Doing"))
+                .andExpect(jsonPath("$[0].label").value("ODT-1 Login"));
+    }
+
+    @Test
     void theLevelsAreKept() throws Exception {
         // A subtask always has a parent, and it is a standard issue; an epic has none; the parent is in the project.
         mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("{\"type\":\"subtask\",\"summary\":\"Alone\"}"))

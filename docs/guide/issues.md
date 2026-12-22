@@ -63,9 +63,12 @@ On the right is what describes it. It stays in view while the page scrolls, with
 scroll of its own when it is taller than the window; on a phone it scrolls with the page:
 
 - the **status** button at the top, coloured by the category of the status (grey to do, blue in progress, green done).
-  Its menu lists the statuses the issue can move to now, as badges: choosing one runs that transition. A transition
-  with a condition that is not met is not listed. «View workflow» shows the workflow of the issue as a graph, with
-  its statuses, the transitions between them and the current status outlined;
+  Its menu lists the statuses the issue can move to now, as badges, with the names that the project
+  [gave them](workflows.md), and the name of the transition beside the badge when it has one: choosing one runs that
+  transition. A transition with a condition that is not met is not listed. «View workflow» says which statuses the issue
+  can move to now, and shows its workflow as a graph, with its statuses, the transitions between them and the current
+  status outlined. «Connection names» («Nomi dei collegamenti») above the graph writes the names of the transitions on
+  its lines;
 - next to it, a red flag while the issue is flagged (developers and admins remove the flag with it), then the eye
   with the number of people watching the issue, highlighted while you watch it: its menu
   has «Watch» or «Stop watching», and «Watchers», a window with who is watching it ([below](#watchers));

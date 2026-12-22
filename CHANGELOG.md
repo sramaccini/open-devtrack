@@ -19,6 +19,12 @@ The entries are written by hand at each release from the commits ([docs/release.
   transitions of a workflow, `fromLabel` and `toLabel` of its transitions, `statusLabel` of the workflow of an issue, and
   `name` in the requests ([docs/api.md](docs/api.md)); nothing is removed. There is a new migration, `V67`, with the table
   `status_name` and the column `name` of the transitions; it changes no data.
+- **Names of statuses and transitions, on the issue page** (ADR-38): the menu of the status button shows the names of the
+  statuses, with the name of the transition when it has one. «View workflow» says which statuses the issue can move to
+  now, and its graph shows the names ([docs/guide/issues.md](docs/guide/issues.md)).
+- **The text of a status in the answers about issues** (ADR-38): `statusLabel` beside `status` in an issue, its parent,
+  its children, its links, the list of a project and the epics; `category` in the links; `name`, `label` and `toLabel` in
+  the transitions of an issue; `name` and `label` in its workflow ([docs/api.md](docs/api.md)). Nothing is removed.
 
 ### Fixed
 

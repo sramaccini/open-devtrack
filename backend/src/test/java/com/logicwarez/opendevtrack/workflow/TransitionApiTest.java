@@ -5,6 +5,8 @@
 package com.logicwarez.opendevtrack.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -162,6 +164,53 @@ class TransitionApiTest {
         // Another tenant does not see it, nor an issue that does not exist.
         mvc.perform(as(get("/api/issues/ODT-1/workflow"), ugo)).andExpect(status().isNotFound());
         mvc.perform(as(get("/api/issues/ODT-99/workflow"), luisa)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aTransitionSaysWhatToShow() throws Exception {
+        // Without names: the texts of the built-in ones, in the language of the request; name is null.
+        mvc.perform(as(get("/api/issues/ODT-1/transitions"), luisa).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$[0].code").value("start"))
+                .andExpect(jsonPath("$[0].name").value(nullValue()))
+                .andExpect(jsonPath("$[0].label").value("Start"))
+                .andExpect(jsonPath("$[0].to").value("in_progress"))
+                .andExpect(jsonPath("$[0].toLabel").value("In progress"))
+                .andExpect(jsonPath("$[0].category").value("in_progress"));
+        mvc.perform(as(get("/api/issues/ODT-1/transitions"), luisa).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[0].name").value(nullValue()))
+                .andExpect(jsonPath("$[0].label").value("Inizia"))
+                .andExpect(jsonPath("$[0].toLabel").value("In corso"));
+        names();
+        for (String language : List.of("en", "it")) {
+            mvc.perform(as(get("/api/issues/ODT-1/transitions"), luisa).header("Accept-Language", language))
+                    .andExpect(jsonPath("$[0].code").value("start"))
+                    .andExpect(jsonPath("$[0].name").value("Take it"))
+                    .andExpect(jsonPath("$[0].label").value("Take it"))
+                    .andExpect(jsonPath("$[0].to").value("in_progress"))
+                    .andExpect(jsonPath("$[0].toLabel").value("Doing"))
+                    .andExpect(jsonPath("$[0].category").value("in_progress"));
+        }
+    }
+
+    @Test
+    void theWorkflowOfAnIssueSaysWhatToShow() throws Exception {
+        names();
+        mvc.perform(as(get("/api/issues/ODT-1/workflow"), paola).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$.statuses[*].code").value(contains("todo", "in_progress", "done")))
+                .andExpect(jsonPath("$.statuses[*].name").value(contains(null, "Doing", null)))
+                .andExpect(jsonPath("$.statuses[*].label").value(contains("Da fare", "Doing", "Fatta")))
+                .andExpect(jsonPath("$.transitions[*].code").value(contains("start", "finish", "reopen")))
+                .andExpect(jsonPath("$.transitions[*].name").value(contains("Take it", null, null)))
+                .andExpect(jsonPath("$.transitions[*].label").value(contains("Take it", "Completa", "Riapri")));
+    }
+
+    /** Names for the status in_progress and for the transition start. */
+    private void names() throws Exception {
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"Doing\",\"version\":0}")).andExpect(status().isOk());
+        mvc.perform(as(put("/api/projects/ODT/workflow/transitions/start"), mario)
+                        .content("{\"name\":\"Take it\",\"from\":\"todo\",\"to\":\"in_progress\",\"version\":1}"))
+                .andExpect(status().isOk());
     }
 
     private int statusRows() {

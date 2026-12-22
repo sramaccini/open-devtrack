@@ -56,8 +56,8 @@ const here = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), '
 const texts = here(`../../ui/i18n/${language}.json`);
 const CHANGED = texts['issues.changed_meanwhile'];
 const NOTICE = language === 'it'
-  ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale' }
-  : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel' };
+  ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale', edges: 'Nomi dei collegamenti' }
+  : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel', edges: 'Connection names' };
 const allowed = here('allowlist.json').allowed;
 
 // What a scenario sees on the page ------------------------------------------------------------------------------
@@ -380,6 +380,71 @@ async function submit(page, dialog, button, method, path, status) {
   }
   return response.request().postDataJSON();
 }
+
+/** The text of the interface for a built-in status or transition. */
+const builtIn = (kind, code) => texts[`values.${kind}.${code}`];
+
+/** Changes a transition of the workflow, at its version now. */
+async function changeTransition(api, path, code, change) {
+  const { version } = (await must(api, 'GET', `${path}/statuses`))[0];
+  await must(api, 'PUT', `${path}/transitions/${code}`, { ...change, version });
+}
+
+/** An issue of the project, open on the page. */
+async function openNew(page, api, key) {
+  const issue = await must(api, 'POST', `/api/projects/${key}/issues`, { summary: 'An issue with a status', type: 'task' });
+  await open(page, issue.key, key);
+  return issue.key;
+}
+
+/** The status button reads this text: null, or what it reads. */
+async function buttonIs(page, expected) {
+  let text;
+  for (let i = 0; i < 25; i += 1) {
+    text = (await statusButton(page).innerText()).trim();
+    if (text === expected) {
+      return null;
+    }
+    await page.waitForTimeout(200);
+  }
+  return `the status button reads ${JSON.stringify(text)}, not ${JSON.stringify(expected)}`;
+}
+
+/** Opens the menu of the status button: its transitions, each as «text [badge]» or «[badge]», without «View workflow». */
+async function statusMenu(page) {
+  await statusButton(page).click({ timeout: TIMEOUT });
+  await page.getByRole('menuitem', { name: texts['issues.view_workflow'] }).waitFor({ timeout: TIMEOUT });
+  await page.waitForTimeout(400);
+  return page.getByRole('menuitem').evaluateAll((all) => all.filter((item) => item.querySelector('nz-tag')).map((item) => {
+    const badge = item.querySelector('nz-tag').textContent.trim();
+    const text = item.textContent.trim();
+    return `${text.slice(0, text.length - badge.length).trim()} [${badge}]`.trim();
+  }));
+}
+
+/** Opens «View workflow» from the menu, already open, and shows the names of the transitions on the graph. */
+async function workflowWindow(page) {
+  await page.getByRole('menuitem', { name: texts['issues.view_workflow'] }).click({ timeout: TIMEOUT });
+  const dialog = page.getByRole('dialog');
+  const names = dialog.getByRole('button', { name: NOTICE.edges });
+  await names.waitFor({ timeout: TIMEOUT });
+  const before = await dialog.locator('svg .edge-label').count();
+  await names.click({ timeout: TIMEOUT });
+  await dialog.locator('svg .edge-label').first().waitFor({ timeout: TIMEOUT });
+  const read = (selector) => dialog.locator(selector).evaluateAll((all) => all.map((one) => one.textContent.trim()).sort());
+  return {
+    dialog,
+    before,
+    current: (await node(dialog, 'workflow-current').innerText()).trim(),
+    reachable: (await node(dialog, 'workflow-reachable').innerText()).trim(),
+    nodes: await read('svg .node text'),
+    edges: await read('svg .edge-label'),
+  };
+}
+
+/** What was read is what was expected: nothing, or the difference. */
+const same = (what, now, expected) => JSON.stringify(now) === JSON.stringify(expected) ? []
+  : [`${what}: ${JSON.stringify(now)}, not ${JSON.stringify(expected)}`];
 
 // The scenarios ---------------------------------------------------------------------------------------------------
 
@@ -1143,6 +1208,135 @@ const scenarios = [
       }
       return verdict('names in the workflow editor', problems,
         `given, refused, kept and read on the issue; the cleared name was sent as ${JSON.stringify(cleared)}`);
+    },
+  },
+
+  // The names on the issue page: the menu of the status button, the workflow window and its graph
+  {
+    name: 'names-button',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api);
+      await changeTransition(api, path, 'review', { name: 'Ask for review', to: 'in_review' });
+      const issue = await openNew(page, api, key);
+      const problems = [await buttonIs(page, builtIn('status', 'todo'))];
+      const bodies = sent(page, 'POST', `/api/issues/${issue}/transitions`);
+      problems.push(...same('the menu', await statusMenu(page),
+        [`[${builtIn('status', 'in_progress')}]`, 'Ask for review [In review]']));
+      await act(page, issue, () => page.getByRole('menuitem', { name: 'Ask for review' }).click({ timeout: TIMEOUT }));
+      problems.push(await buttonIs(page, 'In review'), ...same('the transition sent', bodies.map((b) => b.transition), ['review']));
+      return verdict('a named status and a named transition', problems.filter(Boolean),
+        'the menu and the button show the names, the page sent the code');
+    },
+  },
+  {
+    name: 'names-plain',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api, null);
+      await must(api, 'POST', `${path}/statuses`, { code: 'qa', category: 'in_progress' });
+      await must(api, 'POST', `${path}/transitions`, { code: 'check', from: 'todo', to: 'qa' });
+      await changeTransition(api, path, 'review', { from: 'qa', to: 'in_review' });
+      const issue = await openNew(page, api, key);
+      const problems = [await buttonIs(page, builtIn('status', 'todo'))];
+      // The status alone, as before the names: no text of the transition beside it
+      problems.push(...same('the menu', await statusMenu(page), [`[${builtIn('status', 'in_progress')}]`, '[qa]']));
+      await act(page, issue, () => page.getByRole('menuitem', { name: 'qa' }).click({ timeout: TIMEOUT }));
+      problems.push(await buttonIs(page, 'qa'), ...same('the menu from qa', await statusMenu(page), ['[in_review]']));
+      return verdict('a project without names', problems.filter(Boolean),
+        'the built-in statuses are translated, the others show their code, no item has more than its badge');
+    },
+  },
+  {
+    name: 'names-window',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api);
+      // Two transitions from To do to one status; nothing leaves In review
+      await must(api, 'POST', `${path}/transitions`, { code: 'take', name: 'Take over', from: 'todo', to: 'in_progress' });
+      await changeTransition(api, path, 'review', { name: 'Ask for review', from: 'todo', to: 'in_review' });
+      const issue = await openNew(page, api, key);
+      const [todo, inProgress, done] = ['todo', 'in_progress', 'done'].map((code) => builtIn('status', code));
+      const nodes = [todo, inProgress, done, 'In review'].sort();
+      const edges = [...['start', 'finish', 'reopen'].map((code) => builtIn('transition', code)), 'Take over', 'Ask for review'].sort();
+      const current = (status) => texts['issues.current_status'].replace('{status}', status);
+      await statusMenu(page);
+      let view = await workflowWindow(page);
+      const problems = [
+        ...same('the current status', view.current, current(todo)),
+        ...same('the reachable statuses', view.reachable, texts['issues.can_be_moved_to'].replace('{statuses}', `${inProgress}, In review`)),
+        ...same('the nodes', view.nodes, nodes),
+        ...same('the names on the edges before the button', view.before, 0),
+        ...same('the edges', view.edges, edges),
+        ...(await view.dialog.innerText()).split(/\s+/).filter((word) => /_/.test(word)).map((word) => `a code on screen: ${word}`),
+      ];
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 0 });
+      await open(page, issue, key);
+      problems.push(...same('the menu with nothing to reach', await statusMenu(page), []));
+      view = await workflowWindow(page);
+      problems.push(...same('the current status', view.current, current('In review')),
+        ...same('nothing to reach', view.reachable, texts['issues.cannot_be_moved']));
+      return verdict('the workflow window', problems,
+        'each reachable status once, or that there is none; the graph reads the names, on its edges once asked');
+    },
+  },
+  {
+    name: 'names-markup',
+    group: 'names',
+    async run(page, _, { api }) {
+      const status = '<img src=x onerror="window.ran=1">';
+      const transition = '**Approve** [now](https://example.org) <b>it</b>';
+      const { key, workflow, path } = await reviewProject(api, status);
+      await changeTransition(api, path, 'review', { name: transition, from: 'todo', to: 'in_review' });
+      const issue = await openNew(page, api, key);
+      const problems = [];
+      const harmless = async (where) => {
+        await page.waitForTimeout(300);
+        const drawn = await page.evaluate(() => [
+          ...(window.ran === undefined ? [] : ['the script ran']),
+          ...(document.querySelector('img[src="x"]') ? ['an image'] : []),
+          ...(document.querySelector('a[href*="example.org"]') ? ['a link'] : []),
+          ...([...document.querySelectorAll('strong, b')].some((e) => /^(Approve|it)$/.test(e.textContent.trim())) ? ['bold text'] : []),
+        ]);
+        problems.push(...drawn.map((what) => `${where}: ${what} made from a name`));
+      };
+      problems.push(...same('the menu', await statusMenu(page), [`[${builtIn('status', 'in_progress')}]`, `${transition} [${status}]`]));
+      await harmless('the menu');
+      let view = await workflowWindow(page);
+      problems.push(...same('the reachable statuses', view.reachable,
+        texts['issues.can_be_moved_to'].replace('{statuses}', `${builtIn('status', 'in_progress')}, ${status}`)),
+      ...(view.nodes.includes(status) ? [] : [`the nodes are ${JSON.stringify(view.nodes)}`]),
+      ...(view.edges.includes(transition) ? [] : [`the edges are ${JSON.stringify(view.edges)}`]));
+      await harmless('the window');
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 0 });
+      await open(page, issue, key);
+      problems.push(await buttonIs(page, status));
+      await harmless('the button');
+      await statusMenu(page);
+      view = await workflowWindow(page);
+      problems.push(...same('the current status', view.current, texts['issues.current_status'].replace('{status}', status)));
+      await harmless('the window of a status with markup');
+      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
+      await page.waitForLoadState('networkidle');
+      problems.push(await rowIs(page, 'status-table', 'in_review', [status, 'in_review']),
+        await rowIs(page, 'workflow-table', 'review', [transition, 'review', builtIn('status', 'todo'), status]));
+      await harmless('the editor');
+      return verdict('names with HTML and Markdown', problems.filter(Boolean), 'shown as written on the issue and in the editor, nothing ran');
+    },
+  },
+  {
+    name: 'names-axe',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api);
+      await changeTransition(api, path, 'review', { name: 'Ask for review', to: 'in_review' });
+      await openNew(page, api, key);
+      await statusMenu(page);
+      const menu = await axe(page, 'the status menu open');
+      await workflowWindow(page);
+      await page.waitForTimeout(400);
+      const view = await axe(page, 'the workflow window open');
+      return { ok: menu.ok && view.ok, text: `${menu.text}; ${view.text}` };
     },
   },
 ];

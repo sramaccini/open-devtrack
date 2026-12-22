@@ -17,6 +17,7 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -93,6 +95,7 @@ class EpicController {
         }
         Map<String, String> categories = new HashMap<>();
         workflows.statuses(project.get().id()).forEach(s -> categories.put(s.code(), s.category()));
+        Labels labels = workflows.labels(List.of(project.get().id()), LocaleContextHolder.getLocale());
         String word = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         List<EpicRow> rows = new ArrayList<>();
         java.util.function.Predicate<IssueEntity> visible = finder.visibleIn(project.get().id());
@@ -107,8 +110,8 @@ class EpicController {
             List<IssueEntity> children = issues.findByParentIdOrderByNumber(epic.id());
             int done = (int) children.stream()
                     .filter(c -> "done".equals(categories.getOrDefault(c.status(), "todo"))).count();
-            rows.add(new EpicRow(epicKey, epic.summary(), epicKey + " " + epic.summary(), epic.status(), category,
-                    done, children.size(), done + "/" + children.size()));
+            rows.add(new EpicRow(epicKey, epic.summary(), epicKey + " " + epic.summary(), epic.status(),
+                    labels.status(project.get().id(), epic.status()), category, done, children.size(), done + "/" + children.size()));
             if (rows.size() == MAX_EPICS) {
                 break;
             }

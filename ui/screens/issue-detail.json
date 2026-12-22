@@ -1236,15 +1236,14 @@
                     {
                       "source": "transitions",
                       "keyField": "code",
-                      "labelField": "label",
-                      "badgeField": "to",
+                      "labelField": "name",
+                      "badgeField": "toLabel",
                       "toneField": "category",
                       "tones": {
                         "todo": "neutral",
                         "in_progress": "primary",
                         "done": "success"
                       },
-                      "valueKey": "values.status",
                       "onClick": [
                         {
                           "call": "move",
@@ -1311,7 +1310,12 @@
                               {
                                 "id": "workflow-current",
                                 "type": "text",
-                                "text": "{{ t('issues.current_status', 'Current status: {status}', {'status': has(data.workflow) ? (data.workflow.status == 'todo' ? t('values.status.todo', 'To do') : data.workflow.status == 'in_progress' ? t('values.status.in_progress', 'In progress') : data.workflow.status == 'done' ? t('values.status.done', 'Done') : data.workflow.status) : ''}) }}"
+                                "text": "{{ t('issues.current_status', 'Current status: {status}', {'status': has(data.workflow) ? data.workflow.statusLabel : ''}) }}"
+                              },
+                              {
+                                "id": "workflow-reachable",
+                                "type": "text",
+                                "text": "{{ has(data.workflow) && has(data.transitions) ? (size(data.transitions) > 0 ? t('issues.can_be_moved_to', 'This work item can be moved to: {statuses}', {'statuses': data.workflow.statuses.filter(s, data.transitions.exists(m, m.to == s.code)).map(s, s.label).join(', ')}) : t('issues.cannot_be_moved', 'This work item cannot be moved to another status now')) : '' }}"
                               },
                               {
                                 "id": "workflow-graph",
@@ -1320,8 +1324,7 @@
                                 "nodes": {
                                   "field": "statuses",
                                   "keyField": "code",
-                                  "labelField": "code",
-                                  "valueKey": "values.status",
+                                  "labelField": "label",
                                   "toneField": "category",
                                   "tones": {
                                     "todo": "neutral",
@@ -1333,7 +1336,7 @@
                                   "field": "transitions",
                                   "fromField": "from",
                                   "toField": "to",
-                                  "labelField": "code"
+                                  "labelField": "label"
                                 },
                                 "highlight": "{{ has(data.workflow) ? data.workflow.status : '' }}",
                                 "start": "{{ has(data.workflow) && size(data.workflow.statuses) > 0 ? data.workflow.statuses[0].code : '' }}",

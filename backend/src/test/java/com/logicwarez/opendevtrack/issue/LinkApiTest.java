@@ -11,6 +11,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,10 +19,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +65,9 @@ class LinkApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EntityManagerFactory entities;
 
     MockMvc mvc;
 
@@ -141,6 +149,52 @@ class LinkApiTest {
                 .andExpect(jsonPath("$[0].relation").value("duplicated_by"))
                 .andExpect(jsonPath("$[0].key").value("ODT-1"));
         mvc.perform(as(get("/api/issues/ODT-1/links"), luisa)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** How many times the names of the statuses are read while the request runs. */
+    private long readsOfTheNames(MockHttpServletRequestBuilder request) throws Exception {
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(request).andExpect(status().isOk());
+            return Arrays.stream(statistics.getQueries()).filter(q -> q.contains("StatusNameEntity"))
+                    .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void theStatusIsTheOneOfTheProjectOfTheLinkedIssue() throws Exception {
+        mvc.perform(as(put("/api/projects/WEB/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"Doing\",\"version\":0}")).andExpect(status().isOk());
+        for (String issue : List.of("ODT-2", "WEB-1")) {
+            mvc.perform(as(post("/api/issues/" + issue + "/transitions"), mario)
+                    .content("{\"transition\":\"start\",\"version\":0}")).andExpect(status().isOk());
+        }
+        link(mario, "ODT-1", "blocks", "ODT-2", 201);
+        // The answer of a new link has it too.
+        assertThat(JsonPath.<String>read(link(mario, "ODT-1", "duplicates", "WEB-1", 201), "$.statusLabel")).isEqualTo("Doing");
+        mvc.perform(as(get("/api/issues/ODT-1/links"), mario).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$[*].key").value(contains("ODT-2", "WEB-1")))
+                .andExpect(jsonPath("$[*].status").value(contains("in_progress", "in_progress")))
+                .andExpect(jsonPath("$[*].statusLabel").value(contains("In progress", "Doing")))
+                .andExpect(jsonPath("$[*].category").value(contains("in_progress", "in_progress")));
+        // Who does not see the other project gets nothing of it.
+        String seen = mvc.perform(as(get("/api/issues/ODT-1/links"), luisa).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$[*].key").value(contains("ODT-2")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(seen).doesNotContain("Doing");
+    }
+
+    @Test
+    void theLinksReadTheNamesOnce() throws Exception {
+        link(luisa, "ODT-1", "blocks", "ODT-2", 201);
+        link(luisa, "ODT-1", "relates", "ODT-3", 201);
+        assertThat(readsOfTheNames(as(get("/api/issues/ODT-1/links"), luisa))).isEqualTo(1);
+        link(mario, "ODT-1", "duplicates", "WEB-1", 201);
+        assertThat(readsOfTheNames(as(get("/api/issues/ODT-1/links"), mario))).isEqualTo(1);
     }
 
     @Test

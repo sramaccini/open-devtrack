@@ -153,6 +153,8 @@
   "issues.more_actions": "Altre azioni",
   "issues.workflow_title": "Workflow «{name}»",
   "issues.current_status": "Stato attuale: {status}",
+  "issues.can_be_moved_to": "Questo elemento può passare a: {statuses}",
+  "issues.cannot_be_moved": "Questo elemento ora non può passare a un altro stato",
   "issues.workflow_caption": "Gli stati del workflow e le transizioni tra loro; lo stato attuale è evidenziato.",
   "issues.details": "Dettagli",
   "issues.activity": "Attività",
