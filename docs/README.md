@@ -43,6 +43,7 @@ The decisions D1–D9 of the project plan, all accepted by the maintainer on 31 
 | [35](adr-35-development-panel.md) | The Development panel: branches, commits and pull requests (T19) | A module `development` receiving signed webhooks of GitHub, GitLab and Gitea per project, no token kept; keys matched in branches, commits and pull requests; a Development section on the issue, «Create branch» copies a name; ODQL `development` | Accepted |
 | [36](adr-36-time-reports.md) | Time reports: logged time per sprint and per person (T9) | Two reports on the dashboard of a project, Time tracking of a sprint and Logged time per person and week, from a read model of the work logs in `reporting`, filtered by security level | Accepted |
 | [37](adr-37-project-summary.md) | The page of a project: a navigation bar and a Summary, as in Jira | One bar on the views of a project (Summary, List, Board, Backlog, Reports; settings in «…»); a project opens on its Summary: indicators of 7 days, status, priority, type, workload and the recent activity, from `reporting` and `audit`, filtered by level; Q63–Q66 asked of Quadrava | Accepted |
+| [38](adr-38-named-statuses.md) | Names for the statuses and transitions of a workflow | One name per code in a project, in the language of the team, written by its admins; the code stays the key of the API, webhooks and rules; built-in statuses stay translated until renamed; ODQL also accepts the names; tables and history wait for Q76 of Quadrava | Proposed |
 
 ## Requests to the dependencies
 
