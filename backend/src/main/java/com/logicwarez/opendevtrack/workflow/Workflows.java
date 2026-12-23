@@ -77,13 +77,32 @@ public class Workflows {
      * order of the default workflow and then of the others: for boards, queries and reports.
      */
     public List<Status> statuses(UUID projectId) {
-        Map<String, Status> all = new LinkedHashMap<>();
-        for (WorkflowEntity w : workflows.findByProjectIdOrderByIsDefaultDescIdAsc(projectId)) {
-            for (StatusEntity s : statuses.findByWorkflowIdOrderByPosition(w.id())) {
-                all.putIfAbsent(s.code(), new Status(s.code(), s.category(), all.size()));
-            }
+        return statuses(List.of(projectId)).getOrDefault(projectId, List.of());
+    }
+
+    /** The same for several projects, by project, with one query; a project without a workflow is left out. */
+    public Map<UUID, List<Status>> statuses(Collection<UUID> projectIds) {
+        if (projectIds.isEmpty()) {
+            return Map.of();
         }
-        return List.copyOf(all.values());
+        Map<UUID, Map<String, Status>> all = new HashMap<>();
+        for (StatusRepository.InProject s : statuses.findByProjectIdIn(projectIds)) {
+            Map<String, Status> project = all.computeIfAbsent(s.projectId(), p -> new LinkedHashMap<>());
+            project.putIfAbsent(s.code(), new Status(s.code(), s.category(), project.size()));
+        }
+        Map<UUID, List<Status>> byProject = new HashMap<>();
+        all.forEach((project, found) -> byProject.put(project, List.copyOf(found.values())));
+        return byProject;
+    }
+
+    /** The texts of the built-in statuses in every language, by code, whatever the projects call them. */
+    public static Map<String, List<String>> builtInNames() {
+        Map<String, List<String>> texts = new LinkedHashMap<>();
+        for (List<String> status : DefaultWorkflow.STATUSES) {
+            String code = status.getFirst();
+            texts.put(code, Labels.LANGUAGES.stream().map(l -> new Labels(Map.of(), l).status(code, null)).toList());
+        }
+        return texts;
     }
 
     /**

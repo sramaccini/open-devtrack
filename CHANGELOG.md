@@ -34,6 +34,11 @@ The entries are written by hand at each release from the commits ([docs/release.
   its project, in the language of who receives it, and the messages already under the bell follow a new name. Webhooks,
   conditions and automation rules, with `{status}` in their comments, keep the codes
   ([docs/guide/workflows.md](docs/guide/workflows.md)).
+- **Statuses by their names in the search** (ADR-38): `status = "In review"` finds the statuses that the projects of the
+  user call so, ignoring case, in the search, in the saved filters and in the filters of the boards. Codes and the names
+  of the built-in statuses work as before, and a code wins over a name. The suggestions show the names and write the
+  codes, so a filter built with them survives a new name ([docs/guide/search.md](docs/guide/search.md)). In the API the
+  rows of `POST /api/search` have `statusLabel` and `category`.
 
 ### Fixed
 

@@ -52,10 +52,14 @@ import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
 import com.logicwarez.opendevtrack.search.OdqlCompiler.Compiled;
 import com.logicwarez.opendevtrack.search.OdqlCompiler.Context;
+import com.logicwarez.opendevtrack.search.OdqlCompiler.Statuses;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -65,6 +69,7 @@ import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -123,11 +128,13 @@ class Searches {
     private final Durations durations;
     private final Teams teams;
     private final SecurityLevels levels;
-    private final Map<String, String> statusNames;
+    private final Workflows workflows;
     private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     Searches(DSLContext sql, Projects projects, ProjectAccess access, CurrentUser user, Planning planning, Issues issues,
-             TimeTracking time, Teams teams, SecurityLevels levels, @Value("${odt.reporting.zone:UTC}") String zone) {
+             TimeTracking time, Teams teams, SecurityLevels levels, Workflows workflows,
+             @Value("${odt.reporting.zone:UTC}") String zone) {
+        this.workflows = workflows;
         this.levels = levels;
         this.teams = teams;
         this.durations = time.durations();
@@ -138,7 +145,6 @@ class Searches {
         this.planning = planning;
         this.issues = issues;
         this.zone = ZoneId.of(zone);
-        this.statusNames = statusNames();
         texts.setBasename("search/texts");
         texts.setDefaultEncoding("UTF-8");
         texts.setFallbackToSystemLocale(false);
@@ -197,10 +203,41 @@ class Searches {
     }
 
     Context context(List<ProjectRef> visible) {
-        return new Context(user.username(), LocalDate.now(zone), zone,
-                planning.sprints(visible.stream().map(ProjectRef::id).toList()), statusNames,
-                visible.stream().map(ProjectRef::id).toList(), issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations,
-                levels.reach(visible.stream().map(ProjectRef::id).toList(), user.username()));
+        List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
+        return new Context(user.username(), LocalDate.now(zone), zone, planning.sprints(ids), () -> statuses(ids), ids,
+                issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations,
+                levels.reach(ids, user.username()));
+    }
+
+    /**
+     * The statuses that a query may name (ADR-38): the built-in ones, with their texts in every language, and those of
+     * these projects, with the names they gave.
+     */
+    private Statuses statuses(List<UUID> visible) {
+        Set<String> codes = new HashSet<>();
+        Map<String, Set<String>> names = new HashMap<>();
+        Workflows.builtInNames().forEach((code, texts) -> {
+            codes.add(code);
+            texts.forEach(t -> called(names, t, code));
+        });
+        Labels labels = labels(visible);
+        workflows.statuses(visible).forEach((project, all) -> all.forEach(s -> {
+            codes.add(s.code());
+            String name = labels.statusName(project, s.code());
+            if (name != null) {
+                called(names, name, s.code());
+            }
+        }));
+        return new Statuses(codes, names);
+    }
+
+    private static void called(Map<String, Set<String>> names, String name, String code) {
+        names.computeIfAbsent(name.toLowerCase(Locale.ROOT), n -> new TreeSet<>()).add(code);
+    }
+
+    /** What to show for the statuses of these projects, in the language of the request. */
+    private Labels labels(Collection<UUID> projects) {
+        return workflows.labels(projects, LocaleContextHolder.getLocale());
     }
 
     /** The names of the teams of the workspace, for the suggestions. */
@@ -327,14 +364,15 @@ class Searches {
         List<SortField<?>> order = new ArrayList<>(sort(request.sort(), compiled.order(), columns));
         order.add(ISSUE_ID.asc());
         LocalDate today = today();
-        List<Record> records = new ArrayList<>(sql.select(ISSUE_KEY, PROJECT_KEY, TYPE, STATUS, CATEGORY, PRIORITY,
+        List<Record> records = new ArrayList<>(sql.select(ISSUE_KEY, PROJECT_ID, PROJECT_KEY, TYPE, STATUS, CATEGORY, PRIORITY,
                         ASSIGNEE, REVIEWER, REPORTER, SUMMARY, DUE_ON, START_ON, UPDATED_AT, CREATED_AT, POINTS, SPRINT_ID,
                         FLAGGED, PARENT_KEY, ORIGINAL_ESTIMATE, REMAINING_ESTIMATE, TIME_SPENT, TEAM_ID, DEVELOPMENT)
                 .from(DOC).where(where).orderBy(order).limit(size).offset(page * size).fetch());
         Map<String, Map<String, Boolean>> perm = perm(records, visible);
         Map<UUID, String> teamNames = teams.names(records.stream().map(r -> r.get(TEAM_ID)).filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
-        List<Map<String, Object>> items = records.stream().map(r -> row(r, today, columns, durations, perm, teamNames))
+        Labels labels = labels(records.stream().map(r -> r.get(PROJECT_ID)).collect(Collectors.toSet()));
+        List<Map<String, Object>> items = records.stream().map(r -> row(r, today, columns, durations, perm, teamNames, labels))
                 .toList();
         return Map.of("items", items, "total", total);
     }
@@ -494,12 +532,15 @@ class Searches {
     }
 
     private static Map<String, Object> row(Record r, LocalDate today, Columns columns, Durations durations,
-                                           Map<String, Map<String, Boolean>> perm, Map<UUID, String> teamNames) {
+                                           Map<String, Map<String, Boolean>> perm, Map<UUID, String> teamNames,
+                                           Labels labels) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("key", r.get(ISSUE_KEY));
         row.put("project", r.get(PROJECT_KEY));
         row.put("type", r.get(TYPE));
         row.put("status", r.get(STATUS));
+        row.put("statusLabel", labels.status(r.get(PROJECT_ID), r.get(STATUS)));
+        row.put("category", r.get(CATEGORY));
         row.put("priority", r.get(PRIORITY));
         row.put("assignee", r.get(ASSIGNEE));
         row.put("reviewer", r.get(REVIEWER));
@@ -532,20 +573,5 @@ class Searches {
         row.put("sprintState", sprint == null ? null : sprint.state());
         row.put("_perm", perm.getOrDefault(r.get(PROJECT_KEY), Map.of("plan", false, "rank", false)));
         return row;
-    }
-
-    /** The names of the built-in statuses in every language, lower case, to their codes. */
-    private static Map<String, String> statusNames() {
-        ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
-        texts.setBasename("search/texts");
-        texts.setDefaultEncoding("UTF-8");
-        texts.setFallbackToSystemLocale(false);
-        Map<String, String> names = new HashMap<>();
-        for (Locale locale : List.of(Locale.ENGLISH, Locale.ITALIAN)) {
-            for (String code : List.of("todo", "in_progress", "done")) {
-                names.put(texts.getMessage("status." + code, null, code, locale).toLowerCase(Locale.ROOT), code);
-            }
-        }
-        return Map.copyOf(names);
     }
 }

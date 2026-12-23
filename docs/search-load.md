@@ -66,8 +66,9 @@ and about 16 GB; `postgres:18` from Testcontainers with its default settings.
 - The suggestions of the values of `labels` are the closest to the target (about 0.3–0.5 s between runs): they unnest
   the labels of every issue of the visible projects. If they grow slower with more labels or projects, the first step
   is a table of the labels per project kept by the listeners.
-- The suggestions of `status` read the workflow of each visible project, one query each (200 here); fine at this size,
-  to be batched if a tenant has many more projects.
+- The suggestions of `status` were measured when they read the workflow of each visible project with a query of its
+  own, 200 here. They now read the statuses of all the visible projects at once, and their names with a second query
+  (ADR-38), as a query with a condition on `status` does. Not measured again since.
 - The data is spread evenly; a real tenant with a few large projects would make `project = …` queries slower and the
   queries of the whole tenant no slower. The test is the place to try such shapes before changing an index.
 

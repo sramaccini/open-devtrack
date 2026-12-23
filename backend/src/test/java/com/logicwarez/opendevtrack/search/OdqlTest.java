@@ -16,11 +16,16 @@ import com.logicwarez.opendevtrack.search.Odql.Or;
 import com.logicwarez.opendevtrack.search.Odql.Query;
 import com.logicwarez.opendevtrack.search.OdqlCompiler.Compiled;
 import com.logicwarez.opendevtrack.search.OdqlCompiler.Context;
+import com.logicwarez.opendevtrack.search.OdqlCompiler.Statuses;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
@@ -36,11 +41,24 @@ class OdqlTest {
             List.of(new Planning.Sprint(ACTIVE, UUID.randomUUID(), "Sprint 2", "active"),
                     new Planning.Sprint(PLANNED, UUID.randomUUID(), "Sprint 3", "planned"),
                     new Planning.Sprint(DONE, UUID.randomUUID(), "Sprint 1", "completed")),
-            Map.of("to do", "todo", "in progress", "in_progress", "in corso", "in_progress"));
+            () -> new Statuses(Set.of("todo", "in_progress", "done", "in_review", "qa", "sign_off"),
+                    Map.of("to do", Set.of("todo"), "in progress", Set.of("in_progress"), "in corso", Set.of("in_progress"),
+                            // Two projects call two statuses so; another calls done «Shipped» and a status of its own «Done».
+                            "in review", new TreeSet<>(Set.of("in_review", "qa")), "shipped", Set.of("done"),
+                            "done", Set.of("sign_off"), "ready", Set.of("sign_off"))));
 
     private static String sql(String query) {
-        Compiled compiled = OdqlCompiler.compile(query, CONTEXT);
+        return sql(query, CONTEXT);
+    }
+
+    private static String sql(String query, Context context) {
+        Compiled compiled = OdqlCompiler.compile(query, context);
         return DSL.using(SQLDialect.POSTGRES).renderInlined(compiled.where());
+    }
+
+    /** The context with these statuses only. */
+    private static Context with(Supplier<Statuses> statuses) {
+        return new Context("mario", LocalDate.of(2026, 11, 7), ZoneId.of("UTC"), List.of(), statuses);
     }
 
     private static String order(String query) {
@@ -126,6 +144,39 @@ class OdqlTest {
         assertThat(sql("priority >= high")).contains("\"priority_order\" >= 4");
         // A value never becomes SQL: quotes stay inside a bound text.
         assertThat(sql("summary = \"x' OR 1=1 --\"")).contains("\"summary\" = 'x'' OR 1=1 --'");
+    }
+
+    @Test
+    void aNameOfAStatusStandsForItsCodes() {
+        assertThat(sql("status = \"Ready\"")).isEqualTo(sql("status = sign_off")).contains("\"status\" = 'sign_off'");
+        assertThat(sql("status = \" rEADY \"")).isEqualTo(sql("status = sign_off"));
+        assertThat(sql("status != ready")).isEqualTo(sql("status != sign_off")).contains("\"status\" <> 'sign_off'");
+        assertThat(sql("status = \"In review\"")).contains("\"status\" in ('in_review', 'qa')");
+        assertThat(sql("status != \"in REVIEW\"")).contains("\"status\" not in ('in_review', 'qa')");
+        assertThat(sql("status IN (\"In review\", shipped, qa)")).contains("\"status\" in ('in_review', 'qa', 'done')");
+        assertThat(sql("status NOT IN (\"In review\", shipped, qa)")).contains("\"status\" not in ('in_review', 'qa', 'done')");
+        // A code wins over the name of another status; with spaces it is a code too, beside the name.
+        assertThat(sql("status = done")).contains("\"status\" = 'done'");
+        assertThat(sql("status = \"Sign off\"")).contains("\"status\" = 'sign_off'");
+        assertThat(sql("status = \"sign off\"", with(() -> new Statuses(Set.of("sign_off", "legal"),
+                Map.of("sign off", Set.of("legal")))))).contains("\"status\" in ('legal', 'sign_off')");
+        // What nobody uses is not an error, and stays a bound text.
+        assertThat(sql("status = \"Nothing like it\"")).contains("\"status\" = 'nothing_like_it'");
+        assertThat(sql("status = \"x' OR 1=1 --\"")).contains("\"status\" = 'x''_or_1=1_--'");
+        assertThat(error("status ~ review").getMessage()).isEqualTo("The operator ~ cannot be used with status");
+    }
+
+    @Test
+    void theStatusesAreAskedOnceAndOnlyByAClauseThatNamesOne() {
+        AtomicInteger asked = new AtomicInteger();
+        Context context = with(() -> {
+            asked.incrementAndGet();
+            return new Statuses(Set.of("todo"), Map.of());
+        });
+        sql("type = bug AND category = todo AND status IS NOT EMPTY ORDER BY status", context);
+        assertThat(asked).hasValue(0);
+        sql("status = todo OR status IN (todo, done) OR NOT status = other", context);
+        assertThat(asked).hasValue(1);
     }
 
     @Test

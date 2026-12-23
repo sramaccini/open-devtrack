@@ -5,6 +5,8 @@
 package com.logicwarez.opendevtrack.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -12,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,11 +22,16 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +42,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -65,6 +74,9 @@ class SearchApiTest {
 
     @Autowired
     Searches searches;
+
+    @Autowired
+    EntityManagerFactory entities;
 
     MockMvc mvc;
 
@@ -443,6 +455,164 @@ class SearchApiTest {
                 .andExpect(jsonPath("$[*].insert").value(org.hamcrest.Matchers.contains("frontend ")));
         mvc.perform(as(get("/api/search/words").param("q", "project=").param("word", "project="), luisa))
                 .andExpect(jsonPath("$[*].insert").value(org.hamcrest.Matchers.contains("project=ODT ")));
+    }
+
+    /** A status of the category In progress in the workflow of the project, with a name, or with none when null. */
+    private void addStatus(String project, String code, String name) throws Exception {
+        mvc.perform(as(post("/api/projects/" + project + "/workflow/statuses"), mario).content("{\"code\":\"" + code
+                        + "\",\"category\":\"in_progress\"" + (name == null ? "" : ",\"name\":" + json(name)) + "}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/" + project + "/workflow/transitions"), mario)
+                .content("{\"code\":\"to_" + code + "\",\"to\":\"" + code + "\"}")).andExpect(status().isCreated());
+    }
+
+    private int workflowVersion(String project) throws Exception {
+        return JsonPath.read(mvc.perform(as(get("/api/projects/" + project + "/workflow/statuses"), mario)).andReturn()
+                .getResponse().getContentAsString(), "$[0].version");
+    }
+
+    /** Runs a transition of the issue and waits until the index has its new status. */
+    private void move(String key, String transition, String to) throws Exception {
+        int version = JsonPath.read(mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+        mvc.perform(as(post("/api/issues/" + key + "/transitions"), mario).content("{\"transition\":\"" + transition
+                + "\",\"version\":" + version + "}")).andExpect(status().isOk());
+        await(() -> to.equals(jdbc.queryForObject(
+                "SELECT status FROM odt_search.issue_doc WHERE tenant_id = 'ALPHA' AND issue_key = ?", String.class, key)));
+    }
+
+    /**
+     * ODT calls in_review «In review». WEB calls qa so, and in_review «Waiting for an answer»; its in_progress is «Doing».
+     * ODT-1 and WEB-2 are in in_review, WEB-1 in qa, WEB-3 in in_progress, ODT-2 and ODT-3 in todo.
+     */
+    private void namedStatuses() throws Exception {
+        addStatus("ODT", "in_review", "In review");
+        addStatus("WEB", "qa", "In review");
+        addStatus("WEB", "in_review", "Waiting for an answer");
+        mvc.perform(as(put("/api/projects/WEB/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"Doing\",\"version\":" + workflowVersion("WEB") + "}")).andExpect(status().isOk());
+        issue(mario, "WEB", "{\"summary\":\"Second\"}");
+        issue(mario, "WEB", "{\"summary\":\"Third\"}");
+        await(() -> docs() == 7);
+        move("ODT-1", "to_in_review", "in_review");
+        move("WEB-1", "to_qa", "qa");
+        move("WEB-2", "to_in_review", "in_review");
+        move("WEB-3", "start", "in_progress");
+    }
+
+    @Test
+    void aStatusIsFoundByTheNamesOfTheProjectsTheUserSees() throws Exception {
+        namedStatuses();
+        // One name for two codes: also WEB-2, whose status has one of the two codes and another name (the guide says it).
+        assertThat(keys(mario, "status = \"In review\" ORDER BY key")).containsExactly("ODT-1", "WEB-1", "WEB-2");
+        assertThat(keys(mario, "status = \"in REVIEW\" ORDER BY key")).containsExactly("ODT-1", "WEB-1", "WEB-2");
+        assertThat(keys(mario, "status != \"In review\" ORDER BY key")).containsExactly("ODT-2", "ODT-3", "WEB-3");
+        assertThat(keys(mario, "status IN (\"In review\", in_progress) ORDER BY key"))
+                .containsExactly("ODT-1", "WEB-1", "WEB-2", "WEB-3");
+        assertThat(keys(mario, "status NOT IN (\"In review\", in_progress) ORDER BY key")).containsExactly("ODT-2", "ODT-3");
+        assertThat(keys(mario, "status = qa")).containsExactly("WEB-1");
+        // A built-in name works also where the project gives the status another one.
+        assertThat(keys(mario, "status = \"In progress\"")).containsExactly("WEB-3");
+        assertThat(keys(mario, "status = \"in corso\"")).containsExactly("WEB-3");
+        assertThat(keys(mario, "status = doing")).containsExactly("WEB-3");
+        assertThat(keys(mario, "status = nothing_like_it")).isEmpty();
+    }
+
+    @Test
+    void theNamesOfAProjectNotSeenChangeNothing() throws Exception {
+        namedStatuses();
+        // ODT-1 is in in_review, which WEB calls «Waiting for an answer»: who sees WEB finds it so, luisa does not.
+        assertThat(keys(mario, "status = \"Waiting for an answer\" ORDER BY key")).containsExactly("ODT-1", "WEB-2");
+        assertThat(keys(luisa, "status = \"Waiting for an answer\"")).isEmpty();
+        assertThat(keys(luisa, "status != \"Waiting for an answer\" ORDER BY key")).containsExactly("ODT-1", "ODT-2", "ODT-3");
+        assertThat(keys(luisa, "status = \"In review\"")).containsExactly("ODT-1");
+        // The answer to the check is the one of a word that nobody uses.
+        for (String word : List.of("Waiting for an answer", "Doing", "qa", "Nobody calls it so")) {
+            mvc.perform(as(get("/api/search/check").param("q", "status = \"" + word + "\""), luisa))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("{\"valid\":true}", JsonCompareMode.STRICT));
+        }
+        mvc.perform(as(get("/api/search/words").param("q", "status = ").param("word", ""), luisa).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$[*].insert").value(contains("todo ", "in_progress ", "done ", "in_review ")))
+                .andExpect(jsonPath("$[*].label").value(contains("To do", "In progress", "Done", "In review")));
+        for (String word : List.of("wait", "doing", "qa")) {
+            mvc.perform(as(get("/api/search/words").param("q", "status = " + word).param("word", word), luisa))
+                    .andExpect(jsonPath("$.length()").value(0));
+        }
+        // A code wins over a name, but not the code of a project that the user does not see: it would tell that it exists.
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_review"), mario)
+                .content("{\"name\":\"QA\",\"version\":" + workflowVersion("ODT") + "}")).andExpect(status().isOk());
+        assertThat(keys(luisa, "status = qa")).containsExactly("ODT-1");
+        assertThat(keys(mario, "status = qa")).containsExactly("WEB-1");
+    }
+
+    @Test
+    void suggestionsOfStatusesShowTheNameAndWriteTheCode() throws Exception {
+        namedStatuses();
+        mvc.perform(as(get("/api/search/words").param("q", "status = ").param("word", ""), mario).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[*].insert").value(contains("todo ", "in_progress ", "done ", "in_review ",
+                        "in_progress ", "qa ", "in_review ")))
+                .andExpect(jsonPath("$[*].label").value(contains("Da fare", "In corso", "Fatta", "In review",
+                        "Doing", "In review", "Waiting for an answer")))
+                .andExpect(jsonPath("$[*].example").value(contains("todo", "in_progress", "done", "in_review",
+                        "in_progress", "qa", "in_review")));
+        // By the name or by the code, also with the operator glued to the word.
+        mvc.perform(as(get("/api/search/words").param("q", "status = ans").param("word", "ans"), mario))
+                .andExpect(jsonPath("$[*].insert").value(contains("in_review ")))
+                .andExpect(jsonPath("$[*].label").value(contains("Waiting for an answer")));
+        mvc.perform(as(get("/api/search/words").param("q", "status IN (in_r").param("word", "in_r"), luisa))
+                .andExpect(jsonPath("$[*].label").value(contains("In review")));
+        mvc.perform(as(get("/api/search/words").param("q", "status=REV").param("word", "status=REV"), luisa))
+                .andExpect(jsonPath("$[*].insert").value(contains("status=in_review ")))
+                .andExpect(jsonPath("$[*].label").value(contains("In review")));
+        // Without a name the code is the label, and is not said twice.
+        addStatus("ODT", "blocked", null);
+        mvc.perform(as(get("/api/search/words").param("q", "status = blo").param("word", "blo"), luisa))
+                .andExpect(jsonPath("$[*].label").value(contains("blocked")))
+                .andExpect(jsonPath("$[0].example").value(nullValue()));
+    }
+
+    @Test
+    void theRowsSayWhatToShowForTheStatusInTheirProject() throws Exception {
+        namedStatuses();
+        mvc.perform(as(post("/api/search"), mario).header("Accept-Language", "it")
+                        .content("{\"query\":\"ORDER BY key\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].status").value(contains("in_review", "todo", "todo", "qa", "in_review",
+                        "in_progress")))
+                .andExpect(jsonPath("$.items[*].statusLabel").value(contains("In review", "Da fare", "Da fare", "In review",
+                        "Waiting for an answer", "Doing")))
+                .andExpect(jsonPath("$.items[*].category").value(contains("in_progress", "todo", "todo", "in_progress",
+                        "in_progress", "in_progress")));
+    }
+
+    /** How many times the statuses and their names are read while the request runs. */
+    private List<Long> reads(MockHttpServletRequestBuilder request) throws Exception {
+        // The listeners of the changes made before read the statuses too, on other threads.
+        TestInfrastructure.awaitListeners(jdbc);
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(request).andExpect(status().isOk());
+            return Stream.of("StatusEntity", "StatusNameEntity").map(entity -> Arrays.stream(statistics.getQueries())
+                    .filter(q -> q.contains(entity))
+                    .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum()).toList();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void theStatusesAreReadOnceAndOnlyForAQueryThatNamesOne() throws Exception {
+        assertThat(reads(as(get("/api/search/check").param("q", "type = bug AND category != done AND status IS EMPTY"), mario)))
+                .containsExactly(0L, 0L);
+        assertThat(reads(as(get("/api/search/check").param("q", "status = todo OR status IN (\"In review\", done)"), mario)))
+                .containsExactly(1L, 1L);
+        assertThat(reads(as(get("/api/search/words").param("q", "status = ").param("word", ""), mario)))
+                .containsExactly(1L, 1L);
+        // The names for the rows, once for the page.
+        assertThat(reads(as(post("/api/search"), mario).content("{\"query\":\"type = bug\"}"))).containsExactly(0L, 1L);
     }
 
     @Test

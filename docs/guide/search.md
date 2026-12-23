@@ -70,7 +70,7 @@ An empty query finds every issue. Without `ORDER BY`, the most recently updated 
 | `linked` | The key of an issue it is linked to, in any way: `linked = WEB-4`; `IS EMPTY` for the issues without links | `= != IN NOT IN IS EMPTY` |
 | `linkType` | The code of the type of one of its links, from either end: `blocks`, `relates`, `duplicates`, `clones` and those the admin added | `= != IN NOT IN IS EMPTY` |
 | `type` | `task`, `bug`, `story`, `epic`, `subtask`; with `IN` and `NOT IN` also `standardIssueTypes()` and `subTaskIssueTypes()` | `= != IN NOT IN IS EMPTY` |
-| `status` | A status, by its code (`in_progress`) or its name in English or Italian (`"In progress"`, `"In corso"`) | `= != IN NOT IN IS EMPTY` |
+| `status` | A status, by its code (`in_progress`) or by its name (`"In progress"`, `"In review"`), see [Statuses](#statuses) | `= != IN NOT IN IS EMPTY` |
 | `category` | The category of the status: `todo`, `in_progress`, `done` | `= != IN NOT IN IS EMPTY` |
 | `priority` | `lowest`, `low`, `medium`, `high`, `highest`, in this order | `= != < <= > >= IN NOT IN` |
 | `assignee` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
@@ -97,6 +97,30 @@ An empty query finds every issue. Without `ORDER BY`, the most recently updated 
 | `rank` | The order of the project, only in `ORDER BY` | |
 
 `IS NOT EMPTY` is allowed wherever `IS EMPTY` is.
+
+### Statuses
+
+A status is found by any of these, in any case:
+
+- its code: `status = in_review`;
+- the name of a built-in status, in English or in Italian: `status = "In progress"` and `status = "In corso"` are the
+  same, also in a project that gives that status another name;
+- the name that a project gives it ([Workflows](workflows.md#statuses)), among the projects you see:
+  `status = "In review"`.
+
+A name in more than one word goes in quotes. A name can stand for several codes, when two projects use it for two
+different statuses: `=` and `IN` find the issues in any of them, `!=` and `NOT IN` those in none. When a word is both
+the code of a status and the name of another one, it is the code. A status that does not exist finds nothing, without
+an error.
+
+The suggestions show the names, each with its code beside it, and write the code. So a query made with them, saved as a
+filter, still finds the same issues when an admin changes the name. One typed with the name finds nothing by it after
+the change: for a filter to keep, use the code. A code that your projects call by different names is suggested once,
+under one of them; the others come up as you type them.
+
+A name becomes its codes for the whole query, not project by project. If WEB calls `qa` «In review» and MOB calls
+`in_review` so, `status = "In review"` finds the issues in either code in both projects, also those of MOB in `qa`,
+whatever MOB calls it. To narrow it, name the project: `project = WEB AND status = "In review"`, or use the code.
 
 ### Operators
 

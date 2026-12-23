@@ -156,7 +156,12 @@ parent, its children and its links, each with the names of its own project; the 
 - Lists are not paged unless they say so; each has a limit: the issues of a project at most 500 (newest first),
   the history of an issue at most its last 500 changes.
 - `POST /api/search` runs an ODQL query (ADR-16) and pages: `page` from 0, `size` up to 100 (25 by default), with
-  `total` in the answer. Each row has `parent`, the key of its parent, and `_perm` with `plan`, `rank` and `edit`.
+  `total` in the answer. Each row has `parent`, the key of its parent, `statusLabel`, the text to show for its status
+  with the name given by its project, `category`, the category of the status, and `_perm` with `plan`, `rank` and `edit`.
+  Filters, groups and sorting take the code of the status.
+- In a query a status is its code or one of its names, in quotes when it has spaces: `status = "In review"`, ignoring
+  case. A name finds every code that the projects the user sees call so, and a code wins over a name
+  ([the guide](guide/search.md#statuses)). A client that keeps a query should write the codes: they never change.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \

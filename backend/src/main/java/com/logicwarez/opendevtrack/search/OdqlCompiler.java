@@ -76,6 +76,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jooq.Condition;
@@ -117,10 +118,10 @@ final class OdqlCompiler {
 
     /**
      * What a query needs beyond its text: the user of {@code currentUser()}, the day of relative dates, the sprints of
-     * the projects the user sees, and the names of the statuses ({@code "To do"} → {@code todo}).
+     * the projects the user sees, and the statuses, asked for only by a clause that names one.
      */
     record Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
-                   Map<String, String> statusNames, List<UUID> visible, List<Issues.LinkRelation> relations,
+                   Supplier<Statuses> statuses, List<UUID> visible, List<Issues.LinkRelation> relations,
                    Map<String, UUID> teams, Map<String, List<UUID>> levels, Durations durations,
                    SecurityLevels.Reach reach) {
 
@@ -130,10 +131,18 @@ final class OdqlCompiler {
          * reached by a link; a day is 8 hours and a week 5 days.
          */
         Context(String username, LocalDate today, ZoneId zone, List<Planning.Sprint> sprints,
-                Map<String, String> statusNames) {
-            this(username, today, zone, sprints, statusNames, List.of(), List.of(), Map.of(), Map.of(), new Durations(8, 5),
+                Supplier<Statuses> statuses) {
+            this(username, today, zone, sprints, statuses, List.of(), List.of(), Map.of(), Map.of(), new Durations(8, 5),
                     SecurityLevels.Reach.NONE);
         }
+    }
+
+    /**
+     * The statuses that a query may name: the codes, and the codes that each name stands for, the name in lower case
+     * ({@code "to do"} → {@code todo}). Only the built-in ones and those of the projects the user sees: a code or a name
+     * of another project would change what the query finds.
+     */
+    record Statuses(Set<String> codes, Map<String, Set<String>> names) {
     }
 
     /** The condition (true for a query without one) and the order (empty for the default one). */
@@ -141,6 +150,8 @@ final class OdqlCompiler {
     }
 
     private final Context context;
+    /** From the context at the first clause that names a status, then kept for the others. */
+    private Statuses statuses;
 
     private OdqlCompiler(Context context) {
         this.context = context;
@@ -187,7 +198,7 @@ final class OdqlCompiler {
             case "linktype" -> linkType(c);
             case "type" -> type(c);
             case "category" -> text(c, CATEGORY, v -> oneOf(c, v, CATEGORIES, "category"));
-            case "status" -> text(c, STATUS, this::status);
+            case "status" -> status(c);
             case "priority" -> priority(c);
             case "assignee" -> text(c, ASSIGNEE, v -> v);
             case "reviewer" -> text(c, REVIEWER, v -> v);
@@ -749,10 +760,37 @@ final class OdqlCompiler {
         return lower;
     }
 
-    /** A status by its code, or by its name in English or Italian ({@code "In progress"} → {@code in_progress}). */
-    private String status(String value) {
-        String key = value.trim().toLowerCase(Locale.ROOT);
-        return context.statusNames().getOrDefault(key, key.replace(' ', '_'));
+    /** A status by its code or by its name, which may stand for several codes (ADR-38). */
+    private Condition status(Clause c) {
+        if (!List.of("=", "!=", "in", "notin").contains(c.op())) {
+            return text(c, STATUS, v -> v);
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        words(c).forEach(w -> codes.addAll(codes(w)));
+        boolean without = c.op().equals("!=") || c.op().equals("notin");
+        if (codes.size() == 1) {
+            String code = codes.iterator().next();
+            return without ? STATUS.ne(code) : STATUS.eq(code);
+        }
+        return without ? STATUS.notIn(codes) : STATUS.in(codes);
+    }
+
+    /** The codes that a word of the query stands for: a code first, then the names. */
+    private Set<String> codes(String word) {
+        if (statuses == null) {
+            statuses = context.statuses().get();
+        }
+        String said = word.trim().toLowerCase(Locale.ROOT);
+        if (statuses.codes().contains(said)) {
+            return Set.of(said);
+        }
+        String written = said.replace(' ', '_');
+        Set<String> codes = new LinkedHashSet<>(statuses.names().getOrDefault(said, Set.of()));
+        if (statuses.codes().contains(written)) {
+            codes.add(written);
+        }
+        // Nothing is called so: a text that no issue has, and not an error, so the query finds nothing.
+        return codes.isEmpty() ? Set.of(written) : codes;
     }
 
     private Integer integer(Value v) {

@@ -15,17 +15,21 @@ import com.logicwarez.opendevtrack.identity.TenantUsers;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.search.Odql.Kind;
 import com.logicwarez.opendevtrack.search.Odql.Token;
+import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.impl.SQLDataType;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -200,7 +204,9 @@ class Words {
             case "category" -> values.addAll(OdqlCompiler.CATEGORIES);
             case "flagged" -> values.add(OdqlCompiler.IMPEDIMENT);
             case "development" -> values.addAll(OdqlCompiler.DEVELOPMENT_STATES);
-            case "status" -> visible.forEach(p -> workflows.statuses(p.id()).forEach(s -> values.add(s.code())));
+            case "status" -> {
+                return statuses(visible, prefix);
+            }
             case "assignee", "reviewer", "reporter" -> {
                 values.add("currentUser()");
                 users.search(word == null ? "" : word, 10).stream().map(TenantUser::username).forEach(values::add);
@@ -230,6 +236,26 @@ class Words {
         return values.stream().filter(v -> prefix.isEmpty() || v.toLowerCase(Locale.ROOT).startsWith(prefix)
                         || v.toLowerCase(Locale.ROOT).contains(prefix))
                 .map(v -> new Word(quoted(v) + " ", v, null)).limit(MAX).toList();
+    }
+
+    /**
+     * The statuses of the projects the user sees whose name or code has the text: the name in the list, the code in the
+     * query, so that a filter survives a new name (ADR-38). A code that two projects call differently comes with each name.
+     */
+    private List<Word> statuses(List<ProjectRef> visible, String text) {
+        List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
+        Map<UUID, List<Workflows.Status>> statuses = workflows.statuses(ids);
+        Labels labels = workflows.labels(ids, LocaleContextHolder.getLocale());
+        Set<Word> words = new LinkedHashSet<>();
+        for (UUID project : ids) {
+            for (Workflows.Status s : statuses.getOrDefault(project, List.of())) {
+                String label = labels.status(project, s.code());
+                if (s.code().contains(text) || label.toLowerCase(Locale.ROOT).contains(text)) {
+                    words.add(new Word(quoted(s.code()) + " ", label, label.equals(s.code()) ? null : s.code()));
+                }
+            }
+        }
+        return words.stream().limit(MAX).toList();
     }
 
     /** A value as ODQL needs it: quoted when it is not one word. */

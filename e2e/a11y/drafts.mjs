@@ -1427,6 +1427,64 @@ const scenarios = [
         'the statuses have the names of that project, the same one comes first, and the page sends its code');
     },
   },
+  // The search: a status by the suggestion with its name, which writes the code, and by the name in quotes
+  {
+    name: 'names-search',
+    group: 'names',
+    async run(page, _, { api }) {
+      // A code that no other scenario uses: the suggestions have the statuses of every project of the user
+      const { key, path } = await reviewProject(api);
+      await must(api, 'POST', `${path}/statuses`, { code: 'sign_off', name: 'Waiting for approval', category: 'in_progress' });
+      await must(api, 'POST', `${path}/transitions`, { code: 'approve', to: 'sign_off' });
+      const create = (summary) => must(api, 'POST', `/api/projects/${key}/issues`, { summary, type: 'task' });
+      const issue = await create('To approve');
+      await create('Another one');
+      await must(api, 'POST', `/api/issues/${issue.key}/transitions`, { transition: 'approve', version: issue.version });
+      const byCode = `project = ${key} AND status = sign_off`;
+      // The index of the search is written after the answer
+      let total;
+      for (let i = 0; i < 50 && total !== 1; i += 1) {
+        ({ total } = await must(api, 'POST', '/api/search', { query: byCode }));
+        await page.waitForTimeout(200);
+      }
+      await page.goto(`${front}/projects/search`);
+      await page.waitForLoadState('networkidle');
+      const query = node(page, 'search-query').locator('input').first();
+      /** Runs what sends the query and gives the keys in the results. */
+      const found = async (text, send) => {
+        const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/search'
+          && r.request().postDataJSON()?.query?.trim() === text, { timeout: TIMEOUT });
+        answer.catch(() => {});
+        await send();
+        await answer;
+        let keys;
+        for (let i = 0; i < 25; i += 1) {
+          keys = (await node(page, 'search-results').innerText()).match(new RegExp(`${key}-\\d+`, 'g')) ?? [];
+          if (JSON.stringify(keys) === JSON.stringify([issue.key])) {
+            break;
+          }
+          await page.waitForTimeout(200);
+        }
+        return keys;
+      };
+      await query.fill(`project = ${key} AND status = `);
+      const option = page.getByRole('option').filter({ hasText: 'Waiting for approval' });
+      await option.waitFor({ timeout: TIMEOUT });
+      const problems = same('the suggestion', (await option.innerText()).trim().split(/\s*\n\s*|\s+(?=sign_off$)/),
+        ['Waiting for approval', 'sign_off']);
+      problems.push(...same('found by the suggestion', await found(byCode, () => option.click({ timeout: TIMEOUT })), [issue.key]),
+        ...same('the query written', (await query.inputValue()).trim(), byCode));
+      const byName = `project = ${key} AND status = "waiting for APPROVAL"`;
+      await page.goto(`${front}/projects/search`);
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('found by the name', await found(byName, async () => {
+        await query.fill(byName);
+        await query.press('Enter');
+      }), [issue.key]));
+      return verdict('a search for a named status', problems,
+        'the suggestion shows the name and writes the code; the name in quotes finds the same issue');
+    },
+  },
   {
     name: 'names-axe',
     group: 'names',
