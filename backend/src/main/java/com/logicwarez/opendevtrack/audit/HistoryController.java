@@ -10,8 +10,13 @@ import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,15 +37,27 @@ class HistoryController {
     private final IssueChangeRepository changes;
     private final ProjectAccess access;
     private final CurrentUser user;
+    private final Workflows workflows;
 
-    HistoryController(Issues issues, IssueChangeRepository changes, ProjectAccess access, CurrentUser user) {
+    HistoryController(Issues issues, IssueChangeRepository changes, ProjectAccess access, CurrentUser user,
+                      Workflows workflows) {
+        this.workflows = workflows;
         this.issues = issues;
         this.changes = changes;
         this.access = access;
         this.user = user;
     }
 
-    record Change(Instant at, String author, String field, String from, String to) {
+    /**
+     * The change of a field; {@code fromLabel} and {@code toLabel} are the texts to show for a change of the status, with
+     * the names of the project the issue is in now (ADR-38), and null for the other fields.
+     */
+    record Change(Instant at, String author, String field, String from, String to, String fromLabel, String toLabel) {
+    }
+
+    /** What to show for a value of a change ({@code from} or {@code to}) of an issue of the project: only a status has it. */
+    static String label(Labels labels, UUID projectId, IssueChangeEntity change, String value) {
+        return value != null && "status".equals(change.field()) ? labels.status(projectId, value) : null;
     }
 
     /** Newest first: one row per field changed, and one {@code created} row with the key. */
@@ -55,8 +72,11 @@ class HistoryController {
         if (!access.permissions(issue.get().projectId(), user.username()).contains("odt.issue.browse")) {
             return Problems.forbidden("Only the members of the project see its issues");
         }
+        UUID projectId = issue.get().projectId();
+        Labels labels = workflows.labels(List.of(projectId), LocaleContextHolder.getLocale());
         return ResponseEntity.ok(changes.findByIssueIdOrderByChangedAtDescIdAsc(issue.get().id(), Limit.of(MAX_ROWS)).stream()
-                .map(c -> new Change(c.changedAt(), c.author(), c.field(), c.from(), c.to()))
+                .map(c -> new Change(c.changedAt(), c.author(), c.field(), c.from(), c.to(),
+                        label(labels, projectId, c, c.from()), label(labels, projectId, c, c.to())))
                 .toList());
     }
 }

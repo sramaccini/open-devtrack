@@ -8860,6 +8860,9 @@
           "from" : {
             "type" : "string"
           },
+          "fromLabel" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -8879,6 +8882,9 @@
             "type" : "string"
           },
           "to" : {
+            "type" : "string"
+          },
+          "toLabel" : {
             "type" : "string"
           },
           "version" : {
@@ -9159,7 +9165,13 @@
           "from" : {
             "type" : "string"
           },
+          "fromLabel" : {
+            "type" : "string"
+          },
           "to" : {
+            "type" : "string"
+          },
+          "toLabel" : {
             "type" : "string"
           }
         }
@@ -10726,6 +10738,9 @@
           "from" : {
             "type" : "string"
           },
+          "fromLabel" : {
+            "type" : "string"
+          },
           "key" : {
             "type" : "string"
           },
@@ -10735,6 +10750,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },
@@ -10742,6 +10760,9 @@
             "type" : "string"
           },
           "to" : {
+            "type" : "string"
+          },
+          "toLabel" : {
             "type" : "string"
           }
         }

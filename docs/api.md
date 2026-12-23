@@ -137,6 +137,13 @@ project of the linked issue), the list of a project and the epics. A transition 
 the columns of a board without its own are headed by the same texts, while `columns`, in the requests, takes codes.
 `GET /api/issues/{key}/move/statuses` gives in `name` the text to show for each status in the target project.
 
+`GET /api/projects/{key}/reports/breakdown?by=status` has `label` beside the code in `value`. A change of the status has
+`fromLabel` and `toLabel` beside `from` and `to`, in the history (`GET /api/issues/{key}/history`) and in the activity of
+an issue and of a project (`GET /api/issues/{key}/activity`, `GET /api/projects/{key}/activity`); they are null when the
+field is not `status`. Each row of the activity of a project has the `statusLabel` of its issue too. The names are those
+of the project the issue is in now, also for the changes made before it moved there. A status that was removed keeps its
+name in the history.
+
 `GET /api/issues/{key}/export?format=json` has the code in `status` and the text in `statusLabel`, for the issue, its
 parent, its children and its links, each with the names of its own project; the history has the codes. `schema` is still
 1. The documents (`docx`, `odt`) have only the texts.

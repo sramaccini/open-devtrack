@@ -143,8 +143,7 @@
                   "kind": "pie",
                   "format": "number",
                   "source": "byStatus",
-                  "categoryField": "value",
-                  "categoryKey": "values.status",
+                  "categoryField": "label",
                   "toneField": "category",
                   "tones": {
                     "todo": "neutral",
@@ -281,8 +280,7 @@
                     "params": {
                       "key": "{{ row.key }}"
                     },
-                    "statusField": "status",
-                    "valueKey": "values.status"
+                    "statusField": "statusLabel"
                   }
                 }
               ]

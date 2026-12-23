@@ -18,6 +18,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -26,9 +27,12 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,6 +73,9 @@ class ReportingApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EntityManagerFactory entities;
 
     @Autowired
     ReportModel model;
@@ -282,6 +289,70 @@ class ReportingApiTest {
         mvc.perform(as(get(activity), ugo)).andExpect(status().isOk());
         mvc.perform(as(get(activity + "?days=0"), mario)).andExpect(status().isBadRequest());
         mvc.perform(as(get("/api/projects/NOPE/activity"), mario)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void theSummaryReadsTheNamesOfTheStatuses() throws Exception {
+        String statuses = "/api/projects/ODT/workflow/statuses";
+        mvc.perform(as(post(statuses), mario).content("{\"code\":\"in_review\",\"name\":\"In review\","
+                + "\"category\":\"in_progress\"}")).andExpect(status().isCreated());
+        mvc.perform(as(post(statuses), mario).content("{\"code\":\"qa\",\"category\":\"in_progress\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/workflow/transitions"), mario)
+                .content("{\"code\":\"review\",\"to\":\"in_review\"}")).andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/workflow/transitions"), mario)
+                .content("{\"code\":\"check\",\"to\":\"qa\"}")).andExpect(status().isCreated());
+        transition("ODT-1", "review");
+        transition("ODT-2", "check");
+        await(() -> count("SELECT count(*) FROM odt_reporting.issue_state WHERE status IN ('in_review', 'qa')") == 2);
+        TestInfrastructure.awaitListeners(jdbc);
+
+        // The name, the text of a built-in status in the language of the request, else the code.
+        String breakdown = "/api/projects/ODT/reports/breakdown?by=";
+        assertThat(read(luisa, breakdown + "status", "$")).isEqualTo(List.of(
+                Map.of("value", "todo", "label", "To do", "count", 1, "percent", 33, "category", "todo"),
+                Map.of("value", "in_review", "label", "In review", "count", 1, "percent", 33, "category", "in_progress"),
+                Map.of("value", "qa", "label", "qa", "count", 1, "percent", 33, "category", "in_progress")));
+        mvc.perform(as(get(breakdown + "status"), luisa).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[0].value").value("todo"))
+                .andExpect(jsonPath("$[0].label").value("Da fare"))
+                .andExpect(jsonPath("$[1].label").value("In review"));
+        for (String by : List.of("priority", "type", "assignee")) {
+            assertThat(read(luisa, breakdown + by, "$[*].label")).isEqualTo(List.of());
+        }
+
+        // The recent activity: the status of the issue now, and those of a change of status.
+        String activity = "/api/projects/ODT/activity";
+        assertThat(read(luisa, activity, "$[0]['key','status','statusLabel','field','from','fromLabel','to','toLabel']"))
+                .isEqualTo(Map.of("key", "ODT-2", "status", "qa", "statusLabel", "qa", "field", "status",
+                        "from", "todo", "fromLabel", "To do", "to", "qa", "toLabel", "qa"));
+        assertThat(read(luisa, activity, "$[1]['key','status','statusLabel','field','from','fromLabel','to','toLabel']"))
+                .isEqualTo(Map.of("key", "ODT-1", "status", "in_review", "statusLabel", "In review", "field", "status",
+                        "from", "todo", "fromLabel", "To do", "to", "in_review", "toLabel", "In review"));
+        mvc.perform(as(get(activity), luisa).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[1].statusLabel").value("In review"))
+                .andExpect(jsonPath("$[1].fromLabel").value("Da fare"))
+                .andExpect(jsonPath("$[2].key").value("ODT-3"))
+                .andExpect(jsonPath("$[2].kind").value("created"))
+                .andExpect(jsonPath("$[2].statusLabel").value("Da fare"))
+                .andExpect(jsonPath("$[2].fromLabel").isEmpty())
+                .andExpect(jsonPath("$[2].toLabel").isEmpty());
+        assertThat(readsOfTheNames(breakdown + "status")).isEqualTo(1);
+        assertThat(readsOfTheNames(activity)).isEqualTo(1);
+    }
+
+    /** How many times the names of the statuses are read while mario gets the address. */
+    private long readsOfTheNames(String url) throws Exception {
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(as(get(url), mario)).andExpect(status().isOk());
+            return Arrays.stream(statistics.getQueries()).filter(q -> q.contains("StatusNameEntity"))
+                    .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     @Test

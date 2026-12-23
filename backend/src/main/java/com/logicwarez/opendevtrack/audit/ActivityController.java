@@ -16,6 +16,8 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -65,10 +67,12 @@ class ActivityController {
     private final ProjectAccess access;
     private final CurrentUser user;
     private final Projects projects;
+    private final Workflows workflows;
     private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     ActivityController(Issues issues, IssueChangeRepository changes, IssueComments comments, IssueWorkLogs workLogs,
-                       ProjectAccess access, CurrentUser user, Projects projects) {
+                       ProjectAccess access, CurrentUser user, Projects projects, Workflows workflows) {
+        this.workflows = workflows;
         this.projects = projects;
         this.workLogs = workLogs;
         this.issues = issues;
@@ -84,10 +88,11 @@ class ActivityController {
     /**
      * A comment ({@code text}, {@code edited}, {@code version}, {@code _perm} with {@code edit} and {@code delete}), work
      * logged ({@code minutes}, {@code started}, {@code text}, {@code version}, {@code _perm}) or the change of a field
-     * ({@code field}, {@code from}, {@code to}).
+     * ({@code field}, {@code from}, {@code to}, and for the status the texts to show, {@code fromLabel} and
+     * {@code toLabel}, with the names of the project the issue is in now, ADR-38).
      */
     record Activity(String kind, UUID id, String author, Instant at, String text, boolean edited, Long version,
-                    String field, String from, String to, Integer minutes, Instant started,
+                    String field, String from, String to, String fromLabel, String toLabel, Integer minutes, Instant started,
                     @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
@@ -106,22 +111,25 @@ class ActivityController {
         List<Activity> all = new ArrayList<>();
         for (IssueComments.Comment c : comments.of(issue.get().id(), permissions)) {
             all.add(new Activity(COMMENT, c.id(), c.author(), c.createdAt(), c.body(), c.edited(), c.version(),
-                    null, null, null, null, null, c.perm()));
+                    null, null, null, null, null, null, null, c.perm()));
         }
         // Work logged sits where it was logged, as in Jira; started is when the work began.
         for (IssueWorkLogs.WorkLog w : workLogs.of(issue.get().id(), permissions)) {
             all.add(new Activity(WORKLOG, w.id(), w.author(), w.createdAt(), w.comment(), false, w.version(),
-                    null, null, null, w.minutes(), w.started(), w.perm()));
+                    null, null, null, null, null, w.minutes(), w.started(), w.perm()));
         }
         // The newest changes when there are many. The creation, and the values the issue was created with (written at
         // the same instant), are in the details of the issue, not changes.
         List<IssueChangeEntity> rows = changes.findByIssueIdOrderByChangedAtDescIdAsc(issue.get().id(), Limit.of(MAX_CHANGES));
         Instant created = rows.stream().filter(c -> Changelog.CREATED.equals(c.field())).map(IssueChangeEntity::changedAt)
                 .findFirst().orElse(null);
+        UUID projectId = issue.get().projectId();
+        Labels labels = workflows.labels(List.of(projectId), LocaleContextHolder.getLocale());
         for (IssueChangeEntity c : rows) {
             if (!c.changedAt().equals(created)) {
                 all.add(new Activity(CHANGE, null, c.author(), c.changedAt(), null, false, null,
-                        c.field(), c.from(), c.to(), null, null, Map.of()));
+                        c.field(), c.from(), c.to(), HistoryController.label(labels, projectId, c, c.from()),
+                        HistoryController.label(labels, projectId, c, c.to()), null, null, Map.of()));
             }
         }
         all.sort(Comparator.comparing(Activity::at));
@@ -129,12 +137,14 @@ class ActivityController {
     }
 
     /**
-     * A row of the activity of a project: on which issue ({@code key}, {@code summary}, {@code status}), by whom, when,
-     * and what: {@code created}, {@code commented} or the change of a field ({@code field}, {@code from}, {@code to}),
-     * as the feed of Quadrava reads it; {@code text} says the first two in the language of the request.
+     * A row of the activity of a project: on which issue ({@code key}, {@code summary}, {@code status} with its text to
+     * show, {@code statusLabel}), by whom, when, and what: {@code created}, {@code commented} or the change of a field
+     * ({@code field}, {@code from}, {@code to}, {@code fromLabel} and {@code toLabel} as in {@link Activity}), as the
+     * feed of Quadrava reads it; {@code text} says the first two in the language of the request.
      */
-    record ProjectActivity(String key, String summary, String status, String author, Instant at, String kind,
-                           String field, String from, String to, String text) {
+    record ProjectActivity(String key, String summary, String status, String statusLabel, String author, Instant at,
+                           String kind, String field, String from, String to, String fromLabel, String toLabel,
+                           String text) {
     }
 
     @ApiDoc(value = "The changes and comments of the issues of a project the user sees, newest first (the last 50)",
@@ -156,15 +166,18 @@ class ActivityController {
         for (IssueSummary i : issues.ofProject(project.get())) {
             seen.put(i.id(), i);
         }
+        UUID projectId = project.get().id();
+        Labels labels = workflows.labels(List.of(projectId), LocaleContextHolder.getLocale());
         Instant since = Instant.now().minus(days, ChronoUnit.DAYS);
         List<ProjectActivity> rows = new ArrayList<>();
         for (IssueChangeEntity c : changes.findByIssueIdInAndChangedAtGreaterThanEqualOrderByChangedAtDescIdAsc(
                 seen.keySet(), since, Limit.of(MAX_CHANGES))) {
             IssueSummary i = seen.get(c.issueId());
             boolean created = Changelog.CREATED.equals(c.field());
-            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), c.author(), c.changedAt(),
-                    created ? CREATED : CHANGE, created ? null : c.field(), created ? null : c.from(),
-                    created ? null : c.to(), created ? text(CREATED, "created the issue") : null));
+            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), labels.status(projectId, i.status()), c.author(),
+                    c.changedAt(), created ? CREATED : CHANGE, created ? null : c.field(), created ? null : c.from(),
+                    created ? null : c.to(), HistoryController.label(labels, projectId, c, c.from()),
+                    HistoryController.label(labels, projectId, c, c.to()), created ? text(CREATED, "created the issue") : null));
         }
         // The values an issue was created with are written at the same instant as its creation: not changes.
         Set<String> creations = new HashSet<>();
@@ -172,8 +185,8 @@ class ActivityController {
         rows.removeIf(r -> r.kind().equals(CHANGE) && creations.contains(r.key() + "@" + r.at()));
         for (IssueComments.Posted p : comments.since(seen.keySet(), since, PROJECT_ROWS)) {
             IssueSummary i = seen.get(p.issueId());
-            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), p.author(), p.at(), COMMENTED, null, null, null,
-                    text(COMMENTED, "commented")));
+            rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), labels.status(projectId, i.status()), p.author(),
+                    p.at(), COMMENTED, null, null, null, null, null, text(COMMENTED, "commented")));
         }
         rows.sort(Comparator.comparing(ProjectActivity::at).reversed());
         return ResponseEntity.ok(rows.size() > PROJECT_ROWS ? rows.subList(0, PROJECT_ROWS) : rows);

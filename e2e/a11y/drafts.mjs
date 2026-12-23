@@ -1485,6 +1485,50 @@ const scenarios = [
         'the suggestion shows the name and writes the code; the name in quotes finds the same issue');
     },
   },
+  // The Summary of a project: the donut of the statuses, and the status of each issue in the recent activity
+  {
+    name: 'names-summary',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key } = await reviewProject(api);
+      const create = (summary) => must(api, 'POST', `/api/projects/${key}/issues`, { summary, type: 'task' });
+      const move = (issue, transition) =>
+        must(api, 'POST', `/api/issues/${issue.key}/transitions`, { transition, version: issue.version });
+      const [reviewed, waiting, started] = [await create('To review'), await create('To do'), await create('To start')];
+      await move(reviewed, 'review');
+      await move(started, 'start');
+      // The reports and the history are written after the answers: three creations and two changes
+      for (let i = 0; i < 50; i += 1) {
+        const statuses = await must(api, 'GET', `/api/projects/${key}/reports/breakdown?by=status`);
+        const rows = await must(api, 'GET', `/api/projects/${key}/activity`);
+        if (statuses.length === 3 && rows.length === 5) {
+          break;
+        }
+        await page.waitForTimeout(200);
+      }
+      const [todo, inProgress] = ['todo', 'in_progress'].map((code) => builtIn('status', code));
+      await page.goto(`${front}/projects/project-summary?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      const chart = node(page, 'chart-status');
+      const items = node(page, 'activity-feed').locator('article .item');
+      await chart.locator('.legend li').first().waitFor({ timeout: TIMEOUT });
+      await items.first().waitFor({ timeout: TIMEOUT });
+      const read = (locator) => locator.evaluateAll((all) => all.map((one) => one.textContent.trim()));
+      const statuses = [todo, inProgress, 'In review'];
+      const problems = [
+        ...same('the legend of the donut', await read(chart.locator('.legend li')), statuses),
+        ...same('its table for screen readers', await read(chart.locator('tbody th')), statuses),
+        ...same('its slices', (await read(chart.locator('path title'))).map((text) => text.split(':')[0]), statuses),
+        // The status of the issue, not the «from» and «to» of its changes: those read the codes until ADR-38, step 2
+        ...same('the recent activity', await items.evaluateAll((all) => all.map((item) =>
+          `${item.querySelector('a').textContent.trim().split(' ')[0]} [${item.querySelector('nz-tag').textContent.trim()}]`)),
+        [`${started.key} [${inProgress}]`, `${reviewed.key} [In review]`, `${started.key} [${inProgress}]`,
+          `${waiting.key} [${todo}]`, `${reviewed.key} [In review]`]),
+      ];
+      return verdict('the Summary of a project', problems,
+        'the donut and the status of each issue in the recent activity read the names');
+    },
+  },
   {
     name: 'names-axe',
     group: 'names',

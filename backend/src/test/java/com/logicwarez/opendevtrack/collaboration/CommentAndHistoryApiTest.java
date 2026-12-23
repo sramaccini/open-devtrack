@@ -5,10 +5,14 @@
 package com.logicwarez.opendevtrack.collaboration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,11 +22,15 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntSupplier;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +70,9 @@ class CommentAndHistoryApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EntityManagerFactory entities;
 
     MockMvc mvc;
 
@@ -161,6 +172,124 @@ class CommentAndHistoryApiTest {
                 .andExpect(jsonPath("$[0]._perm.edit").value(false))
                 .andExpect(jsonPath("$[0]._perm.delete").value(false));
         mvc.perform(as(get("/api/issues/ODT-1/activity"), ugo)).andExpect(status().isNotFound());
+    }
+
+    /** A status of the category In progress in the workflow of the project, and a transition to it. */
+    private void addStatus(String project, String code, String name) throws Exception {
+        mvc.perform(as(post("/api/projects/" + project + "/workflow/statuses"), mario).content("{\"code\":\"" + code
+                + "\",\"category\":\"in_progress\",\"name\":\"" + name + "\"}")).andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/" + project + "/workflow/transitions"), mario)
+                .content("{\"code\":\"to_" + code + "\",\"to\":\"" + code + "\"}")).andExpect(status().isCreated());
+    }
+
+    private void transition(String key, String transition) throws Exception {
+        int version = JsonPath.read(mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+        mvc.perform(as(post("/api/issues/" + key + "/transitions"), mario)
+                        .content("{\"transition\":\"" + transition + "\",\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+    }
+
+    /** How many times the names of the statuses are read while mario gets the address. */
+    private long readsOfTheNames(String url) throws Exception {
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(as(get(url), mario)).andExpect(status().isOk());
+            return Arrays.stream(statistics.getQueries()).filter(q -> q.contains("StatusNameEntity"))
+                    .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void aChangeOfTheStatusHasTheNamesBesideTheCodes() throws Exception {
+        addStatus("ODT", "in_review", "In review");
+        transition("ODT-1", "to_in_review");
+        TestInfrastructure.awaitListeners(jdbc);
+        mvc.perform(as(patch("/api/issues/ODT-1"), luisa).content("{\"priority\":\"high\",\"version\":1}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+        mvc.perform(as(get("/api/issues/ODT-1/history"), paola).header("Accept-Language", "it"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].field").value("priority"))
+                .andExpect(jsonPath("$[0].fromLabel").isEmpty())
+                .andExpect(jsonPath("$[0].toLabel").isEmpty())
+                .andExpect(jsonPath("$[1].from").value("todo"))
+                .andExpect(jsonPath("$[1].fromLabel").value("Da fare"))
+                .andExpect(jsonPath("$[1].to").value("in_review"))
+                .andExpect(jsonPath("$[1].toLabel").value("In review"));
+        // The work logged writes a change of its own, of the time spent.
+        mvc.perform(as(post("/api/issues/ODT-1/comments"), luisa).content("{\"body\":\"Seen with Chrome\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/issues/ODT-1/worklogs"), luisa).content("{\"timeSpent\":\"1h\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(get("/api/issues/ODT-1/activity"), paola))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].field").value("status"))
+                .andExpect(jsonPath("$[0].from").value("todo"))
+                .andExpect(jsonPath("$[0].fromLabel").value("To do"))
+                .andExpect(jsonPath("$[0].to").value("in_review"))
+                .andExpect(jsonPath("$[0].toLabel").value("In review"))
+                .andExpect(jsonPath("$[1].field").value("priority"))
+                .andExpect(jsonPath("$[1].from").value("medium"))
+                .andExpect(jsonPath("$[*].kind").value(hasItems("comment", "worklog")))
+                // The other fields, the comment and the work logged have the two fields, empty
+                .andExpect(jsonPath("$[1:].fromLabel").value(everyItem(nullValue())))
+                .andExpect(jsonPath("$[1:].toLabel").value(everyItem(nullValue())));
+        // The names are read once, with two changes of the status as with one.
+        addStatus("ODT", "qa", "Quality");
+        transition("ODT-1", "to_qa");
+        TestInfrastructure.awaitListeners(jdbc);
+        assertThat(readsOfTheNames("/api/issues/ODT-1/activity")).isEqualTo(1);
+        assertThat(readsOfTheNames("/api/issues/ODT-1/history")).isEqualTo(1);
+    }
+
+    @Test
+    void theHistoryKeepsTheNameOfARemovedStatus() throws Exception {
+        addStatus("ODT", "in_review", "In review");
+        transition("ODT-1", "to_in_review");
+        TestInfrastructure.awaitListeners(jdbc);
+        String statuses = "/api/projects/ODT/workflow/statuses";
+        int version = JsonPath.read(mvc.perform(as(get(statuses), mario)).andReturn().getResponse().getContentAsString(),
+                "$[0].version");
+        mvc.perform(as(post(statuses + "/in_review/remove"), mario)
+                .content("{\"moveTo\":\"in_progress\",\"version\":" + version + "}")).andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+        mvc.perform(as(get("/api/issues/ODT-1/history"), paola))
+                .andExpect(jsonPath("$[0].from").value("in_review"))
+                .andExpect(jsonPath("$[0].fromLabel").value("In review"))
+                .andExpect(jsonPath("$[0].toLabel").value("In progress"))
+                .andExpect(jsonPath("$[1].toLabel").value("In review"));
+        mvc.perform(as(get("/api/issues/ODT-1/activity"), paola))
+                .andExpect(jsonPath("$[1].from").value("in_review"))
+                .andExpect(jsonPath("$[1].fromLabel").value("In review"));
+    }
+
+    @Test
+    void theHistoryOfAMovedIssueReadsTheNamesOfItsProjectNow() throws Exception {
+        mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"APP\",\"name\":\"App\"}"))
+                .andExpect(status().isCreated());
+        addStatus("ODT", "in_review", "In review");
+        addStatus("ODT", "qa", "Quality");
+        addStatus("APP", "in_review", "Waiting for an answer");
+        transition("ODT-1", "to_qa");
+        TestInfrastructure.awaitListeners(jdbc);
+        transition("ODT-1", "to_in_review");
+        TestInfrastructure.awaitListeners(jdbc);
+        mvc.perform(as(post("/api/issues/ODT-1/move"), mario).content("{\"project\":\"APP\",\"version\":2}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+        // APP has no status qa: its code, not the name it had in ODT.
+        for (String answer : List.of("activity", "history")) {
+            mvc.perform(as(get("/api/issues/APP-1/" + answer), mario))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.field == 'status' && @.from == 'qa')].fromLabel").value("qa"))
+                    .andExpect(jsonPath("$[?(@.field == 'status' && @.from == 'qa')].toLabel").value("Waiting for an answer"))
+                    .andExpect(jsonPath("$[?(@.field == 'status' && @.from == 'todo')].fromLabel").value("To do"));
+        }
     }
 
     @Test

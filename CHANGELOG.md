@@ -39,6 +39,11 @@ The entries are written by hand at each release from the commits ([docs/release.
   of the built-in statuses work as before, and a code wins over a name. The suggestions show the names and write the
   codes, so a filter built with them survives a new name ([docs/guide/search.md](docs/guide/search.md)). In the API the
   rows of `POST /api/search` have `statusLabel` and `category`.
+- **Names of statuses in the Summary, and in the answers of the history** (ADR-38): the status overview and the recent
+  activity of a project show the names of the statuses. In the API, the breakdown by status has `label`, the activity of
+  a project `statusLabel`, and a change of status `fromLabel` and `toLabel`, in the history and in the activity
+  ([docs/api.md](docs/api.md)). A status that was removed keeps its name there. On the screens, the text of a change
+  of status does not read the names yet.
 
 ### Fixed
 

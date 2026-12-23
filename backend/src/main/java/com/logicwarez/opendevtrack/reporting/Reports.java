@@ -19,6 +19,8 @@ import com.logicwarez.opendevtrack.reporting.Tables.Snapshot;
 import com.logicwarez.opendevtrack.reporting.Tables.SnapshotPart;
 import com.logicwarez.opendevtrack.reporting.Tables.State;
 import com.logicwarez.opendevtrack.reporting.Tables.WorkLog;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -43,6 +45,7 @@ import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.impl.SQLDataType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,11 +65,13 @@ class Reports {
 
     private final DSLContext sql;
     private final Issues issues;
+    private final Workflows workflows;
     private final ZoneId zone;
 
-    Reports(DSLContext sql, Issues issues, @Value("${odt.reporting.zone:UTC}") String zone) {
+    Reports(DSLContext sql, Issues issues, Workflows workflows, @Value("${odt.reporting.zone:UTC}") String zone) {
         this.sql = sql;
         this.issues = issues;
+        this.workflows = workflows;
         this.zone = ZoneId.of(zone);
     }
 
@@ -438,7 +443,8 @@ class Reports {
     /**
      * The issues per status, priority, type or assignee (ADR-37), with their share of the total in percent: the
      * statuses from those to do, the priorities from the highest, the others from the largest. The assignee is blank
-     * for the unassigned issues, as in the filter.
+     * for the unassigned issues, as in the filter. A status has its text to show too, in the language of the request
+     * (ADR-38).
      */
     List<Map<String, Object>> breakdown(UUID projectId, Seen seen, String by, String assignee) {
         Field<String> field = switch (by) {
@@ -470,14 +476,18 @@ class Reports {
                     .thenComparing(byCount);
             default -> byCount;
         });
+        Labels labels = by.equals("status") ? workflows.labels(List.of(projectId), LocaleContextHolder.getLocale()) : null;
         List<Map<String, Object>> rows = new ArrayList<>();
         for (String value : order) {
             Map<String, Object> row = new LinkedHashMap<>();
             int n = counts.get(value)[0];
             row.put("value", value == null ? "" : value);
+            if (labels != null) {
+                row.put("label", labels.status(projectId, value));
+            }
             row.put("count", n);
             row.put("percent", total == 0 ? 0 : Math.round(n * 100.0 / total));
-            if (by.equals("status")) {
+            if (labels != null) {
                 // The category of the status, for the colour of its slice (todo, in_progress, done).
                 row.put("category", categories.get(value));
             }

@@ -97,7 +97,8 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   board opens through `as`). Its `more` (Quadrava 0.39.0) is the «…» of the settings, Settings, Administration log and Webhooks, for
   `data.project._perm.edit`. A project opens on `project-summary`, which reads
   `reports/overview`, `reports/breakdown` (one data source per `by`) and `reports/activity` (a `comments` feed by day,
-  with `item`, scrolling past 600 pixels), with `state.assignee` as the filter; its parts are two `box` columns in a `grid`, as a grid stretches the cells of a row.
+  with `item`, scrolling past 600 pixels; the donut reads `label` of the statuses and the feed `statusLabel`, the texts
+  made by the back end, ADR-38), with `state.assignee` as the filter; its parts are two `box` columns in a `grid`, as a grid stretches the cells of a row.
 - **Lanes of a board** (Quadrava 0.22.0, Q38): `board` has `moveAcrossLanes`; `moveIf` lets a card change lane
   only with `row._perm.lane` (`odt.issue.edit`), written as a change (`lane == fromLane || …`), and `onMove` asks
   for confirmation with `laneLabel` before sending `lane` (empty for the lane of nobody, null when it stays).

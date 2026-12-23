@@ -54,6 +54,9 @@ These places show the name:
 - the header of the columns, on a board without columns of its own;
 - the statuses to choose from when an issue moves to another project;
 - the exported files;
+- the Summary of a project: the status overview and the status of each issue in the recent activity
+  ([Projects](projects.md#the-summary));
+- the search, which finds a status by its name and suggests it ([Search](search.md));
 - the mails and the messages under the bell ([Notifications](notifications.md)).
 
 These keep the code, so a new name breaks nothing:
