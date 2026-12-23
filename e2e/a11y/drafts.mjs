@@ -56,8 +56,10 @@ const here = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), '
 const texts = here(`../../ui/i18n/${language}.json`);
 const CHANGED = texts['issues.changed_meanwhile'];
 const NOTICE = language === 'it'
-  ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale', edges: 'Nomi dei collegamenti' }
-  : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel', edges: 'Connection names' };
+  ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale', edges: 'Nomi dei collegamenti',
+    filter: 'Filtra {label}', changed: 'ha modificato {field} da {from} a {to}' }
+  : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel', edges: 'Connection names',
+    filter: 'Filter {label}', changed: 'changed {field} from {from} to {to}' };
 const allowed = here('allowlist.json').allowed;
 
 // What a scenario sees on the page ------------------------------------------------------------------------------
@@ -453,13 +455,21 @@ async function workflowWindow(page) {
   const before = await dialog.locator('svg .edge-label').count();
   await names.click({ timeout: TIMEOUT });
   await dialog.locator('svg .edge-label').first().waitFor({ timeout: TIMEOUT });
-  const read = (selector) => dialog.locator(selector).evaluateAll((all) => all.map((one) => one.textContent.trim()).sort());
+  // The whole text is in the title of each; what is drawn is that text, or its start with «…» when it is long
+  const read = (selector) => dialog.locator(selector).evaluateAll((all) => all.map((one) => {
+    const title = one.querySelector('title').textContent.trim();
+    const bare = (text) => text.replace(/\s/g, '');
+    const drawn = bare([...one.querySelectorAll('tspan')].map((line) => line.textContent).join('')
+      || [...one.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.textContent).join(''));
+    const whole = drawn.endsWith('…') ? drawn.length > 1 && bare(title).startsWith(drawn.slice(0, -1)) : drawn === bare(title);
+    return whole ? title : `${title}, drawn as ${drawn}`;
+  }).sort());
   return {
     dialog,
     before,
     current: (await node(dialog, 'workflow-current').innerText()).trim(),
     reachable: (await node(dialog, 'workflow-reachable').innerText()).trim(),
-    nodes: await read('svg .node text'),
+    nodes: await read('svg .node'),
     edges: await read('svg .edge-label'),
   };
 }
@@ -467,6 +477,64 @@ async function workflowWindow(page) {
 /** What was read is what was expected: nothing, or the difference. */
 const same = (what, now, expected) => JSON.stringify(now) === JSON.stringify(expected) ? []
   : [`${what}: ${JSON.stringify(now)}, not ${JSON.stringify(expected)}`];
+
+/** The badges in the column of the status of a table, by the key of the issue: the text and the colours of each. */
+const badges = (page, table) => node(page, table).evaluate((element, status) => {
+  const at = [...element.querySelectorAll('thead th')].findIndex((th) => th.innerText.trim() === status);
+  return Object.fromEntries([...element.querySelectorAll('tbody tr')].flatMap((row) => {
+    const key = row.innerText.match(/\bN[0-9A-Z]+-\d+\b/)?.[0];
+    const tag = row.querySelectorAll('td')[at]?.querySelector('nz-tag');
+    const style = tag && getComputedStyle(tag);
+    return key ? [[key, { text: tag?.textContent.trim() ?? null, colour: style && `${style.color} on ${style.backgroundColor}` }]] : [];
+  }).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })));
+}, texts['issues.status']);
+
+/** The table has these issues with these texts, and gives a named status the colour of «In progress», not of «To do». */
+async function badgesAre(page, table, expected) {
+  await node(page, table).locator('tbody nz-tag').first().waitFor({ timeout: TIMEOUT });
+  let now;
+  let read;
+  for (let i = 0; i < 25; i += 1) {
+    now = await badges(page, table);
+    read = Object.fromEntries(Object.entries(now).map(([key, { text }]) => [key, text]));
+    if (JSON.stringify(read) === JSON.stringify(expected)) {
+      break;
+    }
+    await page.waitForTimeout(200);
+  }
+  const colours = (text) => [...new Set(Object.values(now).filter((badge) => badge.text === text).map((badge) => badge.colour))];
+  const [named, started, waiting] = ['In review', builtIn('status', 'in_progress'), builtIn('status', 'todo')].map(colours);
+  return [...same(table, read, expected),
+    ...same(`${table}: the colour of the named status`, named, started),
+    ...(JSON.stringify(started) === JSON.stringify(waiting) ? [`${table}: «In progress» has the colour of «To do», ${waiting}`] : [])];
+}
+
+/** The lines of a feed about a change of status, newest first, each as «from → to», when they are as expected or at the end. */
+async function statusChanges(page, feed, expected) {
+  const [start, middle, end] = NOTICE.changed.replace('{field}', texts['values.issue_field.status']).split(/\{from\}|\{to\}/);
+  await node(page, feed).locator('.line').first().waitFor({ timeout: TIMEOUT });
+  let lines;
+  for (let i = 0; i < 25; i += 1) {
+    lines = (await node(page, feed).locator('.line').allTextContents()).map((text) => text.trim())
+      .filter((text) => text.startsWith(start)).map((text) => text.slice(start.length, text.length - end.length).split(middle).join(' → '));
+    if (JSON.stringify(lines) === JSON.stringify(expected)) {
+      break;
+    }
+    await page.waitForTimeout(200);
+  }
+  return same(feed, lines, expected);
+}
+
+/** Waits until a query of the search finds as many issues as said: the index is written after the answers. */
+async function indexed(page, api, query, expected) {
+  for (let i = 0; i < 50; i += 1) {
+    if ((await must(api, 'POST', '/api/search', { query })).total === expected) {
+      return;
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`the search does not find ${expected} issues with ${query}`);
+}
 
 /** The columns of the board, each as «header [keys of its cards]», when they are as expected, or as they are at the end. */
 async function boardColumns(page, expected) {
@@ -1354,12 +1422,22 @@ const scenarios = [
       view = await workflowWindow(page);
       problems.push(...same('the current status', view.current, texts['issues.current_status'].replace('{status}', status)));
       await harmless('the window of a status with markup');
+      await page.keyboard.press('Escape');
+      await view.dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+      problems.push(...await statusChanges(page, 'comment-thread', [`${builtIn('status', 'todo')} → ${status}`]));
+      await harmless('the history');
+      await indexed(page, api, `project = ${key} AND status = in_review`, 1);
+      await page.goto(`${front}/projects/issue-list?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      await node(page, 'issue-results').locator('tbody nz-tag').first().waitFor({ timeout: TIMEOUT });
+      problems.push(...same('the issue list', (await badges(page, 'issue-results'))[issue]?.text, status));
+      await harmless('the issue list');
       await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
       await page.waitForLoadState('networkidle');
       problems.push(await rowIs(page, 'status-table', 'in_review', [status, 'in_review']),
         await rowIs(page, 'workflow-table', 'review', [transition, 'review', builtIn('status', 'todo'), status]));
       await harmless('the editor');
-      return verdict('names with HTML and Markdown', problems.filter(Boolean), 'shown as written on the issue and in the editor, nothing ran');
+      return verdict('names with HTML and Markdown', problems.filter(Boolean), 'shown as written on the issue, in its history, in the list and in the editor, nothing ran');
     },
   },
   // The names out of the issue page: the columns of a board, and the statuses of another project in «Move»
@@ -1441,12 +1519,7 @@ const scenarios = [
       await create('Another one');
       await must(api, 'POST', `/api/issues/${issue.key}/transitions`, { transition: 'approve', version: issue.version });
       const byCode = `project = ${key} AND status = sign_off`;
-      // The index of the search is written after the answer
-      let total;
-      for (let i = 0; i < 50 && total !== 1; i += 1) {
-        ({ total } = await must(api, 'POST', '/api/search', { query: byCode }));
-        await page.waitForTimeout(200);
-      }
+      await indexed(page, api, byCode, 1);
       await page.goto(`${front}/projects/search`);
       await page.waitForLoadState('networkidle');
       const query = node(page, 'search-query').locator('input').first();
@@ -1519,7 +1592,6 @@ const scenarios = [
         ...same('the legend of the donut', await read(chart.locator('.legend li')), statuses),
         ...same('its table for screen readers', await read(chart.locator('tbody th')), statuses),
         ...same('its slices', (await read(chart.locator('path title'))).map((text) => text.split(':')[0]), statuses),
-        // The status of the issue, not the «from» and «to» of its changes: those read the codes until ADR-38, step 2
         ...same('the recent activity', await items.evaluateAll((all) => all.map((item) =>
           `${item.querySelector('a').textContent.trim().split(' ')[0]} [${item.querySelector('nz-tag').textContent.trim()}]`)),
         [`${started.key} [${inProgress}]`, `${reviewed.key} [In review]`, `${started.key} [${inProgress}]`,
@@ -1527,6 +1599,194 @@ const scenarios = [
       ];
       return verdict('the Summary of a project', problems,
         'the donut and the status of each issue in the recent activity read the names');
+    },
+  },
+  // The tables: the name as the text, the category as the colour, the code for the filter
+  {
+    name: 'names-tables',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key } = await reviewProject(api);
+      const [todo, inProgress] = ['todo', 'in_progress'].map((code) => builtIn('status', code));
+      // The key in the summary finds these issues among all those of the user, on the dashboard
+      const expected = {};
+      const create = async (transition, text, more) => {
+        const issue = await must(api, 'POST', `/api/projects/${key}/issues`,
+          { summary: `Of ${key}`, type: 'task', assignee: args.user, ...more });
+        if (transition) {
+          await must(api, 'POST', `/api/issues/${issue.key}/transitions`, { transition, version: issue.version });
+        }
+        expected[issue.key] = text;
+        return issue.key;
+      };
+      const each = async (more) => [await create('review', 'In review', more), await create('start', inProgress, more),
+        await create(null, todo, more)];
+      const issue = await create('review', 'In review');
+      const linked = await each();
+      const subtasks = await each({ type: 'subtask', parent: issue });
+      for (const other of linked) {
+        await must(api, 'POST', `/api/issues/${issue}/links`, { relation: 'relates', issue: other });
+      }
+      const part = (keys) => Object.fromEntries(keys.map((one) => [one, expected[one]]));
+      await indexed(page, api, `project = ${key} AND status = in_review`, 3);
+      await indexed(page, api, `project = ${key} AND status = in_progress`, 2);
+
+      await open(page, issue, key);
+      const problems = [...await badgesAre(page, 'children-table', part(subtasks)), ...await badgesAre(page, 'link-table', part(linked))];
+      await page.goto(`${front}/projects/search?q=${encodeURIComponent(`project = ${key}`)}`);
+      await page.waitForLoadState('networkidle');
+      problems.push(...await badgesAre(page, 'search-results', expected));
+      await page.goto(`${front}/projects/backlog?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      // Its rows are in groups, by sprint, closed at first
+      await node(page, 'backlog-issues').locator('button.toggle[aria-expanded="false"]').first().click({ timeout: TIMEOUT });
+      problems.push(...await badgesAre(page, 'backlog-issues', part([issue, ...linked])));
+      await page.goto(`${front}/projects/dashboard`);
+      await page.waitForLoadState('networkidle');
+      const filter = async (table, column) => {
+        await node(page, table).getByRole('button', { name: NOTICE.filter.replace('{label}', texts[column]) }).click({ timeout: TIMEOUT });
+        // Its animation is over: in Edge the classes that still() looks at can stay on the menu after that
+        await page.waitForFunction((menu) => document.querySelector(menu)?.getAnimations().every((one) => one.playState === 'finished'),
+          MENU, { timeout: TIMEOUT });
+        return page.locator('.filter-panel');
+      };
+      await (await filter('my-issues', 'issues.summary')).locator('input').fill(key);
+      problems.push(...await badgesAre(page, 'my-issues', expected));
+
+      await page.goto(`${front}/projects/issue-list?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      problems.push(...await badgesAre(page, 'issue-results', expected));
+      // The choice reads the name of a loaded row; the page sends the code
+      const choices = await filter('issue-results', 'issues.status');
+      const bodies = sent(page, 'POST', '/api/search');
+      await choices.getByText('In review', { exact: true }).click({ timeout: TIMEOUT });
+      const reviewed = part([issue, linked[0], subtasks[0]]);
+      let found;
+      for (let i = 0; i < 25 && JSON.stringify(found) !== JSON.stringify(reviewed); i += 1) {
+        await page.waitForTimeout(200);
+        found = Object.fromEntries(Object.entries(await badges(page, 'issue-results')).map(([one, { text }]) => [one, text]));
+      }
+      problems.push(...same('found by the filter', found, reviewed),
+        ...(JSON.stringify(bodies.at(-1)?.filters)?.includes('"in_review"') ? [] : [`the filter sent ${JSON.stringify(bodies.at(-1)?.filters)}`]));
+      return verdict('the tables', problems,
+        'the names in six tables, in the colour of «In progress»; the filter offers the name and sends the code');
+    },
+  },
+  // The history: the names of «from» and «to», also when the status is gone
+  {
+    name: 'names-history',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api);
+      const issue = await openNew(page, api, key);
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 0 });
+      const [todo, inProgress] = ['todo', 'in_progress'].map((code) => builtIn('status', code));
+      const problems = [];
+      const see = async (when, ...changes) => {
+        for (let i = 0; i < 50; i += 1) {
+          if ((await must(api, 'GET', `/api/projects/${key}/activity`)).length === changes.length + 1) {
+            break;
+          }
+          await page.waitForTimeout(200);
+        }
+        await open(page, issue, key);
+        problems.push(...(await statusChanges(page, 'comment-thread', changes)).map((text) => `the issue, ${when}: ${text}`));
+        await page.goto(`${front}/projects/project-summary?key=${key}`);
+        await page.waitForLoadState('networkidle');
+        problems.push(...(await statusChanges(page, 'activity-feed', changes)).map((text) => `the Summary, ${when}: ${text}`));
+      };
+      await see('after the change', `${todo} → In review`);
+      const { version } = (await must(api, 'GET', `${path}/statuses`))[0];
+      await must(api, 'POST', `${path}/statuses/in_review/remove`, { moveTo: 'in_progress', version });
+      await see('without the status', `In review → ${inProgress}`, `${todo} → In review`);
+      return verdict('the history', problems,
+        'the changes read the names, on the issue and in the Summary, also after the status is removed');
+    },
+  },
+  // Quadrava 0.44.0, Q77: a long name stays inside the button and the boxes, whole in the tooltip
+  {
+    name: 'names-long',
+    group: 'names',
+    async run(page, _, { api }) {
+      const status = 'Waiting for the approval of the whole steering committee now';
+      const transition = 'Ask the whole steering committee for its approval in writing';
+      const { key, path } = await reviewProject(api, status);
+      // Two transitions between the same statuses: their names were one over the other
+      await must(api, 'POST', `${path}/transitions`, { code: 'take', name: 'Take over', from: 'todo', to: 'in_progress' });
+      await changeTransition(api, path, 'review', { name: transition, from: 'in_progress', to: 'in_review' });
+      const issue = await openNew(page, api, key);
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'start', version: 0 });
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 1 });
+      await open(page, issue, key);
+      const problems = [await buttonIs(page, status)];
+      const button = statusButton(page);
+      problems.push(...await button.evaluate((element) => {
+        const [inside, outside] = [element, element.closest('[data-node-id="issue-side"]')].map((e) => e.getBoundingClientRect());
+        const label = element.querySelector('.label');
+        const arrow = [...element.children].at(-1).getBoundingClientRect();
+        return [
+          ...(inside.right > outside.right + 1 || inside.left < outside.left - 1 ? ['the button comes out of the panel'] : []),
+          ...(label.scrollWidth > label.clientWidth ? [] : ['the name is not shortened on the button']),
+          ...(arrow.width > 0 && arrow.right <= inside.right ? [] : ['the arrow comes out of the button']),
+        ];
+      }));
+      await button.hover({ timeout: TIMEOUT });
+      const tooltip = page.locator('.ant-tooltip-inner').filter({ hasText: status });
+      await tooltip.waitFor({ timeout: TIMEOUT });
+      await statusMenu(page);
+      const view = await workflowWindow(page);
+      problems.push(...(view.nodes.includes(status) ? [] : [`the nodes are ${JSON.stringify(view.nodes)}`]),
+        ...(view.edges.includes(transition) ? [] : [`the edges are ${JSON.stringify(view.edges)}`]),
+        ...await view.dialog.locator('svg:has(.node)').evaluate((svg) => {
+          const box = (e) => e.getBoundingClientRect();
+          const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+          const nodes = [...svg.querySelectorAll('.node')];
+          const names = [...svg.querySelectorAll('.edge-label')];
+          const name = (e) => e.querySelector('title').textContent;
+          return [
+            ...nodes.filter((one) => {
+              const [rect, text] = [box(one.querySelector('rect')), box(one.querySelector('text'))];
+              return text.left < rect.left || text.right > rect.right || text.top < rect.top || text.bottom > rect.bottom;
+            }).map((one) => `«${name(one)}» comes out of its box`),
+            ...names.flatMap((one, i) => names.slice(i + 1).filter((other) => !apart(box(one), box(other)))
+              .map((other) => `«${name(one)}» and «${name(other)}» overlap`)),
+            ...names.flatMap((one) => nodes.filter((other) => !apart(box(one), box(other.querySelector('rect'))))
+              .map((other) => `the connection «${name(one)}» is written on the box «${name(other)}»`)),
+          ];
+        }));
+      return verdict('a name of 60 characters', problems.filter(Boolean),
+        'shortened inside the button and its box, whole in the tooltips; the names of the connections are apart from each other and from the boxes');
+    },
+  },
+  // Quadrava 0.44.0, Q78: who types while a window opens keeps the focus. The window is not waited for, on purpose: only
+  // its first frame, when it takes the focus for itself, before which nobody can see it
+  {
+    name: 'names-typing',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, workflow } = await reviewProject(api);
+      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
+      await page.waitForLoadState('networkidle');
+      const problems = [];
+      for (let i = 1; i <= 3 && !problems.length; i += 1) {
+        const dialog = await editRow(page, 'status-table', 'in_progress');
+        const name = input(dialog, 'name');
+        await name.waitFor({ state: 'attached', timeout: TIMEOUT });
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn())));
+        await name.focus({ timeout: TIMEOUT });
+        // Longer than the opening, also when the page draws one frame a second
+        await page.keyboard.type('One two three four', { delay: 100 });
+        await page.waitForTimeout(300);
+        if (await name.count() === 0) {
+          problems.push(`time ${i}: the window closed while typing`);
+        } else {
+          problems.push(...same(`time ${i}: the text`, await name.inputValue(), 'One two three four'),
+            ...(await name.evaluate((element) => element === document.activeElement) ? [] : [`time ${i}: the focus left the field`]));
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+        }
+      }
+      return verdict('typing while a window opens', problems, 'three times the text is whole, the focus stays and the window is open');
     },
   },
   {

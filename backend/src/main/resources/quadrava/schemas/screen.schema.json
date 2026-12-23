@@ -3582,6 +3582,16 @@
                     "minLength": 1,
                     "description": "Field of the row with the new value (to if absent). Without a value the line reads «cleared Due date»."
                   },
+                  "fromTextField": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Field of the row with the text of the old value, for example fromLabel; when it is empty the old value is shown translated with valueKey. Plain text."
+                  },
+                  "toTextField": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Field of the row with the text of the new value, for example toLabel; when it is empty the new value is shown translated with valueKey. Plain text."
+                  },
                   "fieldKey": {
                     "type": "string",
                     "minLength": 1,
@@ -3967,6 +3977,24 @@
             "$ref": "#/$defs/tone"
           },
           "description": "For format badge: colour for every value; values not listed are neutral."
+        },
+        "textField": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Field of the row with the text to show instead of the value, for example statusLabel next to field status; when it is empty the value is shown as usual (with valueKey and valueKeys). Sorting, filters, groups and the requests of a server table keep using the value of field; the options of a select filter and the headers of groups show the text of the first row with that value. Plain text (never HTML or Markdown)."
+        },
+        "toneField": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For format badge: field of the row whose value chooses the colour through tones, for example category; with tones absent the value itself is the tone (neutral, primary, success, danger). When it chooses nothing the colour comes from badges."
+        },
+        "tones": {
+          "type": "object",
+          "maxProperties": 100,
+          "additionalProperties": {
+            "$ref": "#/$defs/tone"
+          },
+          "description": "For format badge: colour by value of toneField, for example {\"in_progress\": \"primary\", \"done\": \"success\"}; values not listed take the colour of badges (neutral if absent)."
         },
         "visibleIf": {
           "$ref": "#/$defs/expression",

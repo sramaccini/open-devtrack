@@ -42,11 +42,24 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Names of statuses in the Summary, and in the answers of the history** (ADR-38): the status overview and the recent
   activity of a project show the names of the statuses. In the API, the breakdown by status has `label`, the activity of
   a project `statusLabel`, and a change of status `fromLabel` and `toLabel`, in the history and in the activity
-  ([docs/api.md](docs/api.md)). A status that was removed keeps its name there. On the screens, the text of a change
-  of status does not read the names yet.
+  ([docs/api.md](docs/api.md)). A status that was removed keeps its name there.
+- **Names and colours of statuses in the tables and in the history** (ADR-38): the list of issues, the search, the
+  backlog, the dashboard, the subtasks and the linked work items show the name of a status in the colour of its
+  category, where a status added by a project showed its code in grey. The history of an issue and the recent activity
+  of the Summary read the names in a change of status. Sorting, filters, groups and saved filters go on working on the
+  codes; the choices of the filter and the headers of the groups show the code of a status that no loaded row has
+  ([docs/guide/search.md](docs/guide/search.md)).
+
+### Changed
+
+- **Quadrava 0.44.0** (was 0.43.0): the runtime image and the CLI.
 
 ### Fixed
 
+- **Long names on the status button and in the graph of a workflow** stay inside, shortened, with the whole name in the
+  tooltip, and the names of two transitions between the same statuses no longer overlap.
+- **Typing in a window that is still opening**: the focus stays in the field, where before it moved to the cross when the
+  window finished opening, and the text was lost.
 - **Two admins who edit two workflows of a project at the same moment**: the changes now go one after the other, so the
   same status can no longer end up in two different categories.
 

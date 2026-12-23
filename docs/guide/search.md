@@ -14,7 +14,10 @@ The same language filters boards ([Boards](boards.md#boards)) and makes the save
 - **The results**: the issues found, 100 at most per page. A key opens the issue. The headers sort and filter the
   results, and «Group by» groups them, on top of the query. The column «Sprint» shows the sprint of each issue, or
   «Backlog» for none; grouped by it, the sprints come in their order: active, planned, completed. The column «Team»
-  shows the team of each issue and, like «Sprint», sorts, filters and groups the results.
+  shows the team of each issue and, like «Sprint», sorts, filters and groups the results. The column «Status» reads the
+  [name](workflows.md#statuses) of each status, in the colour of its category. Its filter and the headers of its groups
+  take the names from the rows loaded: a status added by a project shows its code there when none of them has it, and a
+  code with different names in different projects shows one of them.
 - **Save as filter**: keep the query with a name ([below](#saved-filters)).
 
 A search finds only the issues of the projects you are a member of. The admins of the projects search all the

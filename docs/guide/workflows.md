@@ -51,13 +51,19 @@ transitions from or to that status are removed.
 These places show the name:
 
 - the status button of an issue, its menu and the window «View workflow»;
+- the tables: the list of issues, the search, the backlog, the dashboard, and the subtasks and the linked work items of
+  an issue, in the colour of the category;
+- the history of an issue and the recent activity of the Summary: a change reads from which status to which;
 - the header of the columns, on a board without columns of its own;
 - the statuses to choose from when an issue moves to another project;
 - the exported files;
-- the Summary of a project: the status overview and the status of each issue in the recent activity
+- the rest of the Summary of a project: the status overview and the status of each issue in the recent activity
   ([Projects](projects.md#the-summary));
 - the search, which finds a status by its name and suggests it ([Search](search.md));
 - the mails and the messages under the bell ([Notifications](notifications.md)).
+
+A removed status keeps its name in the history. A long name is shortened on the button and in the graph: the whole name
+is in the tooltip.
 
 These keep the code, so a new name breaks nothing:
 

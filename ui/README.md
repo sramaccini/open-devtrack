@@ -1,7 +1,7 @@
 # OpenDevTrack screens
 
 The front end of OpenDevTrack is this Quadrava project: screens, navigation, themes and translations, as JSON documents
-validated by the schemas of the pinned Quadrava version (0.43.0, ADR-01). No Angular code: the runtime image of Quadrava
+validated by the schemas of the pinned Quadrava version (0.44.0, ADR-01). No Angular code: the runtime image of Quadrava
 loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 | Path | Registry kind | What |
@@ -82,7 +82,8 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   (ADR-38), without a `valueKey`, which would win over the name of a built-in status: an item has `toLabel` as its badge
   and `name` as its text, not `label`, so the menu of a project that names no transition shows the badges alone. The nodes
   and the edges of the graph have `label`; the edges start without it (`edgeLabels: false`), as a large workflow is hard to
-  read with every name on. Content and Details are two
+  read with every name on; a long text is shortened on the button and in the graph, whole in the tooltip (Quadrava
+  0.44.0, Q77). Content and Details are two
   forms on the same `issue`, saved by `saveContent` (the values in `form`) and `saveDetails`: each sends its own fields and takes the
   others from `data.issue`, so that a save never empties the other box.
 - **Project page**: `project-detail` has the tabs General (the form, its buttons and those of the permission scheme
@@ -113,12 +114,12 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
 
 ## Publishing
 
-The Quadrava CLI (`@logicwarez/quadrava-cli@0.43.0`, the version of the runtime) is on npmjs and needs no token to
+The Quadrava CLI (`@logicwarez/quadrava-cli@0.44.0`, the version of the runtime) is on npmjs and needs no token to
 install. From the root of the repository, with a Keycloak access token of the client `opendevtrack-tools` in `QUADRAVA_TOKEN`:
 
 ```bash
-npx --yes @logicwarez/quadrava-cli@0.43.0 validate ui
-npx --yes @logicwarez/quadrava-cli@0.43.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
+npx --yes @logicwarez/quadrava-cli@0.44.0 validate ui
+npx --yes @logicwarez/quadrava-cli@0.44.0 publish ui --registry http://localhost:28080 --app opendevtrack --env development
 ```
 
 The same command publishes to `testing` and `production`: the registry has no protected environments (ADR-12), the
@@ -147,6 +148,15 @@ spaces. `search` and `issue-list` show them in a column.
 `issue-new` and `issue-detail` have «Reviewer» (a lookup of the members, as «Assignee») and «Due date» (a `date` field)
 (ADR-19). `issue-list` and the results of `search` show «Due» and, past it and not done, a badge «Overdue» from the
 field `overdue` of the rows: the `badges` of a Quadrava column colour by value, so the back end gives the value.
+
+The column «Status» of `issue-list`, `search`, `backlog`, `dashboard`, and of the subtasks and the linked work items of
+`issue-detail`, has `textField` `statusLabel`, and `toneField` `category` with its `tones` (ADR-38, Quadrava 0.44.0,
+Q76): the text is the name that the back end gives, the colour that of the category, also for a status added by a
+project. Sorting, filters, groups and the requests go on working on `field`, the code. In a `serverDataTable` the choices
+of the filter and the headers of the groups come from the service without rows, and take the text of the first loaded
+row with that code. Without one they read the text of `valueKey`, which stays for this: the name of a built-in status,
+else the code. The `changes` of the two activity feeds (`issue-detail`, `project-summary`) have `fromTextField`
+`fromLabel` and `toTextField` `toLabel`, empty but for a change of status: the other fields go on with `valueKey`.
 
 ## Templates and fields by type
 
@@ -186,7 +196,7 @@ change in `brand/` or `brand/pack.json`, rebuild it from a zip of the folder (`z
 
 ```
 cd brand && zip -r ../odt-brand.zip pack.json svg png && cd ..
-npx --yes @logicwarez/quadrava-cli@0.43.0 assets add odt-brand.zip ui
+npx --yes @logicwarez/quadrava-cli@0.44.0 assets add odt-brand.zip ui
 ```
 
 ## Workflow

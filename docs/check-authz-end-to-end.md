@@ -1,12 +1,12 @@
 # End-to-end check of authz-library (F0)
 
 Result on 31 October 2026: **all checks passed**. The OpenDevTrack back end, built on the authz-library 2.0.1
-libraries, talks to the Quadrava runtime 0.43.0 as the contracts of Quadrava ask, with the versions OpenDevTrack targets.
+libraries, talks to the Quadrava runtime 0.44.0 as the contracts of Quadrava ask, with the versions OpenDevTrack targets.
 
 ## What runs
 
 ```
-browser / kits ──▶ quadrava-runtime 0.43.0 (:28090) ──/bff /authz /logout /oauth2──▶ backend/ (:28080, profile dev)
+browser / kits ──▶ quadrava-runtime 0.44.0 (:28090) ──/bff /authz /logout /oauth2──▶ backend/ (:28080, profile dev)
                                                                                     │ authz-bff, authz-session, authz-rbac 2.0.1
                          Keycloak 26.8.0 (:28180, realm opendevtrack) ◀── OIDC ─────┤
                          PostgreSQL 18.6 (:25432) ◀── RBAC schema + odt.* catalogue ┤
@@ -50,11 +50,11 @@ Maven must reach the authz-library packages: see [backend/README.md](../backend/
 | axe-core on 12 main screens, signed in as `mario.rossi` (ADR-23, `e2e/a11y`), from F5 | no serious or critical violation outside `e2e/a11y/allowlist.json`, empty since Quadrava 0.14.0 (Q19), and no violation of the Content-Security-Policy reported by the browser |
 | Unsaved text on the issue page and changes of someone else (`e2e/a11y/drafts.mjs`, two users), from F5 | all the scenarios in English, those with a notice or a message also in Italian, axe-core with the editors and the notice open |
 | The side panel of the issue page (`e2e/a11y/drafts.mjs`, group `panel`), from F5 | in view and scrolling by itself on a desktop and a short window, from the keyboard, at 200%, after a reload; as the rest of the page on a phone and on paper; English and Italian |
-| The names of statuses and transitions (`e2e/a11y/drafts.mjs`, group `names`, ADR-38), from F5 | given and removed in the workflow editor; shown on the status button, in its menu, in the workflow window and on its graph, while the page sends the codes; a project without names as before; names with HTML and Markdown shown as written; English and Italian |
+| The names of statuses and transitions (`e2e/a11y/drafts.mjs`, group `names`, ADR-38), from F5 | given and removed in the workflow editor; shown on the status button, in its menu, in the workflow window and on its graph, on the boards, in «Move», in the search and in the Summary, while the page sends the codes; in the six tables with a status, in the colour of the category, and in the history, also after the status is removed (Quadrava 0.44.0, Q76); a project without names as before; names with HTML and Markdown shown as written; a name of 60 characters inside the button and the graph (Q77); typing in a window while it opens (Q78); English and Italian |
 | ZAP baseline scan through the runtime, signed in (`run.sh zap`, ADR-23), from F5 | no medium or high alert outside `e2e/zap/allowlist.json` (empty: since Quadrava 0.14.0 the pages carry a CSP, Q18, tightened in 0.15.0, Q21); low: the `XSRF-TOKEN` cookie of authz-library is readable by scripts, as the front end needs, and has no `SameSite` |
 | In the browser: login through the runtime, the user menu | «Spazio di lavoro» with both tenants, GLOBEX selected, 2 permissions |
 
-The kits come from the Quadrava tag `v0.43.0`, the pinned release (downloaded file by file, not cloned); until 0.2.0
+The kits come from the Quadrava tag `v0.44.0`, the pinned release (downloaded file by file, not cloned); until 0.2.0
 they came from `main` at `9fa1916`, since the authorization kit with session cookies was not in `v0.1.0`.
 
 ## Found along the way

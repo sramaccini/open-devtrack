@@ -126,9 +126,11 @@
         },
         {
           "field": "status",
+          "textField": "statusLabel",
           "label": "{{ t('issues.status', 'Status') }}",
           "format": "badge",
-          "badges": {
+          "toneField": "category",
+          "tones": {
             "todo": "neutral",
             "in_progress": "primary",
             "done": "success"

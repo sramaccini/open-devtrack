@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # The CLI of the Quadrava release in use, on npmjs (as in e2e/authz/run.sh).
-  QUADRAVA_CLI: '@logicwarez/quadrava-cli@0.43.0'
+  QUADRAVA_CLI: '@logicwarez/quadrava-cli@0.44.0'
 
 jobs:
   ui:

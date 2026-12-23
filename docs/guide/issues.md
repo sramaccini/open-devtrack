@@ -158,9 +158,10 @@ admin adds others, as «causes» / «is caused by», in Administration › Link 
 | clones | is cloned by |
 
 These four are shown in your language until the admin changes their descriptions; the others as the admin wrote them.
-The links are grouped by relation, as in Jira: «blocks», «is blocked by» and so on. «Add linked work item» opens, in
-the section, the relation and the other issue, by its key or by words of its summary; «Link» adds it, «Cancel» closes
-it. The other issue may be in another project of the tenant. A link to an issue you cannot see is not shown.
+The links are grouped by relation, as in Jira: «blocks», «is blocked by» and so on, each issue with the
+[name](workflows.md#statuses) of its status in its own project. «Add linked work item» opens, in the section, the
+relation and the other issue, by its key or by words of its summary; «Link» adds it, «Cancel» closes it. The other issue
+may be in another project of the tenant. A link to an issue you cannot see is not shown.
 
 ### Watchers
 
@@ -229,9 +230,9 @@ Developers and admins change it: an epic for a story, task or bug (or none), a s
 task or bug for a subtask (always one), in the same project. The change is in the history, and the watchers of the
 child are told as for any field.
 
-Below the description, «Subtasks» (on an epic «Child work items») lists the children with their status and how many are
-done; «Add subtask» (on an epic «Add child work item», a task) creates one with only its summary, and its page sets
-the rest. A parent can be done while some children are open.
+Below the description, «Subtasks» (on an epic «Child work items») lists the children with the name of their status, in
+the colour of its category, and how many are done; «Add subtask» (on an epic «Add child work item», a task) creates one
+with only its summary, and its page sets the rest. A parent can be done while some children are open.
 
 - An issue with children keeps its level: an epic stays an epic, a story with subtasks stays a story, task or bug.
 - A subtask made a task leaves its parent; a task made a subtask needs one in the same change.
@@ -245,10 +246,11 @@ the rest. A parent can be done while some children are open.
 Every change of a field is a row of the history: who made it, when, and the value before and after. So are its
 parent, its links, its attachments and its flag.
 
-Activity shows the comments and the history together, newest first, as in Jira: «changed Priority from Medium to
-High», «set Assignee to anna.bianchi», «cleared Due date». **All**, **Comments** and **History** above it choose what
-it shows, and **Newest first** turns the order. The box for a comment stays under every choice. The creation of the
-issue and the values it was created with are not changes: they are in Created and in the fields.
+Activity shows the comments and the history together, newest first, as in Jira: «changed Priority from Medium to High»,
+«set Assignee to anna.bianchi», «cleared Due date». A change of status reads the [names](workflows.md#statuses) of the
+project, also of a status that was removed since. **All**, **Comments** and **History** above it choose what it shows,
+and **Newest first** turns the order. The box for a comment stays under every choice. The creation of the issue and the
+values it was created with are not changes: they are in Created and in the fields.
 
 ## Custom fields
 

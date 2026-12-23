@@ -109,7 +109,7 @@ services:
 
   # The front (ADR-01): the Quadrava runtime with the screens of ui/ from the registry of the back end.
   runtime:
-    image: ghcr.io/sramaccini/quadrava-runtime:0.43.0
+    image: ghcr.io/sramaccini/quadrava-runtime:0.44.0
     depends_on: [backend]
     environment:
       QUADRAVA_BFF_URL: http://backend:8080
@@ -129,7 +129,7 @@ services:
       QUADRAVA_TOKEN: ${QUADRAVA_TOKEN:-}
     volumes:
       - ../ui:/work/ui:ro
-    command: ["npx", "--yes", "@logicwarez/quadrava-cli@0.43.0", "publish", "ui",
+    command: ["npx", "--yes", "@logicwarez/quadrava-cli@0.44.0", "publish", "ui",
               "--registry", "http://backend:8080", "--app", "opendevtrack", "--env", "development"]
 
 volumes:

@@ -707,10 +707,12 @@
                       "label": "{{ t('issues.assignee', 'Assignee') }}"
                     },
                     {
-                      "field": "category",
+                      "field": "status",
+                      "textField": "statusLabel",
                       "label": "{{ t('issues.status', 'Status') }}",
                       "format": "badge",
-                      "badges": {
+                      "toneField": "category",
+                      "tones": {
                         "todo": "neutral",
                         "in_progress": "primary",
                         "done": "success"
@@ -809,9 +811,11 @@
                     },
                     {
                       "field": "status",
+                      "textField": "statusLabel",
                       "label": "{{ t('issues.status', 'Status') }}",
                       "format": "badge",
-                      "badges": {
+                      "toneField": "category",
+                      "tones": {
                         "todo": "neutral",
                         "in_progress": "primary",
                         "done": "success"
@@ -1072,6 +1076,8 @@
                   "editedField": "edited",
                   "changes": {
                     "fieldKey": "values.issue_field",
+                    "fromTextField": "fromLabel",
+                    "toTextField": "toLabel",
                     "valueKey": "values"
                   },
                   "filters": true,

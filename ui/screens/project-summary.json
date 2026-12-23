@@ -269,6 +269,8 @@
                   "dateField": "at",
                   "changes": {
                     "fieldKey": "values.issue_field",
+                    "fromTextField": "fromLabel",
+                    "toTextField": "toLabel",
                     "valueKey": "values"
                   },
                   "order": "desc",
