@@ -219,6 +219,28 @@ class WebhookApiTest {
         assertThat(list.get(0).get("lastCode").asInt()).isEqualTo(204);
     }
 
+    /** Programs read codes, whatever a project calls its statuses (ADR-38, point 7). */
+    @Test
+    void aStatusWithANameIsACodeInTheEvent() throws Exception {
+        project("[\"issue.changed\"]");
+        read(post("/api/projects/WEB/workflow/statuses").content("""
+                {"code":"in_review","name":"In review","category":"in_progress","position":3,"version":0}"""), mario, 201);
+        read(post("/api/projects/WEB/workflow/transitions").content("""
+                {"code":"review","name":"Ask for a review","from":"todo","to":"in_review","version":1}"""), mario, 201);
+        read(post("/api/projects/WEB/workflow/transitions").content("""
+                {"code":"approve","from":"in_review","to":"done","version":2}"""), mario, 201);
+        issue("First");
+        read(post("/api/issues/WEB-1/transitions").content("{\"transition\":\"review\",\"version\":0}"), mario, 200);
+        read(post("/api/issues/WEB-1/transitions").content("{\"transition\":\"approve\",\"version\":1}"), mario, 200);
+        TestInfrastructure.awaitListeners(jdbc);
+
+        assertThat(job.deliver(Instant.now())).isEqualTo(2);
+        assertThat(received.stream().map(r -> json.readTree(r.body()).get("data").get("changes").toString()))
+                .containsExactlyInAnyOrder("[{\"field\":\"status\",\"from\":\"todo\",\"to\":\"in_review\"}]",
+                        "[{\"field\":\"status\",\"from\":\"in_review\",\"to\":\"done\"}]");
+        assertThat(received).allSatisfy(r -> assertThat(r.body()).doesNotContain("In review", "Ask for a review"));
+    }
+
     @Test
     void failuresAreRetriedThenGivenUpAndThreeDaysTurnTheWebhookOff() throws Exception {
         String id = project("[\"*\"]").get("id").asString();

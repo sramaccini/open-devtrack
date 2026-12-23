@@ -194,6 +194,38 @@ class NotificationApiTest {
     }
 
     @Test
+    void aStatusReadsWithTheNameItHasNowAlsoInAnOldMessage() throws Exception {
+        mvc.perform(as(post("/api/projects/ODT/workflow/statuses"), mario).content("""
+                        {"code":"in_review","name":"In review","category":"in_progress","position":3,"version":0}"""))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/workflow/transitions"), mario).content("""
+                        {"code":"review","from":"todo","to":"in_review","version":1}"""))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), mario).content("{\"transition\":\"review\",\"version\":0}"))
+                .andExpect(status().isOk());
+        await(this::messages, 1);
+        reads("en", "mario moved ODT-1 to In review", "From To do to In review");
+        reads("it", "mario ha spostato ODT-1 in In review", "Da Da fare a In review");
+
+        // The same message after a rename, then without a name: the code.
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_review"), mario)
+                .content("{\"name\":\"Under review\",\"version\":2}")).andExpect(status().isOk());
+        reads("en", "mario moved ODT-1 to Under review", "From To do to Under review");
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_review"), mario)
+                .content("{\"name\":\"\",\"version\":3}")).andExpect(status().isOk());
+        reads("en", "mario moved ODT-1 to in_review", "From To do to in_review");
+        assertThat(messages()).isEqualTo(1);
+    }
+
+    /** The only message under the bell of luisa, in the language. */
+    private void reads(String language, String title, String text) throws Exception {
+        mvc.perform(as(get("/api/notifications"), luisa).header("Accept-Language", language))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].title").value(title))
+                .andExpect(jsonPath("$[0].text").value(text));
+    }
+
+    @Test
     void anIssueSharedWithMembersTellsEachOfThem() throws Exception {
         // paola, a viewer, shares it with mario and luisa; herself in the list is left out.
         mvc.perform(as(post("/api/issues/ODT-1/share"), paola)

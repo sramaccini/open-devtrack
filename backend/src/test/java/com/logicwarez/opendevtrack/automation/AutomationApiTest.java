@@ -202,6 +202,37 @@ class AutomationApiTest {
         assertThat(field("ODT-1", "$.labels")).contains("asked");
     }
 
+    /** Rules read and write codes, whatever a project calls its statuses (ADR-38, point 7). */
+    @Test
+    void aStatusWithANameIsACodeInTheRules() throws Exception {
+        mvc.perform(as(post("/api/projects/ODT/workflow/statuses"), mario).content("""
+                        {"code":"in_review","name":"In review","category":"in_progress","position":3,"version":0}"""))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/workflow/transitions"), mario).content("""
+                        {"code":"review","from":"todo","to":"in_review","version":1}"""))
+                .andExpect(status().isCreated());
+        add(rule("Reviews", "issue.changed", "\"status\"", "issue.status == \"in_review\" && change.to == \"in_review\"",
+                "comment {key} is {status}"));
+        add(rule("By name", "issue.changed", "\"status\"", "issue.status == \"In review\" || change.to == \"In review\"",
+                "add label named"));
+        add(rule("Highest is reviewed", "issue.changed", "\"priority\"", "change.to == 'highest'", "transition in_review"));
+        mvc.perform(as(post(RULES), mario).content(rule("Name", "issue.created", "", null, "transition In review")))
+                .andExpect(status().isBadRequest());
+
+        issue("{\"summary\":\"Checkout fails\",\"type\":\"bug\"}");
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), luisa).content("{\"transition\":\"review\",\"version\":0}"))
+                .andExpect(status().isOk());
+        await(() -> runs("success") == 1 && runs("no-match") == 1);
+        assertThat(jdbc.queryForList("SELECT author || '|' || body FROM odt_collaboration.comment", String.class))
+                .containsExactly("automation: Reviews|ODT-1 is in_review");
+
+        issue("{\"summary\":\"Payment fails\",\"type\":\"bug\"}");
+        mvc.perform(as(patch("/api/issues/ODT-2"), luisa).content("{\"priority\":\"highest\",\"version\":0}"))
+                .andExpect(status().isOk());
+        await(() -> runs("success") == 2);
+        assertThat(field("ODT-2", "$.status")).isEqualTo("in_review");
+    }
+
     @Test
     void aFailedActionUndoesItsRuleAndAChangeOfARuleStartsNone() throws Exception {
         add(rule("Too fast", "issue.created", "", null, "add label fast\ntransition done"));

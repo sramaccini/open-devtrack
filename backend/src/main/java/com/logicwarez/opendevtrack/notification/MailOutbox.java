@@ -10,6 +10,8 @@ import com.logicwarez.opendevtrack.identity.TenantUsers;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -51,11 +54,12 @@ class MailOutbox {
     private final ProjectAccess access;
     private final TenantUsers users;
     private final Issues issues;
+    private final Workflows workflows;
     private final TransactionTemplate transactions;
 
     MailOutbox(MessageRepository messages, MessageTexts texts, Preferences preferences, MailSettings settings,
                ObjectProvider<JavaMailSender> sender, Projects projects, ProjectAccess access, TenantUsers users,
-               Issues issues, TransactionTemplate transactions) {
+               Issues issues, Workflows workflows, TransactionTemplate transactions) {
         this.messages = messages;
         this.texts = texts;
         this.preferences = preferences;
@@ -65,6 +69,7 @@ class MailOutbox {
         this.access = access;
         this.users = users;
         this.issues = issues;
+        this.workflows = workflows;
         this.transactions = transactions;
     }
 
@@ -133,8 +138,10 @@ class MailOutbox {
             return false;
         }
         Locale locale = Locale.forLanguageTag(preferences.language(tenant, recipient));
+        // The names of the statuses as they are now, in the language of the recipient (ADR-38).
+        Labels labels = workflows.labels(due.stream().map(MessageEntity::projectId).collect(Collectors.toSet()), locale);
         SimpleMailMessage mail = Preferences.DAILY.equals(due.getFirst().emailMode())
-                ? digest(due, locale) : instant(due.getFirst(), locale);
+                ? digest(due, labels, locale) : instant(due.getFirst(), labels, locale);
         mail.setFrom(settings.from());
         mail.setTo(address.get());
         try {
@@ -152,10 +159,10 @@ class MailOutbox {
         return true;
     }
 
-    private SimpleMailMessage instant(MessageEntity m, Locale locale) {
+    private SimpleMailMessage instant(MessageEntity m, Labels labels, Locale locale) {
         String projectKey = projectKey(m);
         String summary = issues.summary(m.projectId(), m.issueKey()).orElse("");
-        MessageTexts.Text text = texts.of(m, locale);
+        MessageTexts.Text text = texts.of(m, labels, locale);
         StringBuilder body = new StringBuilder(text.title()).append("\n");
         if (text.text() != null && !text.text().isBlank()) {
             body.append("\n").append(text.text()).append("\n");
@@ -170,7 +177,7 @@ class MailOutbox {
     }
 
     /** The messages grouped by issue, in the order they came. */
-    private SimpleMailMessage digest(List<MessageEntity> due, Locale locale) {
+    private SimpleMailMessage digest(List<MessageEntity> due, Labels labels, Locale locale) {
         Map<String, List<MessageEntity>> byIssue = new LinkedHashMap<>();
         due.forEach(m -> byIssue.computeIfAbsent(m.projectId() + ":" + m.issueKey(), k -> new ArrayList<>()).add(m));
         StringBuilder body = new StringBuilder(texts.mail("digest.intro", locale)).append("\n");
@@ -179,7 +186,7 @@ class MailOutbox {
             String summary = issues.summary(first.projectId(), first.issueKey()).orElse("");
             body.append("\n").append(first.issueKey()).append(" ").append(summary).append("\n");
             for (MessageEntity m : ofIssue) {
-                MessageTexts.Text text = texts.of(m, locale);
+                MessageTexts.Text text = texts.of(m, labels, locale);
                 body.append("- ").append(text.title()).append("\n");
                 if (text.text() != null && !text.text().isBlank()) {
                     body.append("  ").append(text.text().replace("\n", "\n  ")).append("\n");

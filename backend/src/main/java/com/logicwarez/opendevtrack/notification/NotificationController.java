@@ -10,6 +10,8 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
+import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -44,9 +46,11 @@ class NotificationController {
     private final ProjectAccess access;
     private final CurrentUser user;
     private final Preferences preferences;
+    private final Workflows workflows;
 
     NotificationController(MessageRepository messages, MessageTexts texts, Projects projects, ProjectAccess access,
-                           CurrentUser user, Preferences preferences) {
+                           CurrentUser user, Preferences preferences, Workflows workflows) {
+        this.workflows = workflows;
         this.preferences = preferences;
         this.messages = messages;
         this.texts = texts;
@@ -69,10 +73,15 @@ class NotificationController {
     @Transactional
     List<MessageView> list(Locale locale) {
         preferences.remember(user.tenantId(), user.username(), locale);
-        Map<UUID, Optional<ProjectRef>> visible = new HashMap<>();
-        return messages.findByRecipientAndShownTrueOrderByCreatedAtDescIdDesc(user.username(), Limit.of(MAX_LIST)).stream()
-                .filter(m -> visible.computeIfAbsent(m.projectId(), this::visibleProject).isPresent())
-                .map(m -> view(m, visible.get(m.projectId()).get(), locale))
+        List<MessageEntity> last = messages.findByRecipientAndShownTrueOrderByCreatedAtDescIdDesc(user.username(),
+                Limit.of(MAX_LIST));
+        Map<UUID, ProjectRef> visible = new HashMap<>();
+        last.stream().map(MessageEntity::projectId).distinct()
+                .forEach(id -> visibleProject(id).ifPresent(p -> visible.put(id, p)));
+        Labels labels = workflows.labels(visible.keySet(), locale);
+        return last.stream()
+                .filter(m -> visible.containsKey(m.projectId()))
+                .map(m -> view(m, visible.get(m.projectId()), labels, locale))
                 .toList();
     }
 
@@ -93,8 +102,8 @@ class NotificationController {
                 .filter(p -> access.permissions(p.id(), user.username()).contains("odt.issue.browse"));
     }
 
-    private MessageView view(MessageEntity m, ProjectRef project, Locale locale) {
-        MessageTexts.Text text = texts.of(m, locale);
+    private MessageView view(MessageEntity m, ProjectRef project, Labels labels, Locale locale) {
+        MessageTexts.Text text = texts.of(m, labels, locale);
         if (m.kind() == MessageKind.WEBHOOK_OFF) {
             return new MessageView(m.id(), text.title(), text.text(), m.createdAt(), m.readAt() != null, "project-detail",
                     Map.of("key", project.key()));

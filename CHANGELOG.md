@@ -30,6 +30,10 @@ The entries are written by hand at each release from the commits ([docs/release.
   the Word and OpenDocument files read the names. The columns of a board written by hand still take codes. In the API,
   `statusLabel` is beside `status` in the cards of a board, in the answer of a move and in the JSON export, whose
   `schema` is still 1; `name` in the statuses of a move is now the name given in the target project.
+- **Names of statuses in the mails and under the bell** (ADR-38): a message about a change of status reads the names of
+  its project, in the language of who receives it, and the messages already under the bell follow a new name. Webhooks,
+  conditions and automation rules, with `{status}` in their comments, keep the codes
+  ([docs/guide/workflows.md](docs/guide/workflows.md)).
 
 ### Fixed
 

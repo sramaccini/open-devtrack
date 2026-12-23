@@ -48,6 +48,21 @@ languages. Empty the name in «Edit» to remove it, and the built-in text comes 
 «Remove» on a status asks where its issues go. They move there, each move recorded in their history, and the
 transitions from or to that status are removed.
 
+These places show the name:
+
+- the status button of an issue, its menu and the window «View workflow»;
+- the header of the columns, on a board without columns of its own;
+- the statuses to choose from when an issue moves to another project;
+- the exported files;
+- the mails and the messages under the bell ([Notifications](notifications.md)).
+
+These keep the code, so a new name breaks nothing:
+
+- the conditions of the transitions;
+- the [automation rules](projects.md#automation): their conditions, their actions, and `{status}` in a comment;
+- the [webhooks](api.md#webhooks);
+- the columns of a board written by hand ([Boards](boards.md)).
+
 ### Transitions
 
 A transition has a name, a code, a status it starts from, and the status it leads to. The name follows the same rules

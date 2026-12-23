@@ -29,6 +29,10 @@ The admins of a project are also told when one of its webhooks is turned off aft
 The bell at the top right shows your last 50 messages in the current tenant. It looks for new ones every minute.
 Opening a message takes you to its issue. Messages are deleted after 90 days.
 
+A message about a change of status shows the names that the project gives to its statuses now
+([Workflows](workflows.md#statuses)). When a status gets a new name, the messages already under the bell show the new
+one.
+
 ## Your choices
 
 ![The notification settings](images/notification-settings.png)
@@ -52,5 +56,7 @@ installation sends no email, the screen says so and only the choices in the appl
   with what happened since the last one, in one mail.
 - A message you read in the application before its summary is left out of it. So are the messages of a project you
   have left.
+- A mail shows the names of the statuses as they were when it was written. A new name does not change a mail already
+  sent.
 
 The mails are in the language you last used in the application. Their footer links to these settings.

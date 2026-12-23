@@ -237,6 +237,9 @@ Every request is a `POST` of JSON:
             "changes": [{ "field": "status", "from": "todo", "to": "in_progress" }] } }
 ```
 
+A status is always its code, in `from` and `to`, also when the project gives it a name: a new name sends no event and
+changes nothing in the next ones. The text to show is in the API (`statusLabel`, `label`).
+
 The payload holds no copy of the resource: the receiver reads more through the API when it needs it. The fields of
 `data` follow the rule of the versions above: new ones may come in 1.x, none goes away.
 

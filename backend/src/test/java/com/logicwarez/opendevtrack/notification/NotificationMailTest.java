@@ -189,6 +189,51 @@ class NotificationMailTest {
     }
 
     @Test
+    void aMailReadsTheNamesOfTheProjectOfEachMessageInTheLanguageOfTheUser() throws Exception {
+        // luisa and paola watch an issue of ODT and one of WEB, which call the status in_progress in two ways.
+        mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"WEB\",\"name\":\"Web\"}"))
+                .andExpect(status().isCreated());
+        for (String username : List.of("luisa", "paola")) {
+            mvc.perform(as(post("/api/projects/WEB/members"), mario)
+                    .content("{\"username\":\"" + username + "\",\"role\":\"developer\"}")).andExpect(status().isOk());
+        }
+        mvc.perform(as(post("/api/projects/WEB/issues"), luisa).content("{\"summary\":\"Home page\"}"))
+                .andExpect(status().isCreated());
+        jdbc.update("INSERT INTO odt_issue.watcher (issue_id, username, created_at) SELECT id, 'paola', now() FROM odt_issue.issue");
+        rename("ODT", "Being done", 0);
+        rename("WEB", "Doing", 0);
+        // luisa last used the application in Italian; paola never opened it: English.
+        mvc.perform(as(get("/api/notifications"), luisa).header("Accept-Language", "it")).andExpect(status().isOk());
+        for (String issue : List.of("ODT-1", "WEB-1")) {
+            mvc.perform(as(post("/api/issues/" + issue + "/transitions"), mario)
+                    .content("{\"transition\":\"start\",\"version\":0}")).andExpect(status().isOk());
+        }
+        await(this::messages, 4);
+        // The mail reads the name there is when it is written.
+        rename("ODT", "Under way", 1);
+
+        Instant due = jdbc.queryForObject("SELECT max(email_due_at) FROM odt_notification.message", Instant.class);
+        assertThat(outbox.send(due)).isEqualTo(2);
+        List<SimpleMailMessage> mails = sent(2);
+        assertThat(to(mails, "luisa").getText())
+                .contains("- mario ha spostato ODT-1 in Under way\n  Da Da fare a Under way\n")
+                .contains("- mario ha spostato WEB-1 in Doing\n  Da Da fare a Doing\n")
+                .doesNotContain("Being done", "in_progress");
+        assertThat(to(mails, "paola").getText())
+                .contains("- mario moved ODT-1 to Under way\n  From To do to Under way\n")
+                .contains("- mario moved WEB-1 to Doing\n  From To do to Doing\n");
+    }
+
+    private void rename(String project, String name, int version) throws Exception {
+        mvc.perform(as(put("/api/projects/" + project + "/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"" + name + "\",\"version\":" + version + "}")).andExpect(status().isOk());
+    }
+
+    private static SimpleMailMessage to(List<SimpleMailMessage> mails, String username) {
+        return mails.stream().filter(m -> m.getTo()[0].equals(username + "@example.org")).findFirst().orElseThrow();
+    }
+
+    @Test
     void preferencesChooseTheChannels() throws Exception {
         mvc.perform(as(get("/api/notifications/preferences"), luisa))
                 .andExpect(status().isOk())
