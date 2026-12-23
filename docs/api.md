@@ -133,7 +133,13 @@ The answers about issues have the same texts beside the codes, in the language o
 `status` in an issue, its `parent`, its children, its links (with the `category` of the status, and the names of the
 project of the linked issue), the list of a project and the epics. A transition of an issue has `name`, `label` and
 `toLabel`, the text for the status it leads to; the statuses and the transitions of `GET /api/issues/{key}/workflow` have
-`name` and `label`.
+`name` and `label`. A card of a board (`GET /api/boards/{id}/cards`) and the answer of its move have `statusLabel` too;
+the columns of a board without its own are headed by the same texts, while `columns`, in the requests, takes codes.
+`GET /api/issues/{key}/move/statuses` gives in `name` the text to show for each status in the target project.
+
+`GET /api/issues/{key}/export?format=json` has the code in `status` and the text in `statusLabel`, for the issue, its
+parent, its children and its links, each with the names of its own project; the history has the codes. `schema` is still
+1. The documents (`docx`, `odt`) have only the texts.
 
 - In a change, `name` left out changes nothing and an empty one removes it.
 - The name of a status is of the project: every workflow with that status shows it, and a status removed and added again

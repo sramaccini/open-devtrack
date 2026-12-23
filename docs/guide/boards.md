@@ -18,7 +18,7 @@ board has:
 | Board | Its name |
 | Kind | **Kanban**: every issue of the project, except those done more than 14 days ago. **Scrum**: the issues of the active sprint |
 | Lanes by | None, Assignee, Priority, Type or Team: one row of the board for each value |
-| Columns | One column per status, when empty. Otherwise one line per column, below |
+| Columns | One column per status, headed by its name, when empty. Otherwise one line per column, below |
 | Filter | An ODQL query: only the issues it finds are cards ([Search and ODQL](search.md)). Empty for every issue |
 
 The columns are written one per line as `Name: status, status | limit`:
@@ -28,6 +28,10 @@ To do: todo
 Doing: in_progress, review | 3
 Done: done
 ```
+
+Here a status is written with its code, not with its name: the workflow editor shows the code of each status beside its
+name ([Workflows](workflows.md#statuses)). The header of a column is the name written in the line, whatever the
+statuses are called.
 
 Each status of the workflow goes in at most one column. The limit is optional: the header of a column shows how many
 cards it holds against its limit (`3/3`), and a column over its limit is marked. The limit does not stop a move.

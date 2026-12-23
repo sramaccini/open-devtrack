@@ -9129,6 +9129,9 @@
           "status" : {
             "type" : "string"
           },
+          "statusLabel" : {
+            "type" : "string"
+          },
           "summary" : {
             "type" : "string"
           },

@@ -4,14 +4,13 @@
  */
 package com.logicwarez.opendevtrack.agile;
 
-import org.springframework.context.NoSuchMessageException;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.stereotype.Component;
 
 /**
- * The headers that the boards and the backlog give to the kanban of Quadrava, shown as they are: English, or Italian
- * when the request asks for it ({@code agile/texts*.properties}).
+ * The header that the backlog gives to the kanban of Quadrava, shown as it is: English, or Italian when the request asks
+ * for it ({@code agile/texts*.properties}). Those of the statuses are of the module workflow (ADR-38).
  */
 @Component
 class Texts {
@@ -22,15 +21,6 @@ class Texts {
         texts.setBasename("agile/texts");
         texts.setDefaultEncoding("UTF-8");
         texts.setFallbackToSystemLocale(false);
-    }
-
-    /** The label of a status of the built-in workflow, or its code. */
-    String status(String code) {
-        try {
-            return texts.getMessage("status." + code, null, LocaleContextHolder.getLocale());
-        } catch (NoSuchMessageException e) {
-            return code;
-        }
     }
 
     String backlog() {

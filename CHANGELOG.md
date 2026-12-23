@@ -25,6 +25,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **The text of a status in the answers about issues** (ADR-38): `statusLabel` beside `status` in an issue, its parent,
   its children, its links, the list of a project and the epics; `category` in the links; `name`, `label` and `toLabel` in
   the transitions of an issue; `name` and `label` in its workflow ([docs/api.md](docs/api.md)). Nothing is removed.
+- **Names of statuses on the boards, in «Move» and in the exported files** (ADR-38): a board without columns of its own
+  heads each column with the name of its status, «Move» lists the statuses with the names of the project it moves to, and
+  the Word and OpenDocument files read the names. The columns of a board written by hand still take codes. In the API,
+  `statusLabel` is beside `status` in the cards of a board, in the answer of a move and in the JSON export, whose
+  `schema` is still 1; `name` in the statuses of a move is now the name given in the target project.
 
 ### Fixed
 

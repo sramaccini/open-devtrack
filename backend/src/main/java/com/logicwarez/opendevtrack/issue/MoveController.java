@@ -11,6 +11,7 @@ import com.logicwarez.opendevtrack.platform.CurrentUser;
 import com.logicwarez.opendevtrack.platform.Problems;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
+import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +19,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +45,6 @@ class MoveController {
     private final ProjectAccess access;
     private final CurrentUser user;
     private final Workflows workflows;
-    private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     MoveController(Issues finder, Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows) {
         this.finder = finder;
@@ -53,15 +52,12 @@ class MoveController {
         this.access = access;
         this.user = user;
         this.workflows = workflows;
-        texts.setBasename("issue/export");
-        texts.setDefaultEncoding("UTF-8");
-        texts.setFallbackToSystemLocale(false);
     }
 
     record MoveTarget(String key, String name) {
     }
 
-    /** A status of the target; {@code name} in the language of the user for the built-in ones, else the code. */
+    /** A status of the target; {@code name} is the text to show for it there, in the language of the user (ADR-38). */
     record MoveStatus(String code, String name, String category) {
     }
 
@@ -111,11 +107,10 @@ class MoveController {
         String typeValue = type == null || type.isBlank() ? issue.type().value()
                 : IssueType.parse(type).map(IssueType::value).orElse(issue.type().value());
         String chosen = workflows.statusFor(source.id(), issue.status(), target.get().id(), typeValue);
-        Locale locale = LocaleContextHolder.getLocale();
+        Labels labels = workflows.labels(List.of(target.get().id()), LocaleContextHolder.getLocale());
         List<MoveStatus> all = new ArrayList<>();
         for (Workflows.Status s : workflows.statuses(target.get().id(), typeValue)) {
-            MoveStatus status = new MoveStatus(s.code(), texts.getMessage("status." + s.code(), null, s.code(), locale),
-                    s.category());
+            MoveStatus status = new MoveStatus(s.code(), labels.status(target.get().id(), s.code()), s.category());
             if (s.code().equals(chosen)) {
                 all.addFirst(status);
             } else {

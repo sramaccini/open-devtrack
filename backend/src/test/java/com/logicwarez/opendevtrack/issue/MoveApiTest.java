@@ -12,6 +12,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -157,6 +158,40 @@ class MoveApiTest {
                         .content("{\"project\":\"APP\",\"status\":\"done\",\"version\":0,\"fields\":{\"drop\":[\"region\"]}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.issue.status").value("done"));
+    }
+
+    @Test
+    void theDialogReadsTheNamesOfTheTarget() throws Exception {
+        name("ODT", "todo", "Ideas");
+        name("APP", "in_progress", "Doing");
+        name("APP", "done", "To do later");
+        // The names of the target and not of the source; the first is still the one with the code of the issue.
+        mvc.perform(as(get("/api/issues/ODT-1/move/statuses?project=APP"), mario).header("Accept-Language", "it"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].code", contains("todo", "in_progress", "done")))
+                .andExpect(jsonPath("$[*].name", contains("Da fare", "Doing", "To do later")));
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), mario).content("{\"transition\":\"start\",\"version\":0}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(get("/api/issues/ODT-1/move/statuses?project=APP"), mario).header("Accept-Language", "en"))
+                .andExpect(jsonPath("$[*].code", contains("in_progress", "todo", "done")))
+                .andExpect(jsonPath("$[*].name", contains("Doing", "To do", "To do later")));
+        // Nothing of a project that the user does not see.
+        name(ugo, "BET", "todo", "Secret");
+        mvc.perform(as(get("/api/issues/ODT-1/move/statuses?project=BET"), mario)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** Names a status of the project, whose workflow was at this version. */
+    private void name(String project, String code, String name) throws Exception {
+        name(mario, project, code, name);
+    }
+
+    private void name(SessionAuthentication who, String project, String code, String name) throws Exception {
+        int version = jdbc.queryForObject("SELECT w.version FROM odt_workflow.workflow w JOIN odt_project.project p "
+                + "ON p.id = w.project_id WHERE p.project_key = ?", Integer.class, project);
+        mvc.perform(as(put("/api/projects/" + project + "/workflow/statuses/" + code), who)
+                        .content("{\"name\":\"" + name + "\",\"version\":" + version + "}"))
+                .andExpect(status().isOk());
     }
 
     @Test

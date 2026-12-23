@@ -191,11 +191,12 @@ Whoever sees an issue exports it from «…», as in Jira:
 
 - **«Export Word (.docx)»** and **«Export OpenDocument (.odt)»**: a document to read or send, which opens in
   Microsoft Word, LibreOffice and the other office suites. It has the fields in a table, the description, the linked
-  work items, the attachments listed and the comments, in your language. The description and the comments are their
-  Markdown as written; times carry their zone (that of the reports, `ODT_REPORTING_ZONE`).
+  work items, the attachments listed and the comments, in your language, and the names that each project gives to its
+  statuses. The description and the comments are their Markdown as written; times carry their zone (that of the reports,
+  `ODT_REPORTING_ZONE`).
 - **«Export JSON»**: everything about the issue for other tools: the fields, the custom fields with their names, the
-  links, the watchers, the votes, the comments, the attachments listed and the whole history. Its field `schema` says
-  the version of its shape.
+  links, the watchers, the votes, the comments, the attachments listed and the whole history. `status` is the code of a
+  status and `statusLabel` its text; the history has the codes. Its field `schema` says the version of its shape.
 
 The content of the attachments is not in the export: download them from the issue. Only the links to issues you see
 are in it.
@@ -206,8 +207,9 @@ An admin of the project moves an issue to another project with «Move» in «…
 there. The dialog offers only those projects, then the type and, if you want, the status there. The issue takes the next key of that project (WEB-16 becomes MOB-4);
 the old key keeps leading to it, in links, bookmarks, mentions and the search (`key = WEB-16`).
 
-- Without a status chosen, it becomes the one with the same name in the workflow of the target, else the first of the
-  same category, else its first status; the dialog proposes that one first.
+- Without a status chosen, it keeps the same status, the one with the same code in the workflow of the target, else it
+  takes the first of the same category, else its first status; the dialog proposes that one first. The statuses in the
+  dialog have the names of the target, which can call the same status in another way ([Workflows](workflows.md#statuses)).
 - Custom fields that the target has with the same key and type keep their value; the others are lost.
 - The assignee and the reviewer who are not members of the target are cleared.
 - The issue leaves its sprint and goes to the bottom of the backlog of the target.

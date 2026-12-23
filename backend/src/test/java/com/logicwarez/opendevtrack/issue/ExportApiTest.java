@@ -5,15 +5,18 @@
 package com.logicwarez.opendevtrack.issue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
@@ -26,6 +29,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -43,6 +47,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.w3c.dom.NodeList;
 
 /**
  * The export of an issue (users in {@code project/users.sql}): mario is the admin of ODT, luisa a developer, paola a
@@ -165,6 +170,94 @@ class ExportApiTest {
         String content = parts.get("content.xml").text();
         assertThat(content).contains("Commenti", "Priorità", "Massima", "blocca", "Seen with **Chrome**",
                 "Second <text:s text:c=\"2\"/>one", "<text:line-break/>", "Esportata da OpenDevTrack");
+    }
+
+    /**
+     * ODT-1 in progress, in the epic ODT-3 and with the subtask ODT-4, linked to WEB-1 of another project, of mario
+     * only, all of them in progress: a status that ODT calls {@code name} and WEB «Doing».
+     */
+    private void named(String name) throws Exception {
+        mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"WEB\",\"name\":\"Web\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/WEB/issues"), mario).content("{\"summary\":\"Elsewhere\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("{\"type\":\"epic\",\"summary\":\"Login\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(patch("/api/issues/ODT-1"), luisa).content("{\"parent\":\"ODT-3\",\"version\":1}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("""
+                        {"type":"subtask","summary":"Cookies","parent":"ODT-1"}""")).andExpect(status().isCreated());
+        mvc.perform(as(post("/api/issues/ODT-1/links"), mario).content("{\"relation\":\"relates\",\"issue\":\"WEB-1\"}"))
+                .andExpect(status().isCreated());
+        for (String issue : List.of("ODT-1", "ODT-3", "ODT-4", "WEB-1")) {
+            Integer version = JsonPath.read(mvc.perform(as(get("/api/issues/" + issue), mario)).andReturn().getResponse()
+                    .getContentAsString(), "$.version");
+            mvc.perform(as(post("/api/issues/" + issue + "/transitions"), mario)
+                    .content("{\"transition\":\"start\",\"version\":" + version + "}")).andExpect(status().isOk());
+        }
+        mvc.perform(as(put("/api/projects/ODT/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"" + name.replace("\"", "\\\"") + "\",\"version\":0}")).andExpect(status().isOk());
+        mvc.perform(as(put("/api/projects/WEB/workflow/statuses/in_progress"), mario)
+                .content("{\"name\":\"Doing\",\"version\":0}")).andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+    }
+
+    @Test
+    void theJsonHasTheCodeOfAStatusAndWhatToShow() throws Exception {
+        named("Under way");
+        mvc.perform(as(get("/api/issues/ODT-1/export"), mario).header("Accept-Language", "it"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schema").value(1))
+                .andExpect(jsonPath("$.issue.status").value("in_progress"))
+                .andExpect(jsonPath("$.issue.statusLabel").value("Under way"))
+                .andExpect(jsonPath("$.issue.parent.status").value("in_progress"))
+                .andExpect(jsonPath("$.issue.parent.statusLabel").value("Under way"))
+                .andExpect(jsonPath("$.children[0].status").value("in_progress"))
+                .andExpect(jsonPath("$.children[0].statusLabel").value("Under way"))
+                .andExpect(jsonPath("$.links[*].key").value(contains("ODT-2", "WEB-1")))
+                .andExpect(jsonPath("$.links[*].status").value(contains("todo", "in_progress")))
+                .andExpect(jsonPath("$.links[*].statusLabel").value(contains("Da fare", "Doing")))
+                // What the relation reads, as before.
+                .andExpect(jsonPath("$.links[0].label").value("blocca"))
+                .andExpect(jsonPath("$.history[?(@.field == 'status')].to").value(contains("in_progress")));
+        // Who does not see the other project gets nothing of it.
+        String seen = mvc.perform(as(get("/api/issues/ODT-1/export"), luisa)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.links[*].key").value(contains("ODT-2")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(seen).doesNotContain("Doing");
+    }
+
+    @Test
+    void theDocumentsReadTheNamesOfTheStatuses() throws Exception {
+        String name = "R&D <b>\"now\"</b>";
+        named(name);
+        for (String format : List.of("docx", "odt")) {
+            byte[] file = mvc.perform(as(get("/api/issues/ODT-1/export?format=" + format), mario).header("Accept-Language", "it"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+            Map<String, Entry> parts = unzip(file);
+            Entry document = parts.get(format.equals("docx") ? "word/document.xml" : "content.xml");
+            // As written, in the row of the issue and in that of its subtask, and that of the project of the link.
+            assertThat(cells(document)).as(format).containsSubsequence("Stato", name, "blocca", "ODT-2 Session store", "Da fare",
+                    "è correlata a", "WEB-1 Elsewhere", "Doing", "ODT-4 Cookies", "Sottoattività", name)
+                    .doesNotContain("in_progress", "In corso");
+        }
+    }
+
+    @Test
+    void aDocumentWithoutNamesReadsTheBuiltInTexts() throws Exception {
+        for (Map.Entry<String, String> text : Map.of("en", "To do", "it", "Da fare").entrySet()) {
+            byte[] file = mvc.perform(as(get("/api/issues/ODT-1/export?format=docx"), luisa).header("Accept-Language", text.getKey()))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+            assertThat(cells(unzip(file).get("word/document.xml"))).filteredOn(text.getValue()::equals).hasSize(2);
+        }
+    }
+
+    /** The texts of a document, as a reader of XML gives them: a paragraph each. */
+    private static List<String> cells(Entry part) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        NodeList all = factory.newDocumentBuilder().parse(new ByteArrayInputStream(part.bytes())).getElementsByTagNameNS("*", "p");
+        return IntStream.range(0, all.getLength()).mapToObj(i -> all.item(i).getTextContent()).toList();
     }
 
     @Test

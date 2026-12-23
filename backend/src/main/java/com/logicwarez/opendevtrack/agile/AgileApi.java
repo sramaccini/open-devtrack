@@ -38,11 +38,12 @@ final class AgileApi {
     }
 
     /**
-     * A card of a board or of the backlog; {@code column} is the value of its column, {@code flag} {@code impediment}
-     * when the issue is flagged, else null (a label of the card shows it).
+     * A card of a board or of the backlog; {@code statusLabel} is the text to show for its status (ADR-38),
+     * {@code column} the value of its column, {@code flag} {@code impediment} when the issue is flagged, else null (a
+     * label of the card shows it).
      */
     record CardRow(String key, String summary, String type, String priority, String assignee, String status,
-                   List<String> labels, Integer points, String column, String flag, String team,
+                   String statusLabel, List<String> labels, Integer points, String column, String flag, String team,
                    @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 

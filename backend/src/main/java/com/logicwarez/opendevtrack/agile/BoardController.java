@@ -24,6 +24,7 @@ import com.logicwarez.opendevtrack.project.Projects;
 import com.logicwarez.opendevtrack.shared.IssueQueries;
 import com.logicwarez.opendevtrack.shared.IssueQueries.Matches;
 import com.logicwarez.opendevtrack.shared.IssueQueries.Wrong;
+import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -78,12 +80,11 @@ class BoardController {
     private final Cards cards;
     private final Plans plans;
     private final Issues issues;
-    private final Texts texts;
     private final IssueQueries queries;
     private final AdminLog log;
 
     BoardController(BoardRepository boards, Scopes scopes, Projects projects, Workflows workflows, Cards cards, Plans plans,
-                    Issues issues, Texts texts, IssueQueries queries, AdminLog log) {
+                    Issues issues, IssueQueries queries, AdminLog log) {
         this.boards = boards;
         this.scopes = scopes;
         this.projects = projects;
@@ -91,7 +92,6 @@ class BoardController {
         this.cards = cards;
         this.plans = plans;
         this.issues = issues;
-        this.texts = texts;
         this.queries = queries;
         this.log = log;
     }
@@ -224,7 +224,7 @@ class BoardController {
         if (found.isEmpty()) {
             return Problems.notFound(NOT_FOUND);
         }
-        List<BoardColumn> columns = columns(found.get());
+        List<BoardColumn> columns = columns(found.get(), labels(found.get()));
         List<ColumnRow> rows = new ArrayList<>();
         for (int i = 0; i < columns.size(); i++) {
             BoardColumn c = columns.get(i);
@@ -249,7 +249,8 @@ class BoardController {
         }
         Scope scope = found.get().scope();
         BoardEntity board = found.get().board();
-        Map<String, String> columnOf = columnOf(columns(found.get()));
+        Labels labels = labels(found.get());
+        Map<String, String> columnOf = columnOf(columns(found.get(), labels));
         List<Planned> shown;
         if (board.kind().equals("scrum")) {
             Optional<SprintEntity> sprint = plans.active(scope.projectId());
@@ -274,7 +275,8 @@ class BoardController {
         // lane: the card may go to another lane, which changes a field of its issue.
         Map<String, Boolean> perm = Map.of("move", canMove(scope), "lane", scope.can(Scopes.RANK));
         List<CardRow> rows = shown.stream().filter(p -> columnOf.containsKey(p.issue().status()))
-                .map(p -> p.card(columnOf.get(p.issue().status()), perm)).toList();
+                .map(p -> p.card(columnOf.get(p.issue().status()), labels.status(scope.projectId(), p.issue().status()), perm))
+                .toList();
         if (board.lane().equals("assignee")) {
             rows = rows.stream().sorted(Comparator.comparing(CardRow::assignee, Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
@@ -306,7 +308,8 @@ class BoardController {
         if (issue.isEmpty()) {
             return Problems.notFound("Issue not found");
         }
-        List<BoardColumn> columns = columns(found.get());
+        Labels labels = labels(found.get());
+        List<BoardColumn> columns = columns(found.get(), labels);
         Optional<BoardColumn> target = column(columns, request.column());
         if (target.isEmpty()) {
             return Problems.badRequest(UNKNOWN_COLUMN);
@@ -345,7 +348,8 @@ class BoardController {
         } else if (placed && move.outcome() == Issues.Move.Outcome.ALREADY_THERE) {
             return Problems.forbidden("Only a developer or an admin of the project changes the order of the issues");
         }
-        return ResponseEntity.ok(Map.of("status", move.status()));
+        return ResponseEntity.ok(Map.of("status", move.status(),
+                "statusLabel", labels.status(scope.projectId(), move.status())));
     }
 
     private static boolean present(String issueKey) {
@@ -384,17 +388,22 @@ class BoardController {
         return find(id).filter(f -> f.scope().can(Scopes.BROWSE));
     }
 
+    /** What the project of the board calls its statuses, in the language of the request (ADR-38). */
+    private Labels labels(Found found) {
+        return workflows.labels(List.of(found.scope().projectId()), LocaleContextHolder.getLocale());
+    }
+
     /**
      * The columns of the board, with the statuses of the workflow placed (ADR-20); without its own, one per status of
-     * the workflow (the first ten).
+     * the workflow (the first ten), headed by the text of the status.
      */
-    private List<BoardColumn> columns(Found found) {
+    private List<BoardColumn> columns(Found found, Labels labels) {
         List<BoardColumn> own = found.board().columns();
         if (!own.isEmpty()) {
             return BoardColumns.place(own, workflows.statuses(found.scope().projectId()));
         }
         return workflows.statuses(found.scope().projectId()).stream().limit(BoardColumns.MAX)
-                .map(s -> new BoardColumn(texts.status(s.code()), List.of(s.code()), null)).toList();
+                .map(s -> new BoardColumn(labels.status(found.scope().projectId(), s.code()), List.of(s.code()), null)).toList();
     }
 
     private static Map<String, String> columnOf(List<BoardColumn> columns) {

@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.agile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -171,6 +172,65 @@ class AgileApiTest {
         mvc.perform(as(get("/api/boards/" + board + "/cards"), paola))
                 .andExpect(jsonPath("$[0].flag").value("impediment"));
         mvc.perform(as(get("/api/boards/" + board), luisa)).andExpect(jsonPath("$._perm.move").value(true));
+    }
+
+    /** The status in_review, named «In review», after in_progress, and the transition from there to it. */
+    private void inReview() throws Exception {
+        mvc.perform(as(post("/api/projects/ODT/workflow/statuses"), mario).content("""
+                        {"code":"in_review","name":"In review","category":"in_progress","position":3,"version":0}"""))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/projects/ODT/workflow/transitions"), mario).content("""
+                        {"code":"review","from":"in_progress","to":"in_review","version":1}"""))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void aBoardWithoutColumnsIsHeadedByTheNamesOfTheStatuses() throws Exception {
+        inReview();
+        String second = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/boards"), mario).content("{\"name\":\"Second\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        for (String board : List.of(board(), second)) {
+            mvc.perform(as(get("/api/boards/" + board + "/columns"), paola).header("Accept-Language", "en"))
+                    .andExpect(jsonPath("$[*].value").value(contains("0", "1", "2", "3")))
+                    .andExpect(jsonPath("$[*].label").value(contains("To do", "In progress", "In review", "Done")));
+            mvc.perform(as(get("/api/boards/" + board + "/columns"), paola).header("Accept-Language", "it"))
+                    .andExpect(jsonPath("$[*].label").value(contains("Da fare", "In corso", "In review", "Fatta")));
+        }
+    }
+
+    @Test
+    void theColumnsWrittenByHandKeepTheirNamesAndTheCodes() throws Exception {
+        inReview();
+        String columns = "Open: todo\\nDoing: in_progress, in_review | 3\\nDone: done";
+        String created = mvc.perform(as(post("/api/projects/ODT/boards"), mario)
+                        .content("{\"name\":\"Own\",\"columns\":\"" + columns + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(get("/api/boards/" + JsonPath.read(created, "$.id") + "/columns"), paola))
+                .andExpect(jsonPath("$[*].label").value(contains("Open", "Doing", "Done")))
+                .andExpect(jsonPath("$[1].limit").value(3));
+        mvc.perform(as(get("/api/projects/ODT/boards"), mario))
+                .andExpect(jsonPath("$[1].columns").value("Open: todo\nDoing: in_progress, in_review | 3\nDone: done"));
+        // The name of a status is not one of its codes.
+        mvc.perform(as(post("/api/projects/ODT/boards"), mario).content("{\"name\":\"Names\",\"columns\":\"Doing: In review\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aCardAndItsMoveSayWhatToShowForTheStatus() throws Exception {
+        inReview();
+        String cards = "/api/boards/" + board() + "/cards";
+        mvc.perform(as(post(cards + "/ODT-1/move"), luisa).header("Accept-Language", "it").content("{\"column\":\"1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("in_progress"))
+                .andExpect(jsonPath("$.statusLabel").value("In corso"));
+        mvc.perform(as(post(cards + "/ODT-1/move"), luisa).header("Accept-Language", "it").content("{\"column\":\"2\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("in_review"))
+                .andExpect(jsonPath("$.statusLabel").value("In review"));
+        mvc.perform(as(get(cards), paola).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[*].status").value(contains("in_review", "todo", "todo", "todo")))
+                .andExpect(jsonPath("$[*].statusLabel").value(contains("In review", "Da fare", "Da fare", "Da fare")))
+                .andExpect(jsonPath("$[0].column").value("2"));
     }
 
     @Test

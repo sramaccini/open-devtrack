@@ -1982,7 +1982,7 @@
                                     "name": "status",
                                     "type": "lookup",
                                     "label": "{{ t('issues.status', 'Status') }}",
-                                    "tooltip": "{{ t('issues.move_project_status_help', 'Empty: the status with the same name in the workflow of the project, else one of the same kind; the first proposed is that one') }}",
+                                    "tooltip": "{{ t('issues.move_project_status_help', 'Empty: the same status in the workflow of the project (the one with the same code), else one of the same category; the first proposed is that one') }}",
                                     "lookup": {
                                       "source": "moveStatuses",
                                       "valueField": "code",

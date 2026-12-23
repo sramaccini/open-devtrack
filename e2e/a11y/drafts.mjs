@@ -169,7 +169,7 @@ async function watch(page) {
 }
 
 async function moreActions(page, item) {
-  await page.getByRole('button', { name: 'More actions' }).click({ timeout: TIMEOUT });
+  await page.getByRole('button', { name: texts['issues.more_actions'] }).click({ timeout: TIMEOUT });
   await page.getByRole('menuitem', { name: item }).click({ timeout: TIMEOUT });
 }
 
@@ -445,6 +445,21 @@ async function workflowWindow(page) {
 /** What was read is what was expected: nothing, or the difference. */
 const same = (what, now, expected) => JSON.stringify(now) === JSON.stringify(expected) ? []
   : [`${what}: ${JSON.stringify(now)}, not ${JSON.stringify(expected)}`];
+
+/** The columns of the board, each as «header [keys of its cards]», when they are as expected, or as they are at the end. */
+async function boardColumns(page, expected) {
+  let columns;
+  for (let i = 0; i < 25; i += 1) {
+    columns = await node(page, 'board-kanban').locator('section.column').evaluateAll((all) => all.map((column) =>
+      `${column.querySelector('h3 .name').textContent.trim()} [${[...column.querySelectorAll('.card .description')]
+        .map((key) => key.textContent.trim()).join(', ')}]`));
+    if (JSON.stringify(columns) === JSON.stringify(expected)) {
+      break;
+    }
+    await page.waitForTimeout(200);
+  }
+  return columns;
+}
 
 // The scenarios ---------------------------------------------------------------------------------------------------
 
@@ -1322,6 +1337,71 @@ const scenarios = [
         await rowIs(page, 'workflow-table', 'review', [transition, 'review', builtIn('status', 'todo'), status]));
       await harmless('the editor');
       return verdict('names with HTML and Markdown', problems.filter(Boolean), 'shown as written on the issue and in the editor, nothing ran');
+    },
+  },
+  // The names out of the issue page: the columns of a board, and the statuses of another project in «Move»
+  {
+    name: 'names-board',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key } = await reviewProject(api);
+      const [board] = await must(api, 'GET', `/api/projects/${key}/boards`);
+      const issue = await must(api, 'POST', `/api/projects/${key}/issues`, { summary: 'A card', type: 'task' });
+      const [todo, inProgress, done] = ['todo', 'in_progress', 'done'].map((code) => builtIn('status', code));
+      await page.goto(`${front}/projects/board?board=${board.id}&key=${key}`);
+      await page.waitForLoadState('networkidle');
+      let expected = [`${todo} [${issue.key}]`, `${inProgress} []`, `${done} []`, 'In review []'];
+      const problems = same('the columns', await boardColumns(page, expected), expected);
+      const path = `/api/boards/${board.id}/cards/${issue.key}/move`;
+      const answer = exchange(page, 'POST', path);
+      const columns = node(page, 'board-kanban').locator('section.column');
+      await columns.nth(0).locator('.card').dragTo(columns.nth(3), { timeout: TIMEOUT });
+      const response = await answer;
+      if (response.status() !== 200) {
+        throw new Error(`POST ${path} answered ${response.status()}`);
+      }
+      expected = [`${todo} []`, `${inProgress} []`, `${done} []`, `In review [${issue.key}]`];
+      problems.push(...same('the column sent', response.request().postDataJSON().column, '3'),
+        ...same('the columns after the drop', await boardColumns(page, expected), expected),
+        ...same('the status of the issue', (await must(api, 'GET', `/api/issues/${issue.key}`)).status, 'in_review'));
+      return verdict('a board without columns of its own', problems,
+        'a column has the name of its status, and a card dropped there takes the status');
+    },
+  },
+  {
+    name: 'names-move',
+    group: 'names',
+    async run(page, _, { api }) {
+      // The same code has a name here and another in the target: the dialog has those of the target
+      const { key } = await reviewProject(api);
+      const target = await reviewProject(api, 'Waiting for an answer');
+      const issue = await openNew(page, api, key);
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 0 });
+      await open(page, issue, key);
+      await moreActions(page, texts['issues.move_project']);
+      const dialog = page.getByRole('dialog');
+      const choose = async (name, search) => {
+        await dialog.locator(`[data-lc-input$="-${name}"] nz-select`).click({ timeout: TIMEOUT });
+        if (search) {
+          await page.keyboard.type(search);
+        }
+      };
+      const options = page.locator('.ant-select-item-option');
+      await choose('project', target.key);
+      await options.filter({ hasText: target.key }).click({ timeout: TIMEOUT });
+      await choose('status');
+      await options.filter({ hasText: 'Waiting for an answer' }).waitFor({ timeout: TIMEOUT });
+      const offered = await options.evaluateAll((all) => all.map((option) => option.textContent.trim()));
+      const problems = same('the statuses', offered,
+        ['Waiting for an answer', ...['todo', 'in_progress', 'done'].map((code) => builtIn('status', code))]);
+      await options.filter({ hasText: 'Waiting for an answer' }).click({ timeout: TIMEOUT });
+      const bodies = sent(page, 'POST', `/api/issues/${issue}/move`);
+      await dialog.getByRole('button', { name: texts['issues.move_project'], exact: true }).click({ timeout: TIMEOUT });
+      await page.waitForURL(new RegExp(`issue=${target.key}-1`), { timeout: TIMEOUT });
+      problems.push(...same('the status sent', bodies.map((body) => body.status), ['in_review', 'in_review']),
+        await buttonIs(page, 'Waiting for an answer'));
+      return verdict('«Move» to another project', problems.filter(Boolean),
+        'the statuses have the names of that project, the same one comes first, and the page sends its code');
     },
   },
   {

@@ -46,9 +46,10 @@ class Cards {
             return plan == null ? null : plan.points();
         }
 
-        CardRow card(String column, Map<String, Boolean> perm) {
+        /** The card of the issue in the column, with the text to show for its status. */
+        CardRow card(String column, String statusLabel, Map<String, Boolean> perm) {
             return new CardRow(issue.key(), issue.summary(), issue.type(), issue.priority(), issue.assignee(), issue.status(),
-                    issue.labels(), points(), column, issue.flagged() ? FLAG : null, issue.team(), perm);
+                    statusLabel, issue.labels(), points(), column, issue.flagged() ? FLAG : null, issue.team(), perm);
         }
     }
 
