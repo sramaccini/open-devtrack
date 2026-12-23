@@ -96,6 +96,25 @@ async function type(f, text) {
   }
 }
 
+const MENU = '.ant-dropdown';
+const LIST = '.ant-select-dropdown';
+const WINDOW = '.ant-modal';
+
+/**
+ * A menu, a list or a window has finished opening. Before that it is still growing: a click on it can miss the button, and
+ * what is under it can be seen. A page behind the others may draw one frame a second, so the time it takes is not known.
+ */
+const still = (page, what) => page.locator(`${what}:not([class*="-enter"]):not([class*="-leave"])`).first().waitFor({ timeout: TIMEOUT });
+
+/** The menu closed before is gone: opened again while it closes, a menu is taken away together with the old one. */
+const menuGone = (page) => page.locator(MENU).waitFor({ state: 'detached', timeout: TIMEOUT });
+
+/** The menu of the status button has finished opening: the button says so first, then the menu stops moving. */
+async function statusMenuOpen(page) {
+  await page.locator('[data-node-id="issue-status"] button[aria-expanded="true"]').waitFor({ timeout: TIMEOUT });
+  await still(page, MENU);
+}
+
 /** Opens the page of an issue and waits until it is drawn and quiet. */
 async function open(page, issue, key = project) {
   await page.goto(`${front}/projects/issue-detail?key=${key}&issue=${issue}`);
@@ -369,6 +388,7 @@ const input = (dialog, name) => dialog.locator(`[data-lc-input$="-${name}"] inpu
 
 /** Sends the window with its button, checks the answer and gives the body that the page sent. */
 async function submit(page, dialog, button, method, path, status) {
+  await still(page, WINDOW);
   const answer = exchange(page, method, path);
   await dialog.getByRole('button', { name: texts[button], exact: true }).click({ timeout: TIMEOUT });
   const response = await answer;
@@ -412,9 +432,10 @@ async function buttonIs(page, expected) {
 
 /** Opens the menu of the status button: its transitions, each as «text [badge]» or «[badge]», without «View workflow». */
 async function statusMenu(page) {
+  await menuGone(page);
   await statusButton(page).click({ timeout: TIMEOUT });
   await page.getByRole('menuitem', { name: texts['issues.view_workflow'] }).waitFor({ timeout: TIMEOUT });
-  await page.waitForTimeout(400);
+  await statusMenuOpen(page);
   return page.getByRole('menuitem').evaluateAll((all) => all.filter((item) => item.querySelector('nz-tag')).map((item) => {
     const badge = item.querySelector('nz-tag').textContent.trim();
     const text = item.textContent.trim();
@@ -428,6 +449,7 @@ async function workflowWindow(page) {
   const dialog = page.getByRole('dialog');
   const names = dialog.getByRole('button', { name: NOTICE.edges });
   await names.waitFor({ timeout: TIMEOUT });
+  await still(page, WINDOW);
   const before = await dialog.locator('svg .edge-label').count();
   await names.click({ timeout: TIMEOUT });
   await dialog.locator('svg .edge-label').first().waitFor({ timeout: TIMEOUT });
@@ -1112,13 +1134,14 @@ const scenarios = [
     await statusButton(page).click({ timeout: TIMEOUT });
     const item = page.getByRole('menuitem').first();
     await item.waitFor({ timeout: TIMEOUT });
-    await page.waitForTimeout(400);
+    await statusMenuOpen(page);
     const menu = await seen(item);
     await page.keyboard.press('Escape');
+    await menuGone(page);
     await field(page, 'priority').view.click({ timeout: TIMEOUT });
     const option = page.locator('.ant-select-item-option').first();
     await option.waitFor({ timeout: TIMEOUT });
-    await page.waitForTimeout(400);
+    await still(page, LIST);
     return verdict('the status menu and the list of the priorities', [
       ...(menu ? [] : ['the status menu is covered or cut']),
       ...(await seen(option) ? [] : ['the list of the priorities is covered or cut']),
