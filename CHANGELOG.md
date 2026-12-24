@@ -63,6 +63,13 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Two admins who edit two workflows of a project at the same moment**: the changes now go one after the other, so the
   same status can no longer end up in two different categories.
 
+### Security
+
+- **The workflows of a project are read by its members only**: every user of the tenant could read through the API the
+  names of the workflows of a project, their statuses and their transitions, also without a role in it. These requests
+  now answer 403 without the permission to see the issues of the project, as the API reference already said. The issues
+  were never exposed.
+
 ## [1.0.0-rc.25] - 2026-12-22
 
 ### Fixed

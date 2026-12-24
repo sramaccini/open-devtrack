@@ -151,6 +151,7 @@ parent, its children and its links, each with the names of its own project; the 
 - In a change, `name` left out changes nothing and an empty one removes it.
 - The name of a status is of the project: every workflow with that status shows it, and a status removed and added again
   has it back. That of a transition is of its workflow, and a new workflow copies those of the default one.
+- **403**: who does not see the issues of the project reads neither its workflows nor their statuses and transitions.
 - **400**: more than 60 characters after trimming, or a control, bidirectional or zero-width character (the joiners
   U+200C and U+200D are accepted).
 - **409**: another status of the project shows the same text, in English or in Italian, ignoring case. Two transitions

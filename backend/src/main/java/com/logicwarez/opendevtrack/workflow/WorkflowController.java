@@ -60,6 +60,7 @@ class WorkflowController {
     static final String NOT_FOUND = "Project not found";
     static final String NO_WORKFLOW = "Workflow not found";
     static final String NOT_ADMIN = "Only an admin of the project changes its workflows";
+    static final String NOT_A_MEMBER = "Only the members of the project see its workflows";
     private static final Pattern CODE = Pattern.compile("^[a-z][a-z0-9_]{0,49}$");
     private static final int MAX_NAME = 60;
     private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
@@ -142,6 +143,9 @@ class WorkflowController {
         if (project.isEmpty()) {
             return Problems.notFound(NOT_FOUND);
         }
+        if (!canBrowse(project.get())) {
+            return Problems.forbidden(NOT_A_MEMBER);
+        }
         Optional<WorkflowEntity> w = find(project.get(), workflow);
         if (w.isEmpty()) {
             return workflow == null ? ResponseEntity.ok(List.of()) : Problems.notFound(NO_WORKFLOW);
@@ -162,6 +166,9 @@ class WorkflowController {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
             return Problems.notFound(NOT_FOUND);
+        }
+        if (!canBrowse(project.get())) {
+            return Problems.forbidden(NOT_A_MEMBER);
         }
         Optional<WorkflowEntity> w = find(project.get(), workflow);
         if (w.isEmpty()) {
@@ -611,6 +618,10 @@ class WorkflowController {
 
     private static String blank(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private boolean canBrowse(ProjectRef project) {
+        return access.permissions(project.id(), user.username()).contains("odt.issue.browse");
     }
 
     private boolean canEdit(ProjectRef project) {

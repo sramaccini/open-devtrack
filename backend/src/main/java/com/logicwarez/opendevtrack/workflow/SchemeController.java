@@ -98,6 +98,9 @@ class SchemeController {
         if (project.isEmpty()) {
             return Problems.notFound(WorkflowController.NOT_FOUND);
         }
+        if (!canBrowse(project.get())) {
+            return Problems.forbidden(WorkflowController.NOT_A_MEMBER);
+        }
         boolean edit = canEdit(project.get());
         return ResponseEntity.ok(workflowRepository.findByProjectIdOrderByIsDefaultDescIdAsc(project.get().id()).stream()
                 .map(w -> view(w, edit)).toList());
@@ -109,6 +112,9 @@ class SchemeController {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
             return Problems.notFound(WorkflowController.NOT_FOUND);
+        }
+        if (!canBrowse(project.get())) {
+            return Problems.forbidden(WorkflowController.NOT_A_MEMBER);
         }
         return workflowRepository.findByIdAndProjectId(workflow, project.get().id())
                 .<ResponseEntity<?>>map(w -> ResponseEntity.ok(view(w, canEdit(project.get()))))
@@ -305,6 +311,10 @@ class SchemeController {
 
     private static String name(String name) {
         return name == null ? "" : name.strip();
+    }
+
+    private boolean canBrowse(ProjectRef project) {
+        return access.permissions(project.id(), user.username()).contains("odt.issue.browse");
     }
 
     private boolean canEdit(ProjectRef project) {

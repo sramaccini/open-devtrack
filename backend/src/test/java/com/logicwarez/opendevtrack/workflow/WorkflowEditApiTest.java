@@ -120,6 +120,32 @@ class WorkflowEditApiTest {
         mvc.perform(as(request, mario).content(body)).andExpect(status().is(expected));
     }
 
+    /** The workflows, their statuses and their transitions are read by who sees the issues of the project (ADR-38). */
+    @Test
+    void onlyTheMembersOfTheProjectReadItsWorkflows() throws Exception {
+        String workflows = "/api/projects/ODT/workflows";
+        String id = JsonPath.read(mvc.perform(as(get(workflows), luisa)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$[0].id");
+        call(put(STATUSES + "/in_progress"), "{\"name\":\"Secret gate\",\"version\":" + version() + "}", 200);
+
+        // Paola is in the tenant but not in the project; ugo is in another tenant; the admin of the projects sees all.
+        SessionAuthentication admin = session("nora", "ALPHA", List.of("odt.project.browse", "odt.project.admin"));
+        for (String url : List.of(workflows, workflows + "/" + id, STATUSES, STATUSES + "?q=secret", TRANSITIONS,
+                workflows + "/" + id + "/statuses", workflows + "/" + id + "/transitions")) {
+            String refused = mvc.perform(as(get(url), paola)).andExpect(status().isForbidden())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(refused).as(url).doesNotContain("Secret gate");
+            mvc.perform(as(get(url), ugo)).andExpect(status().isNotFound());
+            mvc.perform(as(get(url), luisa)).andExpect(status().isOk());
+            mvc.perform(as(get(url), admin)).andExpect(status().isOk());
+        }
+
+        // With the smallest role she reads them.
+        call(post("/api/projects/ODT/members"), "{\"username\":\"paola\",\"role\":\"viewer\"}", 200);
+        mvc.perform(as(get(STATUSES), paola)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].label").value("Secret gate"));
+    }
+
     /** The version of the workflow, as the rows of its statuses carry it. */
     private int version() throws Exception {
         String body = mvc.perform(as(get(STATUSES), luisa)).andReturn().getResponse().getContentAsString();

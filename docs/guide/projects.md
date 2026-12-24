@@ -78,7 +78,7 @@ The buttons that change the project are shown only to whoever may change it.
 
 ## Members and roles
 
-Only the members of a project see its issues. Each member has a role:
+Only the members of a project see its issues and its workflows. Each member has a role:
 
 | Role | What it gives, with the default permission scheme |
 | --- | --- |
