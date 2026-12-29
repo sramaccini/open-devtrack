@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.26] - 2026-12-29
+
 ### Added
 
 - **Names of statuses and transitions, in the workflow editor** (ADR-38): «New status» and «New transition» ask for a
@@ -69,6 +71,13 @@ The entries are written by hand at each release from the commits ([docs/release.
   names of the workflows of a project, their statuses and their transitions, also without a role in it. These requests
   now answer 403 without the permission to see the issues of the project, as the API reference already said. The issues
   were never exposed.
+
+### Upgrading
+
+From 1.0.0-rc.25: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.44.0,
+which the new screens need. The migration `V67` runs at the start: it adds a table and a column, both empty, and changes
+no data. The search documents need no rebuild.
 
 ## [1.0.0-rc.25] - 2026-12-22
 
