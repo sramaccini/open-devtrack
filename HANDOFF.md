@@ -281,6 +281,11 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      with Tomcat 11.0.30 (CVE-2026-118028, #105); no migrations. Image @sha256:2a13a818… with its signature verified by
      cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc25.bak, log /root/upgrade-rc25.log);
      `watch.sh` ok. Open from the checks of the issue page: #104, #106 (lock order, possible 500), #107.
+   - `v1.0.0-rc.26` tagged on 38d5db9: names of statuses and transitions (ADR-38, migration V67), Quadrava 0.44.0 (Q76,
+     Q77 and Q78, #109 #111), the workflows of a project read by its members only (0a470cb). Image @sha256:710aeb53…
+     with its signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc26.bak, old base
+     snapshot in /root/demo-work-before-rc26, log /root/upgrade-rc26.log); `watch.sh` ok. Open from the checks of the
+     names: #114 and #117 (browser checks in Edge), #116 (search slower than its document), #119 to #124.
    Next: the screen reader lines and the ZAP baseline on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
