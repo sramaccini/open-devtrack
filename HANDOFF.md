@@ -286,7 +286,12 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      with its signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc26.bak, old base
      snapshot in /root/demo-work-before-rc26, log /root/upgrade-rc26.log); `watch.sh` ok. Open from the checks of the
      names: #114 and #117 (browser checks in Edge), #116 (search slower than its document), #119 to #124.
-   Next: the screen reader lines and the ZAP baseline on the current candidate.
+   - `v1.0.0-rc.27` tagged on cfe98e6: sample projects with named statuses, Quadrava 0.45.0 (Q79 to Q82), the defects
+     found in rc.26 (#104 to #126, all but #95), a faster search (#116); no migrations. Image @sha256:e456b94b… with its
+     signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc27.bak, old base snapshot
+     in /root/demo-work-before-rc27, log /root/upgrade-rc27.log); `watch.sh` ok. The ZAP baseline on its content has no
+     medium or high alert. Open: #127 (lines of the graph, fixed on `main` of Quadrava, in a version after 0.45.0).
+   Next: the screen reader lines on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
    SQL, as authz-library documents), and `odt.sh publish-ui` publishes `ui/` to `production` with the service account
