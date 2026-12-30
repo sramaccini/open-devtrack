@@ -5,9 +5,11 @@
 package com.logicwarez.opendevtrack.audit;
 
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +25,11 @@ class Changelog {
 
     /** The field of the row that marks the creation of an issue, before the values it was created with. */
     static final String CREATED = "created";
+    /**
+     * The field of the row of an archive and of a restore (ADR-39): from {@code active} to {@code archived}, then from
+     * {@code archived} to {@code restored}; the new value has the key of the parent an issue followed, after a space.
+     */
+    static final String ARCHIVED = "archived";
 
     private final IssueChangeRepository changes;
 
@@ -45,6 +52,20 @@ class Changelog {
     @ApplicationModuleListener
     void on(IssueMoved event) {
         save(event.issueId(), event.by(), event.at(), event.changes());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueArchived event) {
+        mark(event.issueId(), event.by(), event.at(), "active", "archived", event.with());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueRestored event) {
+        mark(event.issueId(), event.by(), event.at(), "archived", "restored", event.with());
+    }
+
+    private void mark(UUID issueId, String by, Instant at, String from, String to, String with) {
+        save(issueId, by, at, List.of(new FieldChange(ARCHIVED, from, with == null ? to : to + " " + with)));
     }
 
     private void save(UUID issueId, String by, Instant at, List<FieldChange> fields) {

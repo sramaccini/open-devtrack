@@ -13,9 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The user in the issues (ADR-24, O13): reporter, assignee, reviewer and the custom fields of type user become the
- * pseudonym, with a new version so that a form opened before is refused; the links they made keep the pseudonym; their
- * watches and votes are deleted.
+ * The user in the issues (ADR-24, O13): reporter, assignee, reviewer, who archived (ADR-39) and the custom fields of type
+ * user become the pseudonym, with a new version so that a form opened before is refused; the links they made keep the
+ * pseudonym; their watches and votes are deleted.
  */
 @Component
 class IssuePersonalData implements PersonalData {
@@ -34,10 +34,10 @@ class IssuePersonalData implements PersonalData {
         Map<String, List<Map<String, Object>>> parts = new LinkedHashMap<>();
         parts.put("issues", jdbc.queryForList("""
                 SELECT id, project_id, number, type, summary, status, priority, reporter, assignee, reviewer, created_at,
-                       updated_at
+                       updated_at, archived_at, archived_by
                 FROM odt_issue.issue
-                WHERE tenant_id = ? AND (reporter = ? OR assignee = ? OR reviewer = ?)
-                ORDER BY project_id, number""", s.tenantId(), s.username(), s.username(), s.username()));
+                WHERE tenant_id = ? AND (reporter = ? OR assignee = ? OR reviewer = ? OR archived_by = ?)
+                ORDER BY project_id, number""", s.tenantId(), s.username(), s.username(), s.username(), s.username()));
         parts.put("watches", jdbc.queryForList("""
                 SELECT w.issue_id, w.created_at
                 FROM odt_issue.watcher w JOIN odt_issue.issue i ON i.id = w.issue_id
@@ -61,11 +61,11 @@ class IssuePersonalData implements PersonalData {
         // The rows of every issue the updates below write, in one call and before the first (ADR-39)
         archived.among(ArchivedIssues.Lock.CHANGE, jdbc.queryForList("""
                 SELECT i.id FROM odt_issue.issue i
-                WHERE i.tenant_id = ? AND (? IN (i.reporter, i.assignee, i.reviewer) OR EXISTS (
+                WHERE i.tenant_id = ? AND (? IN (i.reporter, i.assignee, i.reviewer, i.archived_by) OR EXISTS (
                     SELECT 1 FROM odt_issue.field_definition f
                     WHERE f.project_id = i.project_id AND f.type = 'USER' AND i.custom ->> f.key = ?))""",
                 UUID.class, s.tenantId(), s.username(), s.username()));
-        for (String column : List.of("reporter", "assignee", "reviewer")) {
+        for (String column : List.of("reporter", "assignee", "reviewer", "archived_by")) {
             jdbc.update("UPDATE odt_issue.issue SET " + column + " = ?, version = version + 1 WHERE tenant_id = ? AND "
                     + column + " = ?", pseudonym, s.tenantId(), s.username());
         }

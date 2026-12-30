@@ -13,10 +13,12 @@ import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogChanged;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogDeleted;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import com.logicwarez.opendevtrack.project.ProjectRef;
 import com.logicwarez.opendevtrack.project.Projects;
 import java.time.Instant;
@@ -48,6 +50,8 @@ class Events {
     static final String ISSUE_CHANGED = "issue.changed";
     static final String ISSUE_DELETED = "issue.deleted";
     static final String ISSUE_MOVED = "issue.moved";
+    static final String ISSUE_ARCHIVED = "issue.archived";
+    static final String ISSUE_RESTORED = "issue.restored";
     static final String COMMENT_POSTED = "comment.posted";
     static final String ATTACHMENT_ADDED = "attachment.added";
     static final String ATTACHMENT_REMOVED = "attachment.removed";
@@ -59,9 +63,9 @@ class Events {
     /** «Send a test»: sent to that webhook only, whatever it wants. */
     static final String PING = "ping";
 
-    static final List<String> TYPES = List.of(ISSUE_CREATED, ISSUE_CHANGED, ISSUE_DELETED, ISSUE_MOVED, COMMENT_POSTED,
-            ATTACHMENT_ADDED, ATTACHMENT_REMOVED, WORKLOG_CREATED, WORKLOG_UPDATED, WORKLOG_DELETED, SPRINT_STARTED,
-            SPRINT_COMPLETED);
+    static final List<String> TYPES = List.of(ISSUE_CREATED, ISSUE_CHANGED, ISSUE_DELETED, ISSUE_MOVED, ISSUE_ARCHIVED,
+            ISSUE_RESTORED, COMMENT_POSTED, ATTACHMENT_ADDED, ATTACHMENT_REMOVED, WORKLOG_CREATED, WORKLOG_UPDATED,
+            WORKLOG_DELETED, SPRINT_STARTED, SPRINT_COMPLETED);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -102,6 +106,16 @@ class Events {
         data.put("movedFrom", e.fromKey());
         queue(e.fromProject(), ISSUE_MOVED, e.by(), e.at(), data);
         queue(e.toProject(), ISSUE_MOVED, e.by(), e.at(), data);
+    }
+
+    @ApplicationModuleListener
+    void on(IssueArchived e) {
+        queue(e.projectId(), ISSUE_ARCHIVED, e.by(), e.at(), marked(e.key(), e.with()));
+    }
+
+    @ApplicationModuleListener
+    void on(IssueRestored e) {
+        queue(e.projectId(), ISSUE_RESTORED, e.by(), e.at(), marked(e.key(), e.with()));
     }
 
     @ApplicationModuleListener
@@ -218,6 +232,17 @@ class Events {
             list.add(change);
         }
         data.put("changes", list);
+        return data;
+    }
+
+    /** The data of an archive or a restore (ADR-39): {@code with} the parent a subtask followed; no changes. */
+    private Map<String, Object> marked(String key, String with) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("key", key);
+        data.put("url", api + "/issues/" + key);
+        if (with != null) {
+            data.put("with", with);
+        }
         return data;
     }
 

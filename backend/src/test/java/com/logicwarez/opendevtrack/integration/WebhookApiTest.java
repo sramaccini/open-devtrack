@@ -17,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.access.ArchivePermission;
+import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.Filter;
 import java.io.IOException;
@@ -77,6 +79,9 @@ class WebhookApiTest {
     @Autowired
     Deliveries job;
 
+    @Autowired
+    PermissionSchemes schemes;
+
     MockMvc mvc;
     HttpServer receiver;
     final List<Received> received = new CopyOnWriteArrayList<>();
@@ -112,6 +117,8 @@ class WebhookApiTest {
     @AfterEach
     void tearDown() {
         receiver.stop(0);
+        TestInfrastructure.awaitListeners(jdbc);
+        ArchivePermission.take(schemes, jdbc);
     }
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -239,6 +246,72 @@ class WebhookApiTest {
                 .containsExactlyInAnyOrder("[{\"field\":\"status\",\"from\":\"todo\",\"to\":\"in_review\"}]",
                         "[{\"field\":\"status\",\"from\":\"in_review\",\"to\":\"done\"}]");
         assertThat(received).allSatisfy(r -> assertThat(r.body()).doesNotContain("In review", "Ask for a review"));
+    }
+
+    /** An archive and a restore (ADR-39) are events of their own, one for each issue: none of them is a change. */
+    @Test
+    void anArchiveAndARestoreAreEventsOfTheirOwnForEachIssue() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        assertThat(project("[\"issue.restored\",\"issue.archived\"]").get("events").toString())
+                .isEqualTo("[\"issue.archived\",\"issue.restored\"]");
+        read(post("/api/projects/WEB/webhooks").content(
+                "{\"name\":\"All\",\"url\":\"" + url() + "\",\"events\":[\"*\"]}"), mario, 201);
+        String changes = read(post("/api/projects/WEB/webhooks").content(
+                "{\"name\":\"Changes\",\"url\":\"" + url() + "\",\"events\":[\"issue.changed\"]}"), mario, 201)
+                .get("id").asString();
+        read(post("/api/projects/WEB/issues").content("{\"type\":\"story\",\"summary\":\"Login\"}"), mario, 201);
+        for (String subtask : List.of("Form", "Check", "Send")) {
+            read(post("/api/projects/WEB/issues")
+                    .content("{\"type\":\"subtask\",\"summary\":\"" + subtask + "\",\"parent\":\"WEB-1\"}"), mario, 201);
+        }
+        mark("archive");
+        mark("restore");
+
+        for (String event : List.of("issue.archived", "issue.restored")) {
+            for (String webhook : List.of("Bot", "All")) {
+                List<JsonNode> sent = payloads(webhook, event);
+                assertThat(sent).as(webhook + " " + event).extracting(p -> p.get("data").get("key").asString())
+                        .containsExactlyInAnyOrder("WEB-1", "WEB-2", "WEB-3", "WEB-4");
+                assertThat(sent).allSatisfy(p -> {
+                    JsonNode data = p.get("data");
+                    String key = data.get("key").asString();
+                    assertThat(p.get("type").asString()).isEqualTo(event);
+                    assertThat(p.get("actor").asString()).isEqualTo("mario");
+                    assertThat(data.get("url").asString()).endsWith("/api/issues/" + key);
+                    if (key.equals("WEB-1")) {
+                        assertThat(data.propertyNames()).containsExactly("key", "url");
+                    } else {
+                        assertThat(data.propertyNames()).containsExactly("key", "url", "with");
+                        assertThat(data.get("with").asString()).isEqualTo("WEB-1");
+                    }
+                });
+            }
+            assertThat(payloads("Changes", event)).isEmpty();
+        }
+        assertThat(payloads("Changes", "issue.changed")).as("the mark is not a field").isEmpty();
+        assertThat(payloads("All", "issue.changed")).isEmpty();
+        // Nobody but mario, who did it, follows these issues: the events are sent, no message is written.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_notification.message", Integer.class)).isZero();
+
+        // A webhook there already takes the two names too.
+        assertThat(read(put("/api/projects/WEB/webhooks/" + changes).content("{\"name\":\"Changes\",\"url\":\"" + url()
+                + "\",\"events\":[\"issue.archived\",\"issue.restored\"],\"version\":0}"), mario, 200)
+                .get("events").toString()).isEqualTo("[\"issue.archived\",\"issue.restored\"]");
+    }
+
+    /** {@code action} is archive or restore, of WEB-1. */
+    private void mark(String action) throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        int version = read(get("/api/issues/WEB-1"), mario, 200).get("version").asInt();
+        read(post("/api/issues/WEB-1/" + action).content("{\"version\":" + version + "}"), mario, 200);
+        TestInfrastructure.awaitListeners(jdbc);
+    }
+
+    /** What is queued for the webhook, of one type. */
+    private List<JsonNode> payloads(String webhook, String event) {
+        return jdbc.queryForList("SELECT d.payload FROM odt_integration.delivery d JOIN odt_integration.webhook w "
+                        + "ON w.id = d.webhook_id WHERE w.name = ? AND d.event = ?", String.class, webhook, event)
+                .stream().map(json::readTree).toList();
     }
 
     @Test

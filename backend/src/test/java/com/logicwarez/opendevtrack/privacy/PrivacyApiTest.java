@@ -20,10 +20,13 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.access.ArchivePermission;
+import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +65,9 @@ class PrivacyApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -108,6 +114,47 @@ class PrivacyApiTest {
                 .andExpect(status().isCreated());
         mvc.perform(as(post("/api/issues/ODT-2/votes"), rosa)).andExpect(status().isNoContent());
         TestInfrastructure.awaitListeners(jdbc);
+    }
+
+    /** Given by the test of the archive only: no role holds it yet. */
+    @AfterEach
+    void takeBack() {
+        TestInfrastructure.awaitListeners(jdbc);
+        ArchivePermission.take(schemes, jdbc);
+    }
+
+    /** The mark of the archive (ADR-39) is data of who archived: also of an issue that is otherwise not theirs. */
+    @Test
+    void theIssuesTheUserArchivedAreExportedAndForgotten() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"rosa\",\"role\":\"admin\"}"))
+                .andExpect(status().isOk());
+        String issue = mvc.perform(as(get("/api/issues/ODT-2"), rosa)).andReturn().getResponse().getContentAsString();
+        int version = JsonPath.read(issue, "$.version");
+        mvc.perform(as(post("/api/issues/ODT-2/archive"), rosa).content("{\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+
+        mvc.perform(as(get("/api/me/export"), rosa))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.issues.length()").value(2))
+                .andExpect(jsonPath("$.issues[0].archivedAt").value(nullValue()))
+                .andExpect(jsonPath("$.issues[0].archivedBy").value(nullValue()))
+                .andExpect(jsonPath("$.issues[1].number").value(2))
+                .andExpect(jsonPath("$.issues[1].reporter").value("luisa"))
+                .andExpect(jsonPath("$.issues[1].archivedBy").value("rosa"))
+                .andExpect(jsonPath("$.issues[1].archivedAt", matchesPattern("\\d{4}-\\d{2}-\\d{2}T.*Z")));
+
+        String answer = mvc.perform(as(post("/api/admin/users/rosa/remove"), mario).content("{\"confirm\":\"rosa\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String pseudonym = JsonPath.read(answer, "$.pseudonym");
+
+        mvc.perform(as(get("/api/issues/ODT-2"), luisa))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archived").value(true))
+                .andExpect(jsonPath("$.archivedBy").value(pseudonym));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE archived_by = 'rosa'",
+                Integer.class)).isZero();
     }
 
     @Test
@@ -169,7 +216,7 @@ class PrivacyApiTest {
 
         // Nothing under her name is left, and she is no longer in the tenant
         for (String where : List.of(
-                "odt_issue.issue WHERE 'rosa' IN (reporter, assignee, reviewer)",
+                "odt_issue.issue WHERE 'rosa' IN (reporter, assignee, reviewer, archived_by)",
                 "odt_issue.watcher WHERE username = 'rosa'",
                 "odt_issue.vote WHERE username = 'rosa'",
                 "odt_collaboration.comment WHERE author = 'rosa'",

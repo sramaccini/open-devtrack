@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,9 +58,10 @@ import org.springframework.web.context.WebApplicationContext;
  * The changes of the settings reach archived issues (ADR-39, question B), and they never stop an archive or a delete
  * of the same issues, nor are stopped by one: each takes the rows of its issues first, in the order of the others. The
  * overlaps are made by holding the row of the subtask. ODT-1 is a story, ODT-2 its subtask, both in progress. mario is
- * the admin; rosa, of {@code privacy/users.sql}, is the user removed.
+ * the admin; rosa, of {@code privacy/users.sql}, is the user removed, and the one who watches. A change that reaches an
+ * archived issue is in its history and in the webhooks, runs no rule and tells nobody.
  */
-@SpringBootTest
+@SpringBootTest(properties = {"odt.webhooks.allow-private=true", "odt.webhooks.delay=PT1H"})
 @ActiveProfiles("test")
 @Import(TestInfrastructure.class)
 @Sql({"/project/users.sql", "/privacy/users.sql"})
@@ -92,6 +94,9 @@ class ArchivedSettingsApiTest {
     @Autowired
     ApplicationEvents events;
 
+    @Autowired
+    ApplicationEventPublisher publisher;
+
     MockMvc mvc;
 
     private final SessionAuthentication mario = session("mario", "odt.project.browse", "odt.user.browse",
@@ -115,7 +120,8 @@ class ArchivedSettingsApiTest {
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_access.team, odt_issue.issue, "
                 + "odt_audit.issue_change, odt_search.issue_doc, odt_workflow.workflow, odt_workflow.workflow_scheme, "
-                + "odt_agile.board, odt_agile.board_column CASCADE");
+                + "odt_agile.board, odt_agile.board_column, odt_integration.webhook, odt_integration.delivery, "
+                + "odt_notification.message, odt_automation.rule, odt_automation.run, odt_access.security_level CASCADE");
         ArchivePermission.give(schemes, jdbc, "ALPHA");
         send(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"), 201);
         send(as(post("/api/projects/ODT/members"), mario)
@@ -397,6 +403,155 @@ class ArchivedSettingsApiTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE assignee = 'rosa' "
                 + "OR custom ->> 'tester' = 'rosa'", Integer.class)).isZero();
+    }
+
+    /**
+     * ODT-3 is another story in progress, never archived; rosa watches the three, a rule waits for any change and a
+     * webhook for {@code issue.changed}. Then the story and its subtask are archived, and what was sent so far is
+     * forgotten.
+     */
+    private void followedAndArchived() throws Exception {
+        send(as(post("/api/projects/ODT/issues"), mario).content("{\"type\":\"story\",\"summary\":\"Other\"}"), 201);
+        send(as(post("/api/issues/ODT-3/transitions"), mario)
+                .content("{\"transition\":\"start\",\"version\":" + version("ODT-3") + "}"), 200);
+        for (String key : List.of("ODT-1", "ODT-2", "ODT-3")) {
+            send(as(post("/api/issues/" + key + "/watchers"), session("rosa", "odt.project.browse")), 204);
+        }
+        send(as(post("/api/projects/ODT/rules"), mario)
+                .content("{\"name\":\"Seen\",\"trigger\":\"issue.changed\",\"actions\":\"add label seen\"}"), 201);
+        send(as(post("/api/projects/ODT/webhooks"), mario)
+                .content("{\"name\":\"Bot\",\"url\":\"http://127.0.0.1:9/hook\",\"events\":[\"issue.changed\"]}"), 201);
+        send(archive(), 200);
+        forgetWhatWasSent();
+    }
+
+    private void forgetWhatWasSent() {
+        TestInfrastructure.awaitListeners(jdbc);
+        jdbc.execute("TRUNCATE odt_notification.message, odt_integration.delivery, odt_automation.run");
+    }
+
+    private List<String> messages() {
+        return jdbc.queryForList("SELECT recipient || ' ' || issue_key || ' ' || kind FROM odt_notification.message "
+                + "ORDER BY 1", String.class);
+    }
+
+    /** How many changes of the field to the value the history of the issue has. */
+    private int inHistory(String key, String field, String to) {
+        return jdbc.queryForObject("SELECT count(*) FROM odt_audit.issue_change WHERE issue_id = ? AND field = ? "
+                + "AND new_value IS NOT DISTINCT FROM ?", Integer.class, id(key), field, to);
+    }
+
+    /** How many webhook events issue.changed have the field of the issue. */
+    private int inWebhooks(String key, String field) {
+        return jdbc.queryForObject("SELECT count(*) FROM odt_integration.delivery WHERE event = 'issue.changed' "
+                        + "AND payload LIKE ? AND payload LIKE ?", Integer.class, "%\"key\":\"" + key + "\"%",
+                "%\"field\":\"" + field + "\"%");
+    }
+
+    private List<String> outcomes(String key) {
+        return jdbc.queryForList("SELECT DISTINCT outcome FROM odt_automation.run WHERE issue_id = ?", String.class, id(key));
+    }
+
+    /** ODT-1 and ODT-2 moved to fixing while archived, ODT-3 while active. */
+    private void movedQuietly() throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        for (String key : List.of("ODT-1", "ODT-2")) {
+            assertThat(statusOf(key)).as(key).isEqualTo("fixing");
+            assertThat(archived(key)).as(key).isTrue();
+            assertThat(inHistory(key, "status", "fixing")).as(key).isEqualTo(1);
+            assertThat(inWebhooks(key, "status")).as(key).isEqualTo(1);
+            assertThat(outcomes(key)).as(key).containsExactly("skipped");
+        }
+        assertThat(outcomes("ODT-3")).contains("success");
+        assertThat(messages()).containsExactly("rosa ODT-3 transitioned");
+    }
+
+    @Test
+    void aStatusRemovedReachesAnArchivedIssueAndTellsNobody() throws Exception {
+        followedAndArchived();
+        send(removal(), 200);
+        movedQuietly();
+
+        // The restore gives it back with the status it has now.
+        send(as(post("/api/issues/ODT-1/restore"), mario).content("{\"version\":" + version("ODT-1") + "}"), 200);
+        bothIn("fixing", false);
+    }
+
+    @Test
+    void aSchemeWithAnotherWorkflowReachesAnArchivedIssueAndTellsNobody() throws Exception {
+        followedAndArchived();
+        send(remap(), 200);
+        movedQuietly();
+    }
+
+    /** A team tells nobody, also of an active issue: what is left is the history, the webhook and the rule. */
+    @Test
+    void aTeamDeletedLeavesAnArchivedIssueWithoutATeam() throws Exception {
+        String team = JsonPath.read(mvc.perform(as(post("/api/teams"), mario).content("{\"name\":\"Core\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        for (String key : List.of("ODT-1", "ODT-2")) {
+            send(as(patch("/api/issues/" + key), mario)
+                    .content("{\"team\":\"Core\",\"version\":" + version(key) + "}"), 200);
+        }
+        followedAndArchived();
+
+        send(as(delete("/api/teams/" + team), mario), 204);
+        TestInfrastructure.awaitListeners(jdbc);
+
+        for (String key : List.of("ODT-1", "ODT-2")) {
+            assertThat(jdbc.queryForObject("SELECT team_id FROM odt_issue.issue WHERE id = ?", UUID.class, id(key)))
+                    .as(key).isNull();
+            assertThat(archived(key)).as(key).isTrue();
+            assertThat(inHistory(key, "team", null)).as(key).isEqualTo(1);
+            assertThat(inWebhooks(key, "team")).as(key).isEqualTo(1);
+            assertThat(outcomes(key)).as(key).containsExactly("skipped");
+        }
+        assertThat(messages()).isEmpty();
+    }
+
+    /** The messages are written after the commit: an archive may come first, and the change before it is still told. */
+    @Test
+    void aChangeMadeBeforeTheArchiveAndHandledAfterItStillSendsItsMessage() throws Exception {
+        Instant before = Instant.now();
+        followedAndArchived();
+        UUID project = jdbc.queryForObject("SELECT project_id FROM odt_issue.issue WHERE id = ?", UUID.class,
+                id("ODT-1"));
+
+        transactions.executeWithoutResult(s -> publisher.publishEvent(new IssueChanged(id("ODT-1"), project, "ODT-1",
+                "mario", before, List.of(new FieldChange("status", "todo", "in_progress")))));
+        TestInfrastructure.awaitListeners(jdbc);
+
+        assertThat(messages()).containsExactly("rosa ODT-1 transitioned");
+    }
+
+    @Test
+    void aSecurityLevelThatOnlyArchivedIssuesUseIsNotDeleted() throws Exception {
+        String level = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                        .content("{\"name\":\"Staff\",\"members\":\"role:admin\\nreporter\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(as(patch("/api/issues/ODT-1"), mario)
+                .content("{\"securityLevel\":\"Staff\",\"version\":" + version("ODT-1") + "}"), 200);
+        send(archive(), 200);
+
+        send(as(delete("/api/projects/ODT/security-levels/" + level), mario), 409);
+    }
+
+    /**
+     * Here the story is rosa's only because she archived it: the rows of the removal are taken with it too, or the
+     * delete would hold it while the removal holds the subtask.
+     */
+    @Test
+    void aUserRemovedAndTheDeleteOfAnIssueTheyArchivedBothEnd() throws Exception {
+        send(as(patch("/api/issues/ODT-2"), mario)
+                .content("{\"assignee\":\"rosa\",\"version\":" + version("ODT-2") + "}"), 200);
+        send(archive(), 200);
+        TestInfrastructure.awaitListeners(jdbc);
+        jdbc.update("UPDATE odt_issue.issue SET archived_by = 'rosa' WHERE archived_at IS NOT NULL");
+
+        assertThat(atOnce(as(post("/api/admin/users/rosa/remove"), mario).content("{\"confirm\":\"rosa\"}"),
+                deletion())).containsExactly(200, 204);
+
+        assertThat(issues()).isZero();
     }
 
     /** More than the 65,535 parameters of one statement: the issues of a status or of a team can be that many. */

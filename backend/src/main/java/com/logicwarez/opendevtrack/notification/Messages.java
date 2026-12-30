@@ -10,11 +10,13 @@ import com.logicwarez.opendevtrack.access.ProjectRole;
 import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.collaboration.CommentEvents.CommentPosted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueShared;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.issue.Watchers;
@@ -29,13 +31,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
  * Writes the messages of ADR-13 from the events of issue and collaboration, after their commit and in a transaction of
- * their own: mentions, assignments, and comments and status changes of the issues a user watches. A user gets at most
- * one message per change, the most direct one, and never for what they did themselves.
+ * their own: mentions, assignments, comments and status changes of the issues a user watches, and the archive or restore
+ * of an issue they follow (ADR-39). A user gets at most one message per change, the most direct one, and never for what
+ * they did themselves.
  */
 @Component
 class Messages {
@@ -71,6 +75,11 @@ class Messages {
 
     @ApplicationModuleListener
     void on(IssueChanged event) {
+        // Only the settings change an archived issue (ADR-39): of that nobody is told. A change made before the archive is.
+        if (issues.document(event.issueId()).map(IssueDocument::archivedAt)
+                .filter(archivedAt -> !event.at().isBefore(archivedAt)).isPresent()) {
+            return;
+        }
         Recipients to = new Recipients(event.by());
         changed(event.changes(), "assignee").ifPresent(a -> to.add(a.to(), MessageKind.ASSIGNED, Map.of()));
         changed(event.changes(), "reviewer").ifPresent(r -> to.add(r.to(), MessageKind.REVIEW_REQUESTED, Map.of()));
@@ -113,6 +122,35 @@ class Messages {
                 .filter(w -> access.role(event.toProject(), w).isPresent())
                 .forEach(w -> to.add(w, MessageKind.MOVED, params));
         save(to, event.issueId(), event.toProject(), event.toKey(), event.at());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueArchived event) {
+        marked(event.issueId(), event.projectId(), event.key(), event.by(), event.at(), event.with(), Map.of());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueRestored event) {
+        marked(event.issueId(), event.projectId(), event.key(), event.by(), event.at(), event.with(),
+                Map.of("restored", "true"));
+    }
+
+    /**
+     * An archive or a restore (ADR-39): a message to the watchers, the assignee and the reporter who are members of the
+     * project. None for a subtask that followed its parent ({@code with}): who follows the parent has had one.
+     */
+    private void marked(UUID issueId, UUID projectId, String key, String by, Instant at, String with,
+                        Map<String, String> params) {
+        if (with != null) {
+            return;
+        }
+        issues.document(issueId).ifPresent(issue -> {
+            Recipients to = new Recipients(by);
+            Stream.concat(watchers.of(issueId).stream(), Stream.of(issue.assignee(), issue.reporter()))
+                    .filter(u -> u != null && access.role(projectId, u).isPresent())
+                    .forEach(u -> to.add(u, MessageKind.ARCHIVED, params));
+            save(to, issueId, projectId, key, at);
+        });
     }
 
     @ApplicationModuleListener

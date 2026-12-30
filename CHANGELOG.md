@@ -16,8 +16,11 @@ The entries are written by hand at each release from the commits ([docs/release.
   too; the list of the issues of a project takes `archived` and leaves archived issues out without it; the children of an
   issue answer `archivedKeys`; `_perm` of an issue has `watchers`; the JSON export has `archived`, `archivedAt` and
   `archivedBy` ([docs/api.md](docs/api.md)). A search can be asked with `activeOnly`, which leaves archived issues out
-  whatever the query says, and its rows have `archived`. There is no command yet to archive one, so a search, a list and
-  a saved filter find what they found before.
+  whatever the query says, and its rows have `archived`. An archive and a restore are a change of the field `archived`
+  in the history of the issue and in the activity of the project, whose rows have `archived`, and a webhook may ask for
+  the events `issue.archived` and `issue.restored`. The notification settings have the row «Archived or restored: an
+  issue you follow» ([docs/guide/notifications.md](docs/guide/notifications.md)). There is no command yet to archive
+  one, so a search, a list and a saved filter find what they found before.
 
 ### Fixed
 

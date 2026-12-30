@@ -45,7 +45,8 @@ class HistoryController {
 
     /**
      * The change of a field; {@code fromLabel} and {@code toLabel} are the texts to show for a change of the status, with
-     * the names of the project the issue is in now (ADR-38), and of the links; null for the other fields.
+     * the names of the project the issue is in now (ADR-38), of the links and of an archive or a restore; null for the other
+     * fields.
      */
     record Change(Instant at, String author, String field, String from, String to, String fromLabel, String toLabel) {
     }

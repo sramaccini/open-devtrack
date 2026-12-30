@@ -12,12 +12,14 @@ enum MessageKind {
     MENTIONED, SHARED, ASSIGNED, REVIEW_REQUESTED, COMMENTED, TRANSITIONED,
     /** An issue the user watches moved to another project (ADR-27). */
     MOVED,
+    /** An issue the user follows was archived or restored (ADR-39). */
+    ARCHIVED,
     /** A webhook of a project the user is an admin of was turned off (ADR-21, B11): in the application only. */
     WEBHOOK_OFF;
 
     /** The kinds of the notification settings (ADR-18): all but {@link #WEBHOOK_OFF}, which has no choice. */
     static final List<MessageKind> SETTABLE = List.of(MENTIONED, SHARED, ASSIGNED, REVIEW_REQUESTED, COMMENTED,
-            TRANSITIONED, MOVED);
+            TRANSITIONED, MOVED, ARCHIVED);
 
     String value() {
         return name().toLowerCase(Locale.ROOT);

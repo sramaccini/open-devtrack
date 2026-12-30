@@ -445,6 +445,6 @@ public class Issues {
     private static IssueSummary summary(ProjectRef project, IssueEntity i, Map<UUID, String> teamNames) {
         return new IssueSummary(i.id(), IssueController.key(project, i), i.number(), i.type().value(), i.summary(), i.status(),
                 i.priority().value(), i.assignee(), i.labels(), i.updatedAt(), i.flagged(),
-                i.teamId() == null ? null : teamNames.get(i.teamId()));
+                i.teamId() == null ? null : teamNames.get(i.teamId()), i.archived());
     }
 }

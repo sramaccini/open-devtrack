@@ -140,10 +140,16 @@ the columns of a board without its own are headed by the same texts, while `colu
 `GET /api/projects/{key}/reports/breakdown?by=status` has `label` beside the code in `value`. A change of the status has
 `fromLabel` and `toLabel` beside `from` and `to`, in the history (`GET /api/issues/{key}/history`) and in the activity of
 an issue and of a project (`GET /api/issues/{key}/activity`, `GET /api/projects/{key}/activity`). A change of the links
-has them too: `relates to WEB-2` for `relates WEB-2`, in the language of the request. They are null for the other fields.
-Each row of the activity of a project has the `statusLabel` and the `category` of its issue too. The names are those
+has them too: `relates to WEB-2` for `relates WEB-2`, in the language of the request. They are null for the other fields,
+but for an archive and a restore (below). Each row of the activity of a project has the `statusLabel` and the `category` of its issue too. The names are those
 of the project the issue is in now, also for the changes made before it moved there. A status that was removed keeps its
 name in the history.
+
+An archive and a restore are in the history and in both activities as a change of the field `archived` (ADR-39): from
+`active` to `archived`, then from `archived` to `restored`. For a subtask that followed its parent the new value has the
+key of the parent after a space (`archived WEB-1`). `fromLabel` and `toLabel` say them in words, in the language of the
+request: «active», «archived», «restored», «archived with WEB-1», «restored with WEB-1». Each row of the activity of a
+project has `archived`: whether its issue is archived now.
 
 `GET /api/issues/{key}/export?format=json` has the code in `status` and the text in `statusLabel`, for the issue, its
 parent, its children and its links, each with the names of its own project; the history has the codes. It has `archived`
@@ -246,6 +252,7 @@ A name used by another webhook of the project, or an eleventh webhook, is 409.
 | `issue.changed` | `key`, `url`, `changes`: `[{ "field", "from", "to" }]` |
 | `issue.deleted` | `key` |
 | `issue.moved` | `key` (the new one), `movedFrom`, `url`, `changes`: project, key, type, status and the values lost; sent to the webhooks of both projects |
+| `issue.archived`, `issue.restored` | `key`, `url`; for a subtask that followed its parent, `with`: the key of the parent. One for each issue, without `changes`: no `issue.changed` comes with it |
 | `comment.posted` | `key`, `url` of its comments, `comment` (id), `edited`; not the text |
 | `attachment.added`, `attachment.removed` | `key`, `url` of its attachments, `attachment` (id), `filename` |
 | `worklog.created`, `worklog.updated`, `worklog.deleted` | `key`, `url` of its work log, `worklog` (id), `minutes`; not the comment. The issue also sends `issue.changed` with `timeSpent` and `remainingEstimate` |

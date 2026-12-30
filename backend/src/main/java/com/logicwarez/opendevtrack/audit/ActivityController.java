@@ -91,8 +91,8 @@ class ActivityController {
     /**
      * A comment ({@code text}, {@code edited}, {@code version}, {@code _perm} with {@code edit} and {@code delete}), work
      * logged ({@code minutes}, {@code started}, {@code text}, {@code version}, {@code _perm}) or the change of a field
-     * ({@code field}, {@code from}, {@code to}, and for the status and the links the texts to show,
-     * {@code fromLabel} and {@code toLabel}, the statuses with the names of the project the issue is in now, ADR-38).
+     * ({@code field}, {@code from}, {@code to}, and for the status, the links and an archive or a restore the texts to
+     * show, {@code fromLabel} and {@code toLabel}, the statuses with the names of the project the issue is in now, ADR-38).
      */
     record Activity(String kind, UUID id, String author, Instant at, String text, boolean edited, Long version,
                     String field, String from, String to, String fromLabel, String toLabel, Integer minutes, Instant started,
@@ -142,11 +142,12 @@ class ActivityController {
      * A row of the activity of a project: on which issue ({@code key}, {@code summary}, {@code status} with its text to
      * show, {@code statusLabel}, and its {@code category}), by whom, when, and what: {@code created}, {@code commented} or the change of a field
      * ({@code field}, {@code from}, {@code to}, {@code fromLabel} and {@code toLabel} as in {@link Activity}), as the
-     * feed of Quadrava reads it; {@code text} says the first two in the language of the request.
+     * feed of Quadrava reads it; {@code text} says the first two in the language of the request. {@code archived} says
+     * whether the issue is archived now (ADR-39).
      */
     record ProjectActivity(String key, String summary, String status, String statusLabel, String category, String author,
                            Instant at, String kind, String field, String from, String to, String fromLabel, String toLabel,
-                           String text) {
+                           String text, boolean archived) {
     }
 
     @ApiDoc(value = "The changes and comments of the issues of a project the user sees, newest first (the last 50)",
@@ -180,7 +181,8 @@ class ActivityController {
             boolean created = Changelog.CREATED.equals(c.field());
             rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), shown.status(i.status()),
                     categories.get(i.status()), c.author(), c.changedAt(), created ? CREATED : CHANGE, created ? null : c.field(), created ? null : c.from(),
-                    created ? null : c.to(), shown.from(c), shown.to(c), created ? text(CREATED, "created the issue") : null));
+                    created ? null : c.to(), shown.from(c), shown.to(c), created ? text(CREATED, "created the issue") : null,
+                    i.archived()));
         }
         // The values an issue was created with are written at the same instant as its creation: not changes.
         Set<String> creations = new HashSet<>();
@@ -189,7 +191,8 @@ class ActivityController {
         for (IssueComments.Posted p : comments.since(seen.keySet(), since, PROJECT_ROWS)) {
             IssueSummary i = seen.get(p.issueId());
             rows.add(new ProjectActivity(i.key(), i.summary(), i.status(), shown.status(i.status()),
-                    categories.get(i.status()), p.author(), p.at(), COMMENTED, null, null, null, null, null, text(COMMENTED, "commented")));
+                    categories.get(i.status()), p.author(), p.at(), COMMENTED, null, null, null, null, null,
+                    text(COMMENTED, "commented"), i.archived()));
         }
         rows.sort(Comparator.comparing(ProjectActivity::at).reversed());
         return ResponseEntity.ok(rows.size() > PROJECT_ROWS ? rows.subList(0, PROJECT_ROWS) : rows);

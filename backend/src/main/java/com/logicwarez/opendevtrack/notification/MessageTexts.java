@@ -36,15 +36,16 @@ class MessageTexts {
                     texts.getMessage("message.webhook_off.text", args, locale));
         }
         String to = status(m, "to", labels);
-        String title = texts.getMessage("message." + m.kind().value() + ".title", new Object[] {m.actor(), m.issueKey(), to},
-                locale);
+        // One kind tells both an archive and a restore (ADR-39): the title says which.
+        String kind = m.kind() == MessageKind.ARCHIVED && m.params().containsKey("restored") ? "restored" : m.kind().value();
+        String title = texts.getMessage("message." + kind + ".title", new Object[] {m.actor(), m.issueKey(), to}, locale);
         String text = switch (m.kind()) {
             case MENTIONED, COMMENTED -> m.params().get("excerpt");
             case SHARED -> m.params().get("message");
             case TRANSITIONED -> texts.getMessage("message.transitioned.text",
                     new Object[] {status(m, "from", labels), to}, locale);
             case MOVED -> texts.getMessage("message.moved.text", new Object[] {m.params().get("from")}, locale);
-            case ASSIGNED, REVIEW_REQUESTED, WEBHOOK_OFF -> null;
+            case ASSIGNED, REVIEW_REQUESTED, ARCHIVED, WEBHOOK_OFF -> null;
         };
         return new Text(title, text);
     }

@@ -5,10 +5,12 @@
 package com.logicwarez.opendevtrack.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,11 +20,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.access.ArchivePermission;
+import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.function.IntSupplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,12 +46,12 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * Mentions in the comments (module collaboration) and the messages for the user (module notification, written after the
  * commit from the events), ADR-13. Users of {@code project/users.sql}: mario admin of ODT, luisa developer and
- * reporter of ODT-1, paola viewer, ugo of another tenant.
+ * reporter of ODT-1, paola viewer, ugo of another tenant; rosa, of {@code privacy/users.sql}, joins for the archive.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestInfrastructure.class)
-@Sql("/project/users.sql")
+@Sql({"/project/users.sql", "/privacy/users.sql"})
 class NotificationApiTest {
 
     private static final String ORIGIN = "http://localhost:8090";
@@ -62,6 +67,9 @@ class NotificationApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -94,6 +102,13 @@ class NotificationApiTest {
                 .andExpect(status().isOk());
         mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("{\"summary\":\"Login fails\",\"type\":\"bug\"}"))
                 .andExpect(status().isCreated());
+    }
+
+    /** Given by the tests of the archive only: no role holds it yet. */
+    @AfterEach
+    void takeBack() {
+        TestInfrastructure.awaitListeners(jdbc);
+        ArchivePermission.take(schemes, jdbc);
     }
 
     /** The listeners run after the commit, on another thread: wait until the expected rows are there. */
@@ -256,6 +271,172 @@ class NotificationApiTest {
         mvc.perform(as(post("/api/issues/ODT-1/share"), ugo).content("{\"users\":[\"mario\"]}"))
                 .andExpect(status().isNotFound());
         assertThat(messages()).isEqualTo(3);
+    }
+
+    /** ODT-2: mario reports it, rosa is the assignee, luisa watches. No message is left of its creation. */
+    private void followed() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"rosa\",\"role\":\"developer\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(post("/api/projects/ODT/issues"), mario)
+                        .content("{\"summary\":\"Slow search\",\"type\":\"task\",\"assignee\":\"rosa\"}"))
+                .andExpect(status().isCreated());
+        watch("ODT-2", luisa);
+        forgetMessages();
+    }
+
+    private void watch(String key, SessionAuthentication who) throws Exception {
+        mvc.perform(as(post("/api/issues/" + key + "/watchers"), who)).andExpect(status().isNoContent());
+    }
+
+    private void forgetMessages() {
+        TestInfrastructure.awaitListeners(jdbc);
+        jdbc.execute("TRUNCATE odt_notification.message");
+    }
+
+    /** {@code action} is archive or restore, by mario; then the messages it sends are written. */
+    private void mark(String key, String action) throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        String issue = mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse().getContentAsString();
+        int version = JsonPath.read(issue, "$.version");
+        mvc.perform(as(post("/api/issues/" + key + "/" + action), mario).content("{\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+    }
+
+    private List<String> recipients() {
+        return jdbc.queryForList("SELECT recipient FROM odt_notification.message ORDER BY recipient", String.class);
+    }
+
+    /** An archive and a restore (ADR-39): one message to who follows the issue, never to who did it. */
+    @Test
+    void anArchiveAndARestoreTellWhoFollowsTheIssue() throws Exception {
+        followed();
+        SessionAuthentication rosa = session("rosa", "ALPHA", MEMBER);
+
+        mark("ODT-2", "archive");
+        // rosa is watcher and assignee: one message. mario, its reporter, did it.
+        assertThat(recipients()).containsExactly("luisa", "rosa");
+        for (SessionAuthentication who : List.of(luisa, rosa)) {
+            mvc.perform(as(get("/api/notifications"), who))
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].title").value("mario archived ODT-2"))
+                    .andExpect(jsonPath("$[0].text").value(nullValue()))
+                    .andExpect(jsonPath("$[0].screen").value("issue-detail"))
+                    .andExpect(jsonPath("$[0].params.issue").value("ODT-2"));
+            mvc.perform(as(get("/api/notifications"), who).header("Accept-Language", "it"))
+                    .andExpect(jsonPath("$[0].title").value("mario ha archiviato ODT-2"));
+        }
+
+        mark("ODT-2", "restore");
+        assertThat(recipients()).containsExactly("luisa", "luisa", "rosa", "rosa");
+        for (SessionAuthentication who : List.of(luisa, rosa)) {
+            mvc.perform(as(get("/api/notifications"), who))
+                    .andExpect(jsonPath("$[0].title").value("mario restored ODT-2"));
+            mvc.perform(as(get("/api/notifications"), who).header("Accept-Language", "it"))
+                    .andExpect(jsonPath("$[0].title").value("mario ha ripristinato ODT-2"));
+        }
+        mvc.perform(as(get("/api/notifications"), mario)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void anArchiveTellsNobodyWhoMayNotSeeTheIssue() throws Exception {
+        followed();
+        watch("ODT-2", paola);
+        forgetMessages();
+        // rosa is still its assignee and watcher, but no longer a member of the project.
+        mvc.perform(as(delete("/api/projects/ODT/members/rosa"), mario)).andExpect(status().isNoContent());
+
+        mark("ODT-2", "archive");
+        assertThat(recipients()).containsExactly("luisa", "paola");
+        mark("ODT-2", "restore");
+
+        // A level that lets in the admins and paola: luisa, who watches, is not told.
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\\nuser:paola\"}")).andExpect(status().isCreated());
+        String issue = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+        int version = JsonPath.read(issue, "$.version");
+        mvc.perform(as(patch("/api/issues/ODT-2"), mario)
+                .content("{\"assignee\":null,\"securityLevel\":\"Staff\",\"version\":" + version + "}")).andExpect(status().isOk());
+        forgetMessages();
+
+        mark("ODT-2", "archive");
+        assertThat(recipients()).containsExactly("paola");
+        mark("ODT-2", "restore");
+        assertThat(recipients()).containsExactly("paola", "paola");
+    }
+
+    /** A subtask that follows its parent sends no message: who follows the parent has had one. */
+    @Test
+    void aStoryArchivedWithItsSubtasksIsOneMessage() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        mvc.perform(as(post("/api/projects/ODT/issues"), mario).content("{\"summary\":\"Checkout\",\"type\":\"story\"}"))
+                .andExpect(status().isCreated());
+        for (String subtask : List.of("Form", "Check", "Send")) {
+            mvc.perform(as(post("/api/projects/ODT/issues"), mario)
+                            .content("{\"summary\":\"" + subtask + "\",\"type\":\"subtask\",\"parent\":\"ODT-2\"}"))
+                    .andExpect(status().isCreated());
+        }
+        for (String key : List.of("ODT-2", "ODT-3", "ODT-4", "ODT-5")) {
+            watch(key, luisa);
+        }
+        // paola follows a subtask only: she finds it in its history.
+        watch("ODT-3", paola);
+        forgetMessages();
+
+        mark("ODT-2", "archive");
+        assertThat(recipients()).containsExactly("luisa");
+        mvc.perform(as(get("/api/notifications"), luisa))
+                .andExpect(jsonPath("$[0].title").value("mario archived ODT-2"));
+        mark("ODT-2", "restore");
+        assertThat(recipients()).containsExactly("luisa", "luisa");
+    }
+
+    @Test
+    void theSettingsHaveARowForArchivedAndRestoredThatTurnsItOff() throws Exception {
+        mvc.perform(as(get("/api/notifications/preferences/fields"), luisa))
+                .andExpect(jsonPath("$.length()").value(16))
+                .andExpect(jsonPath("$[12].key").value("movedApp"))
+                .andExpect(jsonPath("$[14].key").value("archivedApp"))
+                .andExpect(jsonPath("$[14].label").value("Archived or restored: an issue you follow: in the application"))
+                .andExpect(jsonPath("$[15].key").value("archivedEmail"))
+                .andExpect(jsonPath("$[15].label").value("Archived or restored: an issue you follow: by email"));
+        mvc.perform(as(get("/api/notifications/preferences/fields"), luisa).header("Accept-Language", "it"))
+                .andExpect(jsonPath("$[14].label")
+                        .value("Una issue che segui archiviata o ripristinata: nell'applicazione"))
+                .andExpect(jsonPath("$[15].label").value("Una issue che segui archiviata o ripristinata: per mail"));
+
+        followed();
+        mvc.perform(as(put("/api/notifications/preferences"), luisa)
+                        .content("{\"channels\":{\"archivedApp\":false,\"archivedEmail\":\"off\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.channels.archivedApp").value(false))
+                .andExpect(jsonPath("$.channels.archivedEmail").value("off"));
+        mark("ODT-2", "archive");
+        mark("ODT-2", "restore");
+        assertThat(recipients()).containsExactly("rosa", "rosa");
+    }
+
+    /** A user who saved their settings before the kind was there has no row for it. */
+    @Test
+    void theSettingsSavedBeforeStayAsTheyAre() throws Exception {
+        for (String kind : List.of("mentioned", "shared", "assigned", "review_requested", "commented", "transitioned",
+                "moved")) {
+            jdbc.update("INSERT INTO odt_notification.preference (tenant_id, username, kind, in_app, email, language) "
+                    + "VALUES ('ALPHA', 'luisa', ?, false, 'off', 'it')", kind);
+        }
+        mvc.perform(as(get("/api/notifications/preferences"), luisa))
+                .andExpect(jsonPath("$.channels.mentionedApp").value(false))
+                .andExpect(jsonPath("$.channels.movedEmail").value("off"))
+                .andExpect(jsonPath("$.channels.archivedApp").value(true))
+                .andExpect(jsonPath("$.channels.archivedEmail").value("daily"));
+        // Saved again with nothing changed: the new kind is written with them.
+        mvc.perform(as(put("/api/notifications/preferences"), luisa).content("{\"channels\":{}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.channels.mentionedApp").value(false))
+                .andExpect(jsonPath("$.channels.archivedEmail").value("daily"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_notification.preference WHERE username = 'luisa'",
+                Integer.class)).isEqualTo(8);
     }
 
     @Test

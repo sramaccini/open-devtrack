@@ -10873,6 +10873,9 @@
       "ProjectActivity" : {
         "type" : "object",
         "properties" : {
+          "archived" : {
+            "type" : "boolean"
+          },
           "at" : {
             "type" : "string",
             "format" : "date-time"

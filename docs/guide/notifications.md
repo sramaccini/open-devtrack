@@ -13,6 +13,7 @@ OpenDevTrack tells you about the work that concerns you: in the application, und
 | Comment on an issue you watch | Someone comments on an issue you watch |
 | Status change of an issue you watch | An issue you watch changes its status |
 | An issue you watch moved to another project | An issue you watch moves to another project you are a member of, with its new key |
+| Archived or restored: an issue you follow | An issue you watch, are assigned to or reported is archived or restored; one message for an issue and the subtasks that follow it |
 
 Some rules:
 
@@ -42,8 +43,8 @@ User menu › Settings › «Notifications» has two choices for each kind of me
 - **in the application**: on or off;
 - **by email**: off, «At once», or «In the daily summary».
 
-Until you choose, mentions, shared issues, assignments and reviews asked are mailed at once, and comments and status changes go in
-the daily summary. A kind with both choices off is not recorded at all. A kind that is only by email does not show
+Until you choose, mentions, shared issues, assignments and reviews asked are mailed at once, and everything else goes in the
+daily summary. A kind with both choices off is not recorded at all. A kind that is only by email does not show
 under the bell.
 
 The email address is the one of your account in the sign-in service, and it cannot be changed here. When the
