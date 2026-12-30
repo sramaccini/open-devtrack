@@ -16,6 +16,8 @@ The entries are written by hand at each release from the commits ([docs/release.
   inside quotes after a space ([docs/guide/search.md](docs/guide/search.md)).
 - **The actions of a row of the backlog** are in the menu «⋯» of the row, where four buttons did not fit in the window
   ([docs/guide/boards.md](docs/guide/boards.md)). «Remove» of a linked work item is in the menu of its row too.
+- **The statuses in the recent activity** of the Summary have the colour of their category, as in the tables.
+- **Quadrava 0.45.0** (was 0.44.0): the runtime image and the CLI.
 
 ### Fixed
 
@@ -33,6 +35,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **The administration log** has the names of the statuses that a transition joins and of the one the issues of a removed
   status went to (`fromName`, `toName`, `movedToName`).
 - **A status whose code reads as another status** is refused also without a name: `fatta` beside the Italian «Fatta».
+- **A long name of a status** no longer widens the tables: it is shortened, and whole in the tooltip.
+- **The graph of a wide workflow** opens with the current status in view.
+- **A window that opens** no longer takes the focus from the field where you are already writing.
 - **The workflow editor**: after «New transition», or «Save» on the workflow, «Edit» on a status no longer says that someone
   else changed it.
 - **The settings of a project for who is not a member** say that only its members see the rest, where some tabs, and the

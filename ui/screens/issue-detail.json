@@ -823,6 +823,7 @@
                       "valueKey": "values.status"
                     }
                   ],
+                  "rowActionsInline": 0,
                   "rowActions": [
                     {
                       "id": "btn-remove-link",

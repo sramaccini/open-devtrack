@@ -1743,8 +1743,14 @@ const scenarios = [
         [`${started.key} [${inProgress}]`, `${reviewed.key} [In review]`, `${started.key} [${inProgress}]`,
           `${waiting.key} [${todo}]`, `${reviewed.key} [In review]`]),
       ];
+      // Quadrava 0.45.0, Q81: the colour of the category
+      const colours = async (text) => [...new Set(await items.locator('nz-tag').filter({ hasText: text })
+        .evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor)))];
+      const [named, begun, still] = [await colours('In review'), await colours(inProgress), await colours(todo)];
+      problems.push(...same('the colour of the named status', named, begun),
+        ...(JSON.stringify(begun) === JSON.stringify(still) ? [`«In progress» has the colour of «To do», ${still}`] : []));
       return verdict('the Summary of a project', problems,
-        'the donut and the status of each issue in the recent activity read the names');
+        'the donut and the status of each issue in the recent activity read the names, in the colour of the category');
     },
   },
   // The tables: the name as the text, the category as the colour, the code for the filter
@@ -1787,6 +1793,14 @@ const scenarios = [
       // Its rows are in groups, by sprint, closed at first
       await node(page, 'backlog-issues').locator('button.toggle[aria-expanded="false"]').first().click({ timeout: TIMEOUT });
       problems.push(...await badgesAre(page, 'backlog-issues', part([issue, ...linked])));
+      // The actions of a row are in its menu (#126)
+      const row = node(page, 'backlog-issues').locator('tbody tr').filter({ hasText: issue });
+      await row.locator('button').last().click({ timeout: TIMEOUT });
+      await still(page, MENU);
+      const actions = (await page.locator(`${MENU} li`).allInnerTexts()).map((text) => text.trim());
+      problems.push(...same('the menu of a row of the backlog', actions,
+        ['agile.move_to_sprint', 'agile.to_top', 'agile.to_bottom', 'agile.set_epic'].map((one) => texts[one])));
+      await page.keyboard.press('Escape');
       await page.goto(`${front}/projects/dashboard`);
       await page.waitForLoadState('networkidle');
       const filter = async (table, column) => {
@@ -1861,8 +1875,24 @@ const scenarios = [
       const issue = await openNew(page, api, key);
       await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'start', version: 0 });
       await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 1 });
+      const linked = await must(api, 'POST', `/api/projects/${key}/issues`, { summary: 'Linked', type: 'task' });
+      await must(api, 'POST', `/api/issues/${linked.key}/links`, { relation: 'relates', issue });
+      // Quadrava 0.45.0, Q79: a badge no longer widens the table and pushes the actions of the row out of it
+      await open(page, linked.key, key);
+      const badge = node(page, 'link-table').locator('tbody nz-tag').first();
+      await badge.waitFor({ timeout: TIMEOUT });
+      const problems = await node(page, 'link-table').evaluate((table) => {
+        const [outer, tag, action] = [table, table.querySelector('tbody nz-tag'), [...table.querySelectorAll('tbody button')].at(-1)]
+          .map((one) => one.getBoundingClientRect());
+        return [
+          ...(tag.width <= 201 ? [] : [`the badge in the table is ${Math.round(tag.width)} px wide`]),
+          ...(action.right <= outer.right + 1 ? [] : ['the action of the row is out of the table']),
+        ];
+      });
+      await badge.hover({ timeout: TIMEOUT });
+      await page.locator('.ant-tooltip-inner').filter({ hasText: status }).waitFor({ timeout: TIMEOUT });
       await open(page, issue, key);
-      const problems = [await buttonIs(page, status)];
+      problems.push(await buttonIs(page, status));
       const button = statusButton(page);
       problems.push(...await button.evaluate((element) => {
         const [inside, outside] = [element, element.closest('[data-node-id="issue-side"]')].map((e) => e.getBoundingClientRect());
@@ -1902,8 +1932,45 @@ const scenarios = [
         'shortened inside the button and its box, whole in the tooltips; the names of the connections are apart from each other and from the boxes');
     },
   },
-  // Quadrava 0.44.0, Q78: who types while a window opens keeps the focus. The window is not waited for, on purpose: only
-  // its first frame, when it takes the focus for itself, before which nobody can see it
+  // Quadrava 0.45.0, Q80: a graph wider than its box opens with the current status in view
+  {
+    name: 'names-wide',
+    group: 'names',
+    async run(page, _, { api }) {
+      const { key, path } = await reviewProject(api);
+      const issue = await openNew(page, api, key);
+      await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: 'review', version: 0 });
+      let from = 'in_review';
+      for (let i = 1; i <= 7; i += 1) {
+        const [{ version }] = await must(api, 'GET', `${path}/statuses`);
+        await must(api, 'POST', `${path}/statuses`, { code: `step_${i}`, name: `Step number ${i}`, category: 'in_progress', version });
+        await must(api, 'POST', `${path}/transitions`, { code: `go_${i}`, name: `Go ${i}`, from, to: `step_${i}` });
+        await must(api, 'POST', `/api/issues/${issue}/transitions`, { transition: `go_${i}`, version: i });
+        from = `step_${i}`;
+      }
+      await open(page, issue, key);
+      await statusMenu(page);
+      await page.getByRole('menuitem', { name: texts['issues.view_workflow'] }).click({ timeout: TIMEOUT });
+      await still(page, WINDOW);
+      const current = page.getByRole('dialog').locator('svg .node').filter({ hasText: 'number 7' });
+      await current.waitFor({ timeout: TIMEOUT });
+      await page.waitForTimeout(300);
+      const problems = await current.evaluate((element) => {
+        let box = element.closest('svg').parentElement;
+        while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowX)) {
+          box = box.parentElement;
+        }
+        const [inside, outside] = [element, box].map((one) => one.getBoundingClientRect());
+        return [
+          ...(box.scrollWidth > box.clientWidth ? [] : ['the graph is not wider than its box: the scenario checks nothing']),
+          ...(inside.left >= outside.left - 1 && inside.right <= outside.right + 1 ? [] : ['the current status is out of view']),
+        ];
+      });
+      return verdict('a workflow wider than its window', problems, 'the graph opens with the current status in view');
+    },
+  },
+  // Quadrava 0.44.0 and 0.45.0, Q78 and Q82: who types while a window opens keeps the focus, also from before its first
+  // frame. The window is not waited for, on purpose
   {
     name: 'names-typing',
     group: 'names',
@@ -1916,7 +1983,6 @@ const scenarios = [
         const dialog = await editRow(page, 'status-table', 'in_progress');
         const name = input(dialog, 'name');
         await name.waitFor({ state: 'attached', timeout: TIMEOUT });
-        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn())));
         await name.focus({ timeout: TIMEOUT });
         // Longer than the opening, also when the page draws one frame a second
         await page.keyboard.type('One two three four', { delay: 100 });

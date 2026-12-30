@@ -3703,6 +3703,19 @@
                     },
                     "description": "Colour of the badge for every status; statuses not listed are neutral."
                   },
+                  "toneField": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Field of the row whose value chooses the colour of the badge through tones, for example the category of the status; without tones the value itself is the tone (neutral, primary, success, danger). A value without a tone takes the colour of badges."
+                  },
+                  "tones": {
+                    "type": "object",
+                    "maxProperties": 100,
+                    "additionalProperties": {
+                      "$ref": "#/$defs/tone"
+                    },
+                    "description": "Colour of the badge by value of toneField, for example {\"in_progress\": \"primary\", \"done\": \"success\"}."
+                  },
                   "valueKey": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_.-]+$",

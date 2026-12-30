@@ -282,7 +282,13 @@
                     "params": {
                       "key": "{{ row.key }}"
                     },
-                    "statusField": "statusLabel"
+                    "statusField": "statusLabel",
+                    "toneField": "category",
+                    "tones": {
+                      "todo": "neutral",
+                      "in_progress": "primary",
+                      "done": "success"
+                    }
                   }
                 }
               ]
