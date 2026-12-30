@@ -15,6 +15,7 @@ import com.logicwarez.opendevtrack.agile.AgileApi.MoveRequest;
 import com.logicwarez.opendevtrack.agile.BoardEntity.BoardColumn;
 import com.logicwarez.opendevtrack.agile.Cards.Planned;
 import com.logicwarez.opendevtrack.agile.Scopes.Scope;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues;
 import com.logicwarez.opendevtrack.issue.IssueRef;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.AdminLog;
@@ -321,6 +322,9 @@ class BoardController {
         switch (move.outcome()) {
             case NOT_FOUND -> {
                 return Problems.notFound("Issue not found");
+            }
+            case ARCHIVED -> {
+                return ArchivedIssues.refusal();
             }
             case NOT_PERMITTED -> {
                 return Problems.forbidden("Only a developer or an admin of the project moves issues");

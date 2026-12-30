@@ -8,6 +8,7 @@ import com.logicwarez.opendevtrack.shared.PersonalData;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -21,8 +22,11 @@ class IssuePersonalData implements PersonalData {
 
     private final JdbcTemplate jdbc;
 
-    IssuePersonalData(JdbcTemplate jdbc) {
+    private final ArchivedIssues archived;
+
+    IssuePersonalData(JdbcTemplate jdbc, ArchivedIssues archived) {
         this.jdbc = jdbc;
+        this.archived = archived;
     }
 
     @Override
@@ -54,6 +58,13 @@ class IssuePersonalData implements PersonalData {
 
     @Override
     public void forget(Subject s, String pseudonym) {
+        // The rows of every issue the updates below write, in one call and before the first (ADR-39)
+        archived.among(ArchivedIssues.Lock.CHANGE, jdbc.queryForList("""
+                SELECT i.id FROM odt_issue.issue i
+                WHERE i.tenant_id = ? AND (? IN (i.reporter, i.assignee, i.reviewer) OR EXISTS (
+                    SELECT 1 FROM odt_issue.field_definition f
+                    WHERE f.project_id = i.project_id AND f.type = 'USER' AND i.custom ->> f.key = ?))""",
+                UUID.class, s.tenantId(), s.username(), s.username()));
         for (String column : List.of("reporter", "assignee", "reviewer")) {
             jdbc.update("UPDATE odt_issue.issue SET " + column + " = ?, version = version + 1 WHERE tenant_id = ? AND "
                     + column + " = ?", pseudonym, s.tenantId(), s.username());

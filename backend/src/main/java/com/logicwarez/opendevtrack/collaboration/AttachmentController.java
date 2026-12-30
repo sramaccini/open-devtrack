@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.logicwarez.opendevtrack.access.ProjectAccess;
 import com.logicwarez.opendevtrack.collaboration.AttachmentEvents.AttachmentAdded;
 import com.logicwarez.opendevtrack.collaboration.AttachmentEvents.AttachmentRemoved;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues;
 import com.logicwarez.opendevtrack.issue.IssueRef;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
@@ -80,13 +81,16 @@ class AttachmentController {
     private final AttachmentScanner scanner;
     private final boolean failOpen;
     private final MeterRegistry metrics;
+    private final ArchivedIssues archived;
 
     AttachmentController(Issues issues, AttachmentRepository attachments, AttachmentBytes bytes, ProjectAccess access,
                          CurrentUser user, ApplicationEventPublisher events,
                          @Value("${odt.attachments.max-size:25MB}") DataSize maxSize,
                          @Value("${odt.attachments.project-quota:}") DataSize projectQuota,
                          ObjectProvider<AttachmentScanner> scanner,
-                         @Value("${odt.attachments.scan.fail-open:false}") boolean failOpen, MeterRegistry metrics) {
+                         @Value("${odt.attachments.scan.fail-open:false}") boolean failOpen, MeterRegistry metrics,
+                         ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.attachments = attachments;
         this.bytes = bytes;
@@ -123,8 +127,9 @@ class AttachmentController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden("Only the members of the project see its issues");
         }
+        Set<String> allowed = issue.get().allowed(permissions);
         return ResponseEntity.ok(attachments.findByIssueIdOrderByUploadedAtAscIdAsc(issue.get().id()).stream()
-                .map(a -> view(a, issue.get().key(), permissions)).toList());
+                .map(a -> view(a, issue.get().key(), allowed)).toList());
     }
 
     @ApiDoc(value = "Attaches a file to an issue (multipart, part file)",
@@ -139,6 +144,10 @@ class AttachmentController {
         Set<String> permissions = permissions(issue.get());
         if (!permissions.contains("odt.issue.attach")) {
             return Problems.forbidden("Only a developer or an admin of the project attaches files");
+        }
+        // Before the file is read and scanned; asked again, with the row locked, once the antivirus has answered.
+        if (issue.get().archived()) {
+            return ArchivedIssues.refusal();
         }
         if (file.getSize() > maxSize.toBytes()) {
             return Problems.of(HttpStatus.CONTENT_TOO_LARGE, "A file is at most " + maxSize.toMegabytes() + " MB");
@@ -161,6 +170,11 @@ class AttachmentController {
         String type;
         try (InputStream content = file.getInputStream()) {
             type = ContentTypes.checked(mediaType(file.getContentType()), content.readNBytes(ContentTypes.HEAD));
+        }
+        // Not before: the scan takes long, and a lock held for it would stop an archive (ADR-39).
+        Optional<ResponseEntity<?>> readOnly = archived.refuse(ArchivedIssues.Lock.BESIDE, issue.get());
+        if (readOnly.isPresent()) {
+            return readOnly.get();
         }
         Instant now = Instant.now();
         AttachmentEntity attachment = attachments.saveAndFlush(new AttachmentEntity(issue.get().id(),
@@ -211,6 +225,10 @@ class AttachmentController {
         AttachmentEntity attachment = found.get().attachment();
         if (!canDelete(attachment, found.get().permissions())) {
             return Problems.forbidden("Only the uploader or an admin of the project removes an attachment");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, found.get().issue());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         attachments.delete(attachment);
         bytes.removeAfterCommit(attachment);

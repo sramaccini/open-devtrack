@@ -45,9 +45,11 @@ public class IssueAutomation {
     private final IssueEditor editor;
     private final Workflows workflows;
     private final ApplicationEventPublisher events;
+    private final ArchivedIssues archived;
 
     IssueAutomation(IssueRepository issues, Projects projects, IssueEditor editor, Workflows workflows,
-                    ApplicationEventPublisher events) {
+                    ApplicationEventPublisher events, ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.projects = projects;
         this.editor = editor;
@@ -62,9 +64,12 @@ public class IssueAutomation {
         }
     }
 
-    /** The issue as the conditions see it ({@code issue.status}, {@code issue.custom.customer}…), with its project. */
+    /**
+     * The issue as the conditions see it ({@code issue.status}, {@code issue.custom.customer}…), with its project, and
+     * whether it is archived.
+     */
     public record Snapshot(UUID issueId, UUID projectId, String tenantId, String key, String reporter,
-                           Map<String, Object> issue) {
+                           Map<String, Object> issue, boolean archived) {
     }
 
     /** The issue now; empty when it is gone. */
@@ -73,8 +78,16 @@ public class IssueAutomation {
         return issues.findById(issueId).flatMap(i -> projects.byId(i.projectId()).map(p -> {
             String key = IssueController.key(p, i);
             return new Snapshot(i.id(), p.id(), i.tenantId(), key, i.reporter(),
-                    IssueEditor.conditionInput(p, key, Fields.of(i), i.status(), i.reporter()));
+                    IssueEditor.conditionInput(p, key, Fields.of(i), i.status(), i.reporter()), i.archived());
         }));
+    }
+
+    /**
+     * Locks the issue for the actions of a rule, in the transaction of the caller and before the first of them; false
+     * when it is archived, and no action is done (ADR-39).
+     */
+    public boolean active(UUID issueId) {
+        return archived.among(ArchivedIssues.Lock.CHANGE, List.of(issueId)).isEmpty();
     }
 
     /** Through a transition of its workflow to {@code status}, whose guard holds for the actor. */

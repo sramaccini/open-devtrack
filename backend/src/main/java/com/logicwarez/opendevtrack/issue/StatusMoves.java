@@ -12,7 +12,9 @@ import com.logicwarez.opendevtrack.project.Projects;
 import com.logicwarez.opendevtrack.shared.IssueStatuses;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -30,8 +32,11 @@ class StatusMoves implements IssueStatuses {
     private final Projects projects;
     private final CurrentUser user;
     private final ApplicationEventPublisher events;
+    private final ArchivedIssues archived;
 
-    StatusMoves(IssueRepository issues, Projects projects, CurrentUser user, ApplicationEventPublisher events) {
+    StatusMoves(IssueRepository issues, Projects projects, CurrentUser user, ApplicationEventPublisher events,
+                ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.projects = projects;
         this.user = user;
@@ -51,21 +56,34 @@ class StatusMoves implements IssueStatuses {
 
     @Override
     @Transactional
-    public int move(UUID projectId, Collection<String> types, String from, String to) {
-        if (types.isEmpty() || from.equals(to)) {
+    public int move(UUID projectId, List<Move> moves) {
+        List<Move> real = moves.stream().filter(m -> !m.from().equals(m.to())).toList();
+        if (real.isEmpty()) {
             return 0;
         }
         ProjectRef project = projects.get(projectId).orElseThrow();
-        List<IssueEntity> found = issues.findByProjectIdAndTypeInAndStatus(projectId, of(types), from);
+        // The rows of every move in one call, before the first change, so that this and an archive or a delete of the
+        // same issues do not wait for each other. Settings change archived issues too (ADR-39): the answer is not asked.
+        Set<UUID> taken = new HashSet<>();
+        real.forEach(m -> taken.addAll(issues.findIds(projectId, of(List.of(m.type())), m.from())));
+        archived.among(ArchivedIssues.Lock.CHANGE, taken);
         Instant now = Instant.now();
-        for (IssueEntity issue : found) {
-            issue.moveTo(to, now);
-            issues.save(issue);
-            events.publishEvent(new IssueChanged(issue.id(), projectId, IssueController.key(project, issue),
-                    user.username(), now, List.of(new FieldChange("status", from, to))));
+        int moved = 0;
+        for (Move m : real) {
+            // Read once the rows are taken: those still there, as they are now
+            for (IssueEntity issue : issues.findByProjectIdAndTypeInAndStatus(projectId, of(List.of(m.type())), m.from())) {
+                if (!taken.contains(issue.id())) {
+                    continue;
+                }
+                issue.moveTo(m.to(), now);
+                issues.save(issue);
+                events.publishEvent(new IssueChanged(issue.id(), projectId, IssueController.key(project, issue),
+                        user.username(), now, List.of(new FieldChange("status", m.from(), m.to()))));
+                moved++;
+            }
         }
         issues.flush();
-        return found.size();
+        return moved;
     }
 
     private static List<IssueType> of(Collection<String> types) {

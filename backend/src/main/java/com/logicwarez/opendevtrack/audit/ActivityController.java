@@ -112,12 +112,13 @@ class ActivityController {
             return Problems.forbidden("Only the members of the project see its issues");
         }
         List<Activity> all = new ArrayList<>();
-        for (IssueComments.Comment c : comments.of(issue.get().id(), permissions)) {
+        Set<String> allowed = issue.get().allowed(permissions);
+        for (IssueComments.Comment c : comments.of(issue.get().id(), allowed)) {
             all.add(new Activity(COMMENT, c.id(), c.author(), c.createdAt(), c.body(), c.edited(), c.version(),
                     null, null, null, null, null, null, null, c.perm()));
         }
         // Work logged sits where it was logged, as in Jira; started is when the work began.
-        for (IssueWorkLogs.WorkLog w : workLogs.of(issue.get().id(), permissions)) {
+        for (IssueWorkLogs.WorkLog w : workLogs.of(issue.get().id(), allowed)) {
             all.add(new Activity(WORKLOG, w.id(), w.author(), w.createdAt(), w.comment(), false, w.version(),
                     null, null, null, null, null, w.minutes(), w.started(), w.perm()));
         }

@@ -19,11 +19,20 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.access.ArchivePermission;
+import com.logicwarez.opendevtrack.access.PermissionSchemes;
+import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +46,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
@@ -63,6 +73,15 @@ class AutomationApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    PermissionSchemes schemes;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    RuleRunner runner;
+
     MockMvc mvc;
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -88,6 +107,13 @@ class AutomationApiTest {
                 .andExpect(status().isCreated());
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"luisa\",\"role\":\"developer\"}"))
                 .andExpect(status().isOk());
+    }
+
+    /** Given by the tests of the archive only: no role holds it yet. */
+    @AfterEach
+    void takeBack() {
+        TestInfrastructure.awaitListeners(jdbc);
+        ArchivePermission.take(schemes, jdbc);
     }
 
     private static String json(String text) {
@@ -250,5 +276,127 @@ class AutomationApiTest {
         assertThat(field("ODT-1", "$.labels")).doesNotContain("answered");
         assertThat(field("ODT-1", "$.priority")).isEqualTo("medium");
         assertThat(runs("success")).isEqualTo(1);
+    }
+
+    private UUID id(String key) {
+        return jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE number = ?", UUID.class,
+                Integer.parseInt(key.substring(key.indexOf('-') + 1)));
+    }
+
+    private void archive(String key, String way) throws Exception {
+        mvc.perform(as(post("/api/issues/" + key + "/" + way), mario)
+                .content("{\"version\":" + field(key, "$.version") + "}")).andExpect(status().isOk());
+    }
+
+    /** ODT-1 blocks ODT-2; then a rule that waits for the links: it labels and comments the issue. */
+    private String linkedIssuesAndARuleOnLinks() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        issue("{\"summary\":\"Checkout fails\"}");
+        issue("{\"summary\":\"Basket\"}");
+        mvc.perform(as(post("/api/issues/ODT-1/links"), luisa).content("{\"relation\":\"blocks\",\"issue\":\"ODT-2\"}"))
+                .andExpect(status().isCreated());
+        TestInfrastructure.awaitListeners(jdbc);
+        add(rule("Seen", "issue.changed", "\"links\"", null, "add label seen\ncomment Seen"));
+        return JsonPath.read(mvc.perform(as(get("/api/issues/ODT-2/links"), luisa)).andReturn().getResponse()
+                .getContentAsString(), "$[0].id");
+    }
+
+    private int commentsOf(String key) {
+        return jdbc.queryForObject("SELECT count(*) FROM odt_collaboration.comment WHERE issue_id = ?", Integer.class,
+                id(key));
+    }
+
+    private String messageOf(String key, String outcome) {
+        return jdbc.queryForObject("SELECT message FROM odt_automation.run WHERE issue_id = ? AND outcome = ?",
+                String.class, id(key), outcome);
+    }
+
+    @Test
+    void aRuleSkipsAnArchivedIssueAndRunsAgainAfterTheRestore() throws Exception {
+        String link = linkedIssuesAndARuleOnLinks();
+        archive("ODT-1", "archive");
+        TestInfrastructure.awaitListeners(jdbc);
+        String version = field("ODT-1", "$.version");
+
+        // The link removed from the other side changes the archived issue too: the rule reaches it.
+        mvc.perform(as(delete("/api/issues/ODT-2/links/" + link), luisa)).andExpect(status().isNoContent());
+        await(() -> runs("skipped") == 1 && runs("success") == 1);
+        TestInfrastructure.awaitListeners(jdbc);
+        assertThat(messageOf("ODT-1", "skipped")).isEqualTo("The issue is archived");
+        assertThat(field("ODT-1", "$.labels")).doesNotContain("seen");
+        assertThat(field("ODT-1", "$.version")).isEqualTo(version);
+        assertThat(commentsOf("ODT-1")).isZero();
+        assertThat(runs("failed")).isZero();
+        mvc.perform(as(get(RULES), mario)).andExpect(jsonPath("$[0].enabled").value(true));
+        mvc.perform(as(get("/api/issues/ODT-1/rule-runs"), mario)).andExpect(jsonPath("$[0].outcome").value("skipped"));
+
+        archive("ODT-1", "restore");
+        mvc.perform(as(post("/api/issues/ODT-1/links"), luisa).content("{\"relation\":\"blocks\",\"issue\":\"ODT-2\"}"))
+                .andExpect(status().isCreated());
+        await(() -> runs("success") == 3);
+        assertThat(field("ODT-1", "$.labels")).contains("seen");
+        assertThat(commentsOf("ODT-1")).isEqualTo(1);
+    }
+
+    @Test
+    void theRunsSkippedForTheArchiveDoNotCountInTheRunsOfAMinute() throws Exception {
+        linkedIssuesAndARuleOnLinks();
+        archive("ODT-1", "archive");
+        TestInfrastructure.awaitListeners(jdbc);
+        UUID project = jdbc.queryForObject("SELECT project_id FROM odt_issue.issue WHERE id = ?", UUID.class,
+                id("ODT-1"));
+        List<FieldChange> changes = List.of(new FieldChange("links", "blocks ODT-2", null));
+
+        for (int i = 0; i <= RuleRunner.MAX_RUNS_A_MINUTE; i++) {
+            runner.on(new IssueChanged(id("ODT-1"), project, "ODT-1", "luisa", Instant.now(), changes));
+        }
+        await(() -> runs("skipped") == RuleRunner.MAX_RUNS_A_MINUTE + 1);
+        runner.on(new IssueChanged(id("ODT-2"), project, "ODT-2", "luisa", Instant.now(), changes));
+        await(() -> runs("success") == 1);
+        assertThat(jdbc.queryForList("SELECT DISTINCT message FROM odt_automation.run WHERE outcome = 'skipped'",
+                String.class)).containsExactly("The issue is archived");
+    }
+
+    /** The rule has read the issue while it was active, and waits for its row while it is being archived. */
+    @Test
+    void anIssueArchivedBetweenTheConditionsAndTheActionsIsSkipped() throws Exception {
+        String link = linkedIssuesAndARuleOnLinks();
+        UUID issue = id("ODT-1");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            transactions.executeWithoutResult(status -> {
+                // What a write of the issue takes: the checks of the foreign keys of what is beside it go through.
+                jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE id = ? FOR NO KEY UPDATE", UUID.class, issue);
+                try {
+                    // The link removed from the other side does not take the row of ODT-1.
+                    pool.submit(() -> mvc.perform(as(delete("/api/issues/ODT-2/links/" + link), luisa))
+                            .andExpect(status().isNoContent())).get(10, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError("The link was not removed", e);
+                }
+                try {
+                    await(this::somebodyWaits);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                jdbc.update("UPDATE odt_issue.issue SET archived_at = now(), archived_by = 'mario', "
+                        + "version = version + 1 WHERE id = ?", issue);
+            });
+        } finally {
+            pool.shutdownNow();
+        }
+        await(() -> runs("skipped") + runs("failed") == 1 && runs("success") == 1);
+        TestInfrastructure.awaitListeners(jdbc);
+        assertThat(runs("failed")).isZero();
+        assertThat(messageOf("ODT-1", "skipped")).isEqualTo("The issue is archived");
+        assertThat(field("ODT-1", "$.labels")).doesNotContain("seen");
+        assertThat(commentsOf("ODT-1")).isZero();
+    }
+
+    private boolean somebodyWaits() {
+        // Inside a transaction the statistics stay as first read, without this.
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+        return jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity "
+                + "WHERE datname = current_database() AND wait_event_type = 'Lock'", Integer.class) > 0;
     }
 }

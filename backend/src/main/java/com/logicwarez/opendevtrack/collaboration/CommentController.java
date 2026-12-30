@@ -7,6 +7,7 @@ package com.logicwarez.opendevtrack.collaboration;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.logicwarez.opendevtrack.access.ProjectAccess;
 import com.logicwarez.opendevtrack.collaboration.CommentEvents.CommentPosted;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues;
 import com.logicwarez.opendevtrack.issue.IssueRef;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
@@ -55,9 +56,12 @@ class CommentController {
     private final Mentions mentions;
     private final ApplicationEventPublisher events;
     private final IssueComments shown;
+    private final ArchivedIssues archived;
 
     CommentController(Issues issues, CommentRepository comments, ProjectAccess access, CurrentUser user,
-                      Mentions mentions, ApplicationEventPublisher events, IssueComments shown) {
+                      Mentions mentions, ApplicationEventPublisher events, IssueComments shown,
+                      ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.comments = comments;
         this.access = access;
@@ -86,7 +90,8 @@ class CommentController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden("Only the members of the project see its issues");
         }
-        return ResponseEntity.ok(shown.of(issue.get().id(), permissions).stream().map(CommentController::view).toList());
+        return ResponseEntity.ok(shown.of(issue.get().id(), issue.get().allowed(permissions)).stream()
+                .map(CommentController::view).toList());
     }
 
     @ApiDoc(value = "Posts a comment (Markdown, @ mentions the members)",
@@ -101,6 +106,10 @@ class CommentController {
         Set<String> permissions = permissions(issue.get());
         if (!permissions.contains("odt.issue.comment")) {
             return Problems.forbidden("Only a developer or an admin of the project comments");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, issue.get());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         Optional<String> invalid = check(request.body());
         if (invalid.isPresent()) {
@@ -125,6 +134,10 @@ class CommentController {
         CommentEntity comment = found.get().comment();
         if (!shown.canEdit(comment, found.get().permissions())) {
             return Problems.forbidden("Only the author edits a comment");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, found.get().issue());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         Optional<String> invalid = check(request.body());
         if (invalid.isPresent()) {
@@ -155,6 +168,10 @@ class CommentController {
         }
         if (!shown.canDelete(found.get().comment(), found.get().permissions())) {
             return Problems.forbidden("Only the author or an admin of the project deletes a comment");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, found.get().issue());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         comments.delete(found.get().comment());
         return ResponseEntity.noContent().build();

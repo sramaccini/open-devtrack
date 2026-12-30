@@ -9,6 +9,7 @@ import com.logicwarez.opendevtrack.access.ProjectAccess;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogChanged;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogDeleted;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogged;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues;
 import com.logicwarez.opendevtrack.issue.IssueRef;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.issue.TimeTracking;
@@ -62,10 +63,12 @@ class WorkLogController {
     private final ApplicationEventPublisher events;
     private final Durations durations;
     private final ZoneId zone;
+    private final ArchivedIssues archived;
 
     WorkLogController(Issues issues, WorkLogRepository workLogs, IssueWorkLogs shown, ProjectAccess access,
                       CurrentUser user, ApplicationEventPublisher events, TimeTracking time,
-                      @Value("${odt.reporting.zone:UTC}") String zone) {
+                      @Value("${odt.reporting.zone:UTC}") String zone, ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.workLogs = workLogs;
         this.shown = shown;
@@ -111,7 +114,8 @@ class WorkLogController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden("Only the members of the project see its issues");
         }
-        return ResponseEntity.ok(shown.of(issue.get().id(), permissions).stream().map(this::view).toList());
+        return ResponseEntity.ok(shown.of(issue.get().id(), issue.get().allowed(permissions)).stream()
+                .map(this::view).toList());
     }
 
     @ApiDoc(value = "Logs work on an issue", answer = WorkLogView.class, status = 201, project = "odt.worklog.add")
@@ -125,6 +129,10 @@ class WorkLogController {
         Set<String> permissions = permissions(issue.get());
         if (!permissions.contains(IssueWorkLogs.ADD)) {
             return Problems.forbidden("Only a developer or an admin of the project logs work");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.CHANGE, issue.get());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         Checked checked;
         try {
@@ -153,6 +161,10 @@ class WorkLogController {
         WorkLogEntity w = found.get().workLog();
         if (!shown.canChange(w, found.get().permissions())) {
             return Problems.forbidden("Only its author or an admin of the project changes a work log");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.CHANGE, found.get().issue());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         Checked checked;
         try {
@@ -190,6 +202,10 @@ class WorkLogController {
         WorkLogEntity w = found.get().workLog();
         if (!shown.canChange(w, found.get().permissions())) {
             return Problems.forbidden("Only its author or an admin of the project deletes a work log");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.CHANGE, found.get().issue());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         workLogs.delete(w);
         Instant now = Instant.now();

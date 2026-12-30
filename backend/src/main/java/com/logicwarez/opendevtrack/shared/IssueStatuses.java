@@ -21,9 +21,20 @@ public interface IssueStatuses {
     /** How many issues of the project, of one of the types, are in the status. */
     long count(UUID projectId, Collection<String> types, String status);
 
+    /** The issues of a type in the status {@code from} go to {@code to}. */
+    record Move(String type, String from, String to) {
+    }
+
     /**
-     * Moves every issue of the project, of one of the types, in {@code from} to {@code to}, as a change of the user of
-     * the request (one change of the status per issue, in the history); returns how many moved.
+     * Makes the moves of one change of the settings: every issue of the project, of the type of a move and in its status,
+     * goes to the other, as a change of the user of the request (one change of the status per issue, in the history);
+     * returns how many moved. The issues of all the moves are taken before the first changes (ADR-39), so a change of
+     * several moves is one call.
      */
-    int move(UUID projectId, Collection<String> types, String from, String to);
+    int move(UUID projectId, List<Move> moves);
+
+    /** The same move for each of the types. */
+    default int move(UUID projectId, Collection<String> types, String from, String to) {
+        return move(projectId, types.stream().map(type -> new Move(type, from, to)).toList());
+    }
 }

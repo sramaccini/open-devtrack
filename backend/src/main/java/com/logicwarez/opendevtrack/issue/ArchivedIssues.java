@@ -65,9 +65,10 @@ public class ArchivedIssues {
         record Row(UUID id, boolean archived) {
         }
         Set<UUID> archived = new HashSet<>();
-        jdbc.sql("SELECT id, archived_at IS NOT NULL AS archived FROM odt_issue.issue WHERE id IN (:ids) "
+        // One array, not a parameter for each id: a request may take all the issues of a status or of a team.
+        jdbc.sql("SELECT id, archived_at IS NOT NULL AS archived FROM odt_issue.issue WHERE id = ANY (?) "
                         + "ORDER BY CASE type WHEN 'EPIC' THEN 0 WHEN 'SUBTASK' THEN 2 ELSE 1 END, id " + lock.sql)
-                .param("ids", ids).query(Row.class).list().stream()
+                .param(ids.toArray(UUID[]::new)).query(Row.class).list().stream()
                 .filter(Row::archived).forEach(r -> archived.add(r.id()));
         return archived;
     }
@@ -87,6 +88,22 @@ public class ArchivedIssues {
     /** Locks the issue and, when it is archived, gives the 409 that refuses the write. */
     public Optional<ResponseEntity<?>> refuse(Lock lock, UUID issueId) {
         return among(lock, List.of(issueId)).isEmpty() ? Optional.empty() : Optional.<ResponseEntity<?>>of(refusal());
+    }
+
+    /**
+     * Locks the issue that a request of another module has found, and gives what refuses its write: the 409 when it is
+     * archived, the 412 when it is no longer in the project, since what the user may do was asked for that project.
+     */
+    public Optional<ResponseEntity<?>> refuse(Lock lock, IssueRef issue) {
+        Optional<ResponseEntity<?>> refused = refuse(lock, issue.id());
+        return refused.isPresent() || stillIn(issue.projectId(), List.of(issue.id())) ? refused
+                : Optional.<ResponseEntity<?>>of(Problems.changedMeanwhile());
+    }
+
+    /** Whether the issues, their rows locked by the request, are all still in the project: none moved or gone. */
+    public boolean stillIn(UUID projectId, Collection<UUID> ids) {
+        return jdbc.sql("SELECT count(*) FROM odt_issue.issue WHERE project_id = ? AND id = ANY (?)")
+                .params(projectId, ids.toArray(UUID[]::new)).query(Integer.class).single() == new HashSet<>(ids).size();
     }
 
     /** The answer to a write on an archived issue. */

@@ -10,6 +10,7 @@ import com.logicwarez.opendevtrack.agile.AgileApi.PlanManyRequest;
 import com.logicwarez.opendevtrack.agile.AgileApi.PlanRequest;
 import com.logicwarez.opendevtrack.agile.AgileApi.PlanView;
 import com.logicwarez.opendevtrack.agile.Scopes.Scope;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues;
 import com.logicwarez.opendevtrack.issue.IssueRef;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
@@ -56,9 +58,11 @@ class BacklogController {
     private final PlanRepository planRepository;
     private final SprintRepository sprints;
     private final Texts texts;
+    private final ArchivedIssues archived;
 
     BacklogController(Scopes scopes, Plans plans, Issues issues, PlanRepository planRepository,
-                      SprintRepository sprints, Texts texts) {
+                      SprintRepository sprints, Texts texts, ArchivedIssues archived) {
+        this.archived = archived;
         this.scopes = scopes;
         this.plans = plans;
         this.issues = issues;
@@ -104,6 +108,11 @@ class BacklogController {
             if (!scope.get().can(Scopes.RANK)) {
                 return Problems.forbidden("Only a developer or an admin of the project changes the order of the issues");
             }
+            // The row of the issue first, then the lock of the project, as an edit of the issue takes them.
+            Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, issue.get());
+            if (refused.isPresent()) {
+                return refused.get();
+            }
             planRepository.lock(scope.get().projectId());
             plans.end(plans.plan(issue.get().id(), scope.get().projectId()), request.to().equals("top"));
             return ResponseEntity.ok(Map.of("to", request.to()));
@@ -115,6 +124,10 @@ class BacklogController {
             return Problems.badRequest("No sprint not completed with this id in the project");
         }
         boolean placed = present(request.beforeId()) || present(request.afterId());
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, issue.get());
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         // Before the sprint writes the row: every change of a plan takes the lock first, then the row
         planRepository.lock(scope.get().projectId());
         PlanEntity plan = plans.plan(issue.get().id(), scope.get().projectId());
@@ -169,6 +182,16 @@ class BacklogController {
         SprintEntity to = open.get(column);
         Instant now = Instant.now();
         int moved = 0;
+        // Every row in one call, before the lock of the project: an archived issue refuses them all.
+        List<UUID> ids = chosen.stream().map(IssueRef::id).toList();
+        Set<UUID> readOnly = archived.among(ArchivedIssues.Lock.BESIDE, ids);
+        Optional<IssueRef> first = chosen.stream().filter(i -> readOnly.contains(i.id())).findFirst();
+        if (first.isPresent()) {
+            return Problems.conflict(first.get().key() + " is archived: restore it first");
+        }
+        if (!archived.stillIn(scope.get().projectId(), ids)) {
+            return Problems.changedMeanwhile();
+        }
         planRepository.lock(scope.get().projectId());
         // In one order everywhere: the search rows are locked one by one before the commit
         chosen.sort(Comparator.comparing(IssueRef::id));
@@ -195,7 +218,7 @@ class BacklogController {
             return Problems.forbidden("Only the members of the project see its issues");
         }
         Optional<PlanEntity> plan = planRepository.findById(issue.get().id());
-        return ResponseEntity.ok(view(scope.get(), plan.orElse(null)));
+        return ResponseEntity.ok(view(scope.get(), plan.orElse(null), issue.get().archived()));
     }
 
     @ApiDoc(value = "Sets the estimate of an issue, in story points",
@@ -210,6 +233,10 @@ class BacklogController {
         }
         if (!scope.get().can(Scopes.RANK)) {
             return Problems.forbidden("Only a developer or an admin of the project estimates issues");
+        }
+        Optional<ResponseEntity<?>> refused = archived.refuse(ArchivedIssues.Lock.BESIDE, issue.get());
+        if (refused.isPresent()) {
+            return refused.get();
         }
         if (request.points() != null && (request.points() < 0 || request.points() > 999)) {
             return Problems.badRequest("The story points are from 0 to 999");
@@ -231,16 +258,16 @@ class BacklogController {
         plan.points(request.points());
         planRepository.save(plan);
         plans.planned(plan);
-        return ResponseEntity.ok(view(scope.get(), plan));
+        return ResponseEntity.ok(view(scope.get(), plan, false));
     }
 
-    private PlanView view(Scope scope, PlanEntity plan) {
+    private PlanView view(Scope scope, PlanEntity plan, boolean readOnly) {
         Optional<SprintEntity> sprint = plan == null || plan.sprintId() == null ? Optional.empty()
                 : sprints.findById(plan.sprintId());
         return new PlanView(plan == null ? null : plan.points(), sprint.map(SprintEntity::name).orElse(null),
                 sprint.map(SprintEntity::state).orElse(null), sprint.map(s -> s.id().toString()).orElse(BACKLOG),
                 plan == null ? 0 : plan.pointsVersion(),
-                Map.of("edit", scope.can(Scopes.RANK), "plan", scope.can(Scopes.SPRINTS)));
+                Map.of("edit", !readOnly && scope.can(Scopes.RANK), "plan", !readOnly && scope.can(Scopes.SPRINTS)));
     }
 
     private Optional<Scope> member(String key) {

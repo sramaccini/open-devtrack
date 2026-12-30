@@ -260,11 +260,13 @@ class SchemeController {
     private void map(ProjectRef project, WorkflowEntity w, List<String> before, Set<String> after) {
         WorkflowEntity fallback = workflows.workflow(project.id()).orElseThrow();
         List<Status> all = workflows.statuses(project.id());
+        // The moves of every type and status, made together at the end: their issues are taken in one order (ADR-39)
+        List<IssueStatuses.Move> moves = new ArrayList<>();
         for (String type : before) {
             if (!after.contains(type)) {
                 schemes.deleteById(new SchemeEntity.Key(project.id(), type));
                 schemes.flush();
-                place(project, type, all, workflows.statuses(fallback));
+                moves.addAll(place(type, all, workflows.statuses(fallback)));
             }
         }
         for (String type : after) {
@@ -273,20 +275,23 @@ class SchemeController {
                         .orElseGet(() -> new SchemeEntity(project.id(), type, w.id()));
                 row.workflow(w.id());
                 schemes.save(row);
-                place(project, type, all, workflows.statuses(w));
+                moves.addAll(place(type, all, workflows.statuses(w)));
             }
         }
         schemes.flush();
+        issues.move(project.id(), moves);
     }
 
-    /** The issues of the type move from each status the target lacks to its place there. */
-    private void place(ProjectRef project, String type, List<Status> all, List<Status> target) {
+    /** Where the issues of the type go from each status the target lacks: to its place there. */
+    private static List<IssueStatuses.Move> place(String type, List<Status> all, List<Status> target) {
+        List<IssueStatuses.Move> moves = new ArrayList<>();
         for (Status s : all) {
             String to = Workflows.statusIn(target, s.code(), s.category());
             if (!to.equals(s.code())) {
-                issues.move(project.id(), List.of(type), s.code(), to);
+                moves.add(new IssueStatuses.Move(type, s.code(), to));
             }
         }
+        return moves;
     }
 
     private Optional<ResponseEntity<?>> wrongName(ProjectRef project, WorkflowEntity self, String name) {

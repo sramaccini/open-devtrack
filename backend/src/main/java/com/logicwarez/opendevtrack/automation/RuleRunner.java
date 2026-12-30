@@ -37,13 +37,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs the rules of a project after the commit of a change (ADR-33). Each rule runs in its own transaction, as its own
  * actor ({@code automation: <rule>}), with a session of that actor in the tenant of the issue: a failed action rolls
  * back what that rule did and is logged, and the change of the user is never touched. A change made by a rule starts
- * no rule. A project runs at most {@link #MAX_RUNS_A_MINUTE} rules a minute; the others are logged as skipped.
+ * no rule. A project runs at most {@link #MAX_RUNS_A_MINUTE} rules a minute; the others are logged as skipped, as
+ * are those that reach an archived issue (ADR-39).
  */
 @Component
 class RuleRunner {
 
     static final String ACTOR = "automation: ";
     static final int MAX_RUNS_A_MINUTE = 100;
+    private static final String ARCHIVED = "The issue is archived";
     private static final Logger LOG = LoggerFactory.getLogger(RuleRunner.class);
 
     private final RuleRepository rules;
@@ -112,13 +114,18 @@ class RuleRunner {
     private void runOne(RuleEntity rule, UUID issueId, String by, Map<String, Object> change,
                         Map<String, Object> comment) {
         Instant now = Instant.now();
+        Optional<Snapshot> issue = issues.snapshot(issueId);
+        if (issue.isEmpty()) {
+            return;
+        }
+        // Before the budget of the minute: a rule that reaches an archived issue does nothing (ADR-39).
+        if (issue.get().archived()) {
+            runs.save(new RunEntity(rule.id(), issueId, by, now, RunEntity.SKIPPED, ARCHIVED));
+            return;
+        }
         if (!allowed(rule.projectId(), now)) {
             runs.save(new RunEntity(rule.id(), issueId, by, now, RunEntity.SKIPPED,
                     "More than " + MAX_RUNS_A_MINUTE + " runs a minute in the project"));
-            return;
-        }
-        Optional<Snapshot> issue = issues.snapshot(issueId);
-        if (issue.isEmpty()) {
             return;
         }
         if (!conditions.rule(rule.conditionCel(), issue.get().issue(), change, comment, by)) {
@@ -127,6 +134,7 @@ class RuleRunner {
         }
         String actor = ACTOR + rule.name();
         String[] failure = new String[1];
+        boolean[] archived = new boolean[1];
         SecurityContext before = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(new SessionAuthentication(new SessionContext(actor, actor, null,
@@ -135,6 +143,11 @@ class RuleRunner {
         SecurityContextHolder.setContext(context);
         try {
             transaction.executeWithoutResult(status -> {
+                // Archived since the conditions were read: the row is taken before the first action.
+                if (!issues.active(issueId)) {
+                    archived[0] = true;
+                    return;
+                }
                 try {
                     for (Map<String, Object> action : rule.actions()) {
                         act(action, issue.get(), by, actor);
@@ -149,6 +162,10 @@ class RuleRunner {
             failure[0] = "The rule could not run: " + e.getClass().getSimpleName();
         } finally {
             SecurityContextHolder.setContext(before);
+        }
+        if (archived[0]) {
+            runs.save(new RunEntity(rule.id(), issueId, by, now, RunEntity.SKIPPED, ARCHIVED));
+            return;
         }
         runs.save(new RunEntity(rule.id(), issueId, by, now, failure[0] == null ? RunEntity.SUCCESS : RunEntity.FAILED,
                 failure[0]));

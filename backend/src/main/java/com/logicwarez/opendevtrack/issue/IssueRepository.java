@@ -18,6 +18,14 @@ interface IssueRepository extends JpaRepository<IssueEntity, UUID> {
 
     List<IssueEntity> findByTenantIdAndTeamId(String tenantId, UUID teamId);
 
+    /** The ids alone, to lock the rows before the issues are read (ADR-39). */
+    @Query("select i.id from IssueEntity i where i.tenantId = :tenantId and i.teamId = :teamId")
+    List<UUID> findIdsByTeam(String tenantId, UUID teamId);
+
+    /** The ids alone of the issues of a project in a status, for the same. */
+    @Query("select i.id from IssueEntity i where i.projectId = :projectId and i.type in :types and i.status = :status")
+    List<UUID> findIds(UUID projectId, Collection<IssueType> types, String status);
+
     /**
      * Issues of a project, newest first: the archived ones (ADR-39) or the others; each other filter is ignored when
      * null ({@code text}: lower case, with the %).

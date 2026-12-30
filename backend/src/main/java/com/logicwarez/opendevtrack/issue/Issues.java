@@ -58,10 +58,12 @@ public class Issues {
     private final LinkTypes linkTypes;
     private final FieldLayouts layouts;
     private final SecurityLevels levels;
+    private final ArchivedIssues archived;
 
     Issues(IssueRepository issues, Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows,
            ApplicationEventPublisher events, IssueEditor editor, MovedKeys moved, IssueLinkRepository links,
-           LinkTypes linkTypes, FieldLayouts layouts, SecurityLevels levels) {
+           LinkTypes linkTypes, FieldLayouts layouts, SecurityLevels levels, ArchivedIssues archived) {
+        this.archived = archived;
         this.levels = levels;
         this.layouts = layouts;
         this.links = links;
@@ -82,7 +84,7 @@ public class Issues {
      */
     public Optional<IssueRef> find(String issueKey) {
         return findEntity(issueKey).map(f -> new IssueRef(f.issue().id(), f.project().id(),
-                IssueController.key(f.project(), f.issue())));
+                IssueController.key(f.project(), f.issue()), f.issue().archived()));
     }
 
     /**
@@ -99,7 +101,7 @@ public class Issues {
                 ? issues.findByProjectIdAndNumber(project.id(), number)
                 : projects.byKey(project.tenantId(), m.group(1)).flatMap(old -> moved.issueOf(old.id(), number))
                         .flatMap(issues::findById).filter(i -> i.projectId().equals(project.id()));
-        return issue.map(i -> new IssueRef(i.id(), project.id(), IssueController.key(project, i)));
+        return issue.map(i -> new IssueRef(i.id(), project.id(), IssueController.key(project, i), i.archived()));
     }
 
     /** Whether the issue is a subtask (ADR-28), which has no story points. */
@@ -189,7 +191,8 @@ public class Issues {
     public record Move(Outcome outcome, String status, String problem) {
 
         public enum Outcome {
-            MOVED, ALREADY_THERE, NOT_FOUND, NOT_PERMITTED, NOT_EDITABLE, INVALID, NO_TRANSITION, CHANGED_MEANWHILE
+            MOVED, ALREADY_THERE, NOT_FOUND, ARCHIVED, NOT_PERMITTED, NOT_EDITABLE, INVALID, NO_TRANSITION,
+            CHANGED_MEANWHILE
         }
 
         Move(Outcome outcome, String status) {
@@ -226,6 +229,17 @@ public class Issues {
         }
         ProjectRef project = found.get().project();
         IssueEntity issue = found.get().issue();
+        // An archived issue does not move, not even within its column (ADR-39); then it is read again, locked.
+        if (!archived.among(ArchivedIssues.Lock.CHANGE, List.of(issue.id())).isEmpty()) {
+            return new Move(Move.Outcome.ARCHIVED, issue.status());
+        }
+        if (!archived.reread(issue)) {
+            return new Move(Move.Outcome.NOT_FOUND, null);
+        }
+        // Moved to another project while this waited: what the user may do was asked for the one it left.
+        if (!issue.projectId().equals(project.id())) {
+            return new Move(Move.Outcome.CHANGED_MEANWHILE, issue.status());
+        }
         Set<String> permissions = access.permissions(project.id(), user.username());
         IssueEditor.Edit edit = null;
         if (lane != null && !sameLane(issue, lane)) {
@@ -357,6 +371,8 @@ public class Issues {
      */
     @Transactional
     public void teamDeleted(UUID teamId, String tenantId, String name, String by, Instant now) {
+        // Every row in one call, before the first change; archived issues lose the team too (ADR-39)
+        archived.among(ArchivedIssues.Lock.CHANGE, issues.findIdsByTeam(tenantId, teamId));
         for (IssueEntity issue : issues.findByTenantIdAndTeamId(tenantId, teamId)) {
             issue.teamDeleted(now);
             issues.saveAndFlush(issue);
