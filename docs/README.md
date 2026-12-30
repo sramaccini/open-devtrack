@@ -44,6 +44,7 @@ The decisions D1–D9 of the project plan, all accepted by the maintainer on 31 
 | [36](adr-36-time-reports.md) | Time reports: logged time per sprint and per person (T9) | Two reports on the dashboard of a project, Time tracking of a sprint and Logged time per person and week, from a read model of the work logs in `reporting`, filtered by security level | Accepted |
 | [37](adr-37-project-summary.md) | The page of a project: a navigation bar and a Summary, as in Jira | One bar on the views of a project (Summary, List, Board, Backlog, Reports; settings in «…»); a project opens on its Summary: indicators of 7 days, status, priority, type, workload and the recent activity, from `reporting` and `audit`, filtered by level; Q63–Q66 asked of Quadrava | Accepted |
 | [38](adr-38-named-statuses.md) | Names for the statuses and transitions of a workflow | One name per code in a project, in the language of the team, written by its admins; the code stays the key of the API, webhooks and rules; built-in statuses stay translated until renamed; ODQL also accepts the names; tables and history wait for Q76 of Quadrava | Accepted |
+| [39](adr-39-archiving-issues.md) | Archiving issues (T12) | An archived issue is read-only and leaves boards, backlog, lists and the default search; its subtasks follow it, the children of an epic stay; found with the new ODQL field `archived` and restored with the new `odt.issue.archive`; reports on the past keep counting it | Proposed |
 
 ## Requests to the dependencies
 
