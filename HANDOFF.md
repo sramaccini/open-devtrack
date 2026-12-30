@@ -291,6 +291,12 @@ texts in English), A4 (bearer access for tools), A5 (read-only list of the tenan
      signature verified by cosign. The demo is upgraded to it (old `.env` in /root/env-before-rc27.bak, old base snapshot
      in /root/demo-work-before-rc27, log /root/upgrade-rc27.log); `watch.sh` ok. The ZAP baseline on its content has no
      medium or high alert. Open: #127 (lines of the graph, fixed on `main` of Quadrava, in a version after 0.45.0).
+   - `v1.0.0-rc.28` tagged on 5a35280: archiving issues (ADR-39, migrations V68 to V72), the lookup of a parent and of an
+     epic by security level (3c9c094), writes at the same moment (db80d79), the time of a sprint only on the issues of its
+     project (6761dfc). Image @sha256:f68f737a… with its signature and SBOM verified by cosign. The demo is upgraded to it
+     (old `.env` in /root/env-before-rc28.bak, old base snapshot in /root/demo-work-before-rc28, log
+     /root/upgrade-rc28.log); `watch.sh` ok. The ZAP baseline on its content has no medium or high alert. Open: #127, #129
+     to #132, and a look by eye at archived issues (dark theme, print, phone) and at the permission schemes.
    Next: the screen reader lines on the current candidate.
 2. Deployment: `deploy/compose` (ADR-25 step 1) runs the back end, the runtime, PostgreSQL and Redis, with Caddy and
    Keycloak as optional profiles. `odt.sh first-admin` creates the first tenant and global administrator (one-off
