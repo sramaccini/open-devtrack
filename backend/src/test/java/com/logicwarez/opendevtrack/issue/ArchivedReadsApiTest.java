@@ -389,10 +389,12 @@ class ArchivedReadsApiTest {
                 .andExpect(jsonPath("$.children.length()").value(2))
                 .andExpect(jsonPath("$.children[0].archived").value(false))
                 .andExpect(jsonPath("$.children[1].archived").value(true));
-        // Beside the status of the linked issue and of the archived subtask, not of the other one.
+        // Beside the parent, the status of the linked issue and that of the archived subtask, not of the other one.
         for (String format : List.of("docx", "odt")) {
+            assertThat(document("ODT-2", format, "en")).contains("ODT-1 Sign in (Archived)");
             assertThat(document("ODT-2", format, "en").split("To do \\(Archived\\)", -1)).hasSize(3);
-            assertThat(document("ODT-2", format, "it").split(" \\(Archiviata\\)", -1)).hasSize(3);
+            assertThat(document("ODT-2", format, "it")).contains("ODT-1 Sign in (Archiviata)");
+            assertThat(document("ODT-2", format, "it").split(" \\(Archiviata\\)", -1)).hasSize(4);
         }
 
         archived("ODT-2");

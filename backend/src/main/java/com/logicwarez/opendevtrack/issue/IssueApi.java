@@ -32,11 +32,15 @@ final class IssueApi {
     record LabelRow(String name) {
     }
 
+    /**
+     * An issue; {@code restoreParentFirst} on an archived subtask whose parent is archived too, also a parent that the
+     * user does not see: it is restored after it (ADR-39).
+     */
     record IssueView(String key, String project, long number, String type, String summary, String description,
                      String status, String statusLabel, String priority, String assignee, String reporter, LocalDate dueOn,
                      LocalDate startOn, String reviewer, List<String> labels, Map<String, Object> custom, Instant createdAt, Instant updatedAt, long version, boolean watching,
-                     boolean flagged, boolean archived, Instant archivedAt, String archivedBy, long votes, boolean voted,
-                     ParentView parent, String parentKey,
+                     boolean flagged, boolean archived, Instant archivedAt, String archivedBy,
+                     boolean restoreParentFirst, long votes, boolean voted, ParentView parent, String parentKey,
                      String originalEstimate, Integer originalEstimateMinutes, String remainingEstimate,
                      Integer remainingEstimateMinutes, String timeSpent, int timeSpentMinutes, String team,
                      String securityLevel, LayoutView layout, @JsonProperty("_perm") Map<String, Boolean> perm) {

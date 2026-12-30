@@ -826,6 +826,7 @@
   "issues.archived_by": "Archived by {who} on {when}.",
   "issues.archived_read_only": "It is read-only until it is restored.",
   "issues.restore_parent_first": "Restore {key} first: this subtask was archived with it, or is under it.",
+  "issues.restore_above_first": "The issue above has to be restored first: this subtask was archived with it, or is under it.",
   "issues.restore": "Restore",
   "issues.restore_refused": "The issue is no longer archived, or its parent is: the page now shows the latest state",
   "issues.restored_toast": "{key} restored",

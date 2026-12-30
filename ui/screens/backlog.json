@@ -305,6 +305,7 @@
             },
             {
               "field": "parent",
+              "textField": "parentLabel",
               "label": "{{ t('agile.epic', 'Epic') }}",
               "sortable": false,
               "filter": "text"

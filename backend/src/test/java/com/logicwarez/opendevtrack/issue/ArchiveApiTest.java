@@ -736,6 +736,43 @@ class ArchiveApiTest {
     }
 
     @Test
+    void aSubtaskOfAParentThatTheUserDoesNotSeeWaitsForItWithoutItsKey() throws Exception {
+        member("luisa", "admin");
+        subtask("ODT-1", "Form");
+        mvc.perform(as(patch("/api/issues/ODT-2"), mario)
+                        .content("{\"assignee\":\"luisa\",\"version\":" + version("ODT-2") + "}"))
+                .andExpect(status().isOk());
+        // The assignee sees the subtask, not the story above it, which has no assignee (ADR-34).
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                        .content("{\"name\":\"Few\",\"members\":\"user:mario\\nassignee\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(patch("/api/issues/ODT-1"), mario)
+                        .content("{\"securityLevel\":\"Few\",\"version\":" + version("ODT-1") + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(get("/api/issues/ODT-1"), luisa)).andExpect(status().isNotFound());
+        mvc.perform(as(get("/api/issues/ODT-2"), luisa)).andExpect(jsonPath("$.restoreParentFirst").value(false));
+        mvc.perform(archive("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+
+        mvc.perform(as(get("/api/issues/ODT-2"), luisa)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.parent").doesNotExist())
+                .andExpect(jsonPath("$.parentKey").doesNotExist())
+                .andExpect(jsonPath("$.restoreParentFirst").value(true))
+                .andExpect(jsonPath("$._perm.restore").value(false));
+        String sent = "{\"version\":" + version("ODT-2") + "}";
+        mvc.perform(as(post("/api/issues/ODT-2/restore"), luisa).content(sent)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("The subtask is restored after its parent: restore the parent first"));
+        // Who sees the parent is told which one it is.
+        mvc.perform(as(get("/api/issues/ODT-2"), mario)).andExpect(jsonPath("$.parent.key").value("ODT-1"))
+                .andExpect(jsonPath("$.restoreParentFirst").value(true));
+        mvc.perform(as(post("/api/issues/ODT-2/restore"), mario).content(sent)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("The subtask is restored after its parent: restore ODT-1 first"));
+
+        mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+        mvc.perform(as(get("/api/issues/ODT-2"), luisa)).andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.restoreParentFirst").value(false));
+    }
+
+    @Test
     void anEpicIsArchivedAloneWithoutTakingItsChildren() throws Exception {
         issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
         issue("{\"type\":\"story\",\"summary\":\"Password\",\"parent\":\"ODT-2\"}");

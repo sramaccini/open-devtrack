@@ -252,9 +252,9 @@ it can be removed from the other, active issue, and a story can leave an archive
 
 **Subtasks and epics.** Archiving a story, task or bug archives its subtasks with it, and restoring it brings those
 back; a subtask archived on its own before stays archived. A subtask can also be archived alone: it leaves the list and
-the progress of its parent. It is not restored while its parent is archived: restore the parent. The children of an
-archived epic stay active and keep it as their parent, shown as «Archived». Deleting or moving an issue takes its
-archived subtasks too, which the confirm names.
+the progress of its parent. It is not restored while its parent is archived: restore the parent, whose key the notice
+says if you see it. The children of an archived epic stay active and keep it as their parent, shown as «Archived».
+Deleting or moving an issue takes its archived subtasks too, which the confirm names.
 
 **Sprints.** An archived issue leaves a planned sprint, and the active one unless it is done: a done one stays in the
 active sprint, out of sight, until the sprint is completed, and counts there. Completed sprints do not change. The
@@ -263,7 +263,8 @@ subtasks archived with it do the same.
 **Where it is, and where it is not.** The boards, the backlog, the list of the project, the panel of the epics, the
 choices of a parent or of an issue to link and the search box of the top bar never show an archived issue. The search
 finds it only when the query names it (`archived = true`, [Search](search.md#fields)). The links of other issues, the
-parent and the path of an issue under it, and the recent activity of the project still show it, marked «Archived».
+parent and the path of an issue under it, the column «Epic» of the backlog, the Word and OpenDocument exports of those
+issues and the recent activity of the project still show it, marked «Archived».
 
 **Find and restore.** «Archived issues», in «…» of the bar of a project, is there for every member: it opens the search
 with `project = WEB AND archived = true`. Open the issue and press «Restore», in the notice. It comes back with the

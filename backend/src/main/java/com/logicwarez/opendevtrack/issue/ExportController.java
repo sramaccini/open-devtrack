@@ -223,9 +223,10 @@ class ExportController {
         List<List<String>> rows = new ArrayList<>();
         rows.add(List.of(text("field.project"), project.key() + " · " + project.name()));
         rows.add(List.of(text("field.type"), text("type." + i.type().value(), i.type().value())));
-        rows.add(List.of(text("field.status"), status(statuses.status(project.id(), i.status()), i.archived())));
+        rows.add(List.of(text("field.status"), marked(statuses.status(project.id(), i.status()), i.archived())));
         if (parent != null) {
-            rows.add(List.of(text("field.parent"), parent.get("key") + " " + parent.get("summary")));
+            rows.add(List.of(text("field.parent"), marked(parent.get("key") + " " + parent.get("summary"),
+                    (Boolean) parent.get("archived"))));
         }
         rows.add(List.of(text("field.priority"), text("priority." + i.priority().value(), i.priority().value())));
         rows.add(List.of(text("field.assignee"), orNone(i.assignee())));
@@ -260,14 +261,14 @@ class ExportController {
                     linked.stream().map(l -> List.of(
                             (String) l.get("label"),
                             l.get("key") + " " + l.get("summary"),
-                            status((String) l.get("statusLabel"), (Boolean) l.get("archived")))).toList()));
+                            marked((String) l.get("statusLabel"), (Boolean) l.get("archived")))).toList()));
         }
         if (!children.isEmpty()) {
             blocks.add(new Heading(1, text(i.type() == IssueType.EPIC ? "children.epic" : "children")));
             blocks.add(new Table(List.of(text("link.issue"), text("field.type"), text("field.status")),
                     children.stream().map(c -> List.of(c.get("key") + " " + c.get("summary"),
                             text("type." + c.get("type"), (String) c.get("type")),
-                            status((String) c.get("statusLabel"), (Boolean) c.get("archived")))).toList()));
+                            marked((String) c.get("statusLabel"), (Boolean) c.get("archived")))).toList()));
         }
         List<Map<String, Object>> attachments = parts.getOrDefault("attachments", List.of());
         if (!attachments.isEmpty()) {
@@ -329,8 +330,8 @@ class ExportController {
         return rows;
     }
 
-    /** The text of a status in a document, which says beside it that the issue is archived (ADR-39). */
-    private String status(String label, boolean archived) {
+    /** The status or the name of an issue in a document, which says beside it that the issue is archived (ADR-39). */
+    private String marked(String label, boolean archived) {
         return archived ? label + " (" + text("archived") + ")" : label;
     }
 

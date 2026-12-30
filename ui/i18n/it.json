@@ -826,6 +826,7 @@
   "issues.archived_by": "Archiviata da {who} il {when}.",
   "issues.archived_read_only": "La issue è di sola lettura finché non viene ripristinata.",
   "issues.restore_parent_first": "Ripristina prima {key}: questa sottoattività è stata archiviata con lei, o si trova sotto di lei.",
+  "issues.restore_above_first": "Prima va ripristinata la issue padre: questa sottoattività è stata archiviata con lei, o si trova sotto di lei.",
   "issues.restore": "Ripristina",
   "issues.restore_refused": "La issue non è più archiviata, oppure lo è la sua issue padre: la pagina mostra ora lo stato aggiornato",
   "issues.restored_toast": "{key} ripristinata",

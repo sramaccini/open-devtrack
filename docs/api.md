@@ -168,7 +168,8 @@ project has `archived`: whether its issue is archived now.
 `GET /api/issues/{key}/export?format=json` has the code in `status` and the text in `statusLabel`, for the issue, its
 parent, its children and its links, each with the names of its own project; the history has the codes. It has `archived`
 for the issue, its parent, its children and its links, and `archivedAt` and `archivedBy` for the issue. `schema` is still
-1. The documents (`docx`, `odt`) have only the texts, with «Archived» beside the status of what is archived.
+1. The documents (`docx`, `odt`) have only the texts, with «Archived» beside the status of what is archived and beside an
+archived parent.
 
 - In a change, `name` left out changes nothing and an empty one removes it.
 - The name of a status is of the project: every workflow with that status shows it, and a status removed and added again
@@ -191,12 +192,15 @@ for the issue, its parent, its children and its links, and `archivedAt` and `arc
   `progress`, `done`, `total` and `keys`, and names them in `archivedKeys` (empty when there are none); an archived issue
   lists all its children. The epics of a project leave archived epics and issues out.
 - `POST /api/search` runs an ODQL query (ADR-16) and pages: `page` from 0, `size` up to 100 (25 by default), with
-  `total` in the answer. Each row has `parent`, the key of its parent, `statusLabel`, the text to show for its status
+  `total` in the answer. Each row has `parent`, the key of its parent, `parentLabel`, the same key as a list shows it,
+  with «Archived» beside it when the parent is archived and the user sees it, `statusLabel`, the text to show for its status
   with the name given by its project, `category`, the category of the status, `archived`, whether the issue is archived,
   and `_perm` with `plan`, `rank` and `edit`, all `false` on an archived issue. Filters, groups and sorting take the code
   of the status. With `activeOnly: true` the answer has no archived issue, in its rows, groups, totals and values,
   whatever the query says: it is what a list of the issues people work on sends.
-- An issue has `archived`, and `archivedAt` and `archivedBy` when it is archived. A query that does not name the field
+- An issue has `archived`, and `archivedAt` and `archivedBy` when it is archived. `restoreParentFirst` is true on an
+  archived subtask whose parent is archived too, also a parent that the user does not see: neither the issue nor the
+  **409** of its restore names that one. A query that does not name the field
   `archived` finds only issues that are not archived; `archived = true` finds the archived ones, and
   `archived IN (true, false)` all of them ([the guide](guide/search.md#fields)).
 - In a query a status is its code or one of its names, in quotes when it has spaces: `status = "In review"`, ignoring

@@ -709,6 +709,52 @@ class SearchApiTest {
                         "in_progress", "in_progress")));
     }
 
+    @Test
+    void theRowsSayThatTheirParentIsArchived() throws Exception {
+        issue(mario, "ODT", "{\"summary\":\"Sign in\",\"type\":\"epic\"}");
+        issue(mario, "ODT", "{\"summary\":\"Payments\",\"type\":\"epic\"}");
+        issue(mario, "ODT", "{\"summary\":\"Password\",\"type\":\"story\",\"parent\":\"ODT-4\"}");
+        issue(mario, "ODT", "{\"summary\":\"Card\",\"type\":\"story\",\"parent\":\"ODT-5\"}");
+        await(() -> docs() == 9);
+        labels(mario, "en", null, "ODT-4", "ODT-5");
+        archive("ODT-4");
+        labels(mario, "en", null, "ODT-4 (Archived)", "ODT-5");
+        labels(mario, "it", null, "ODT-4 (Archiviata)", "ODT-5");
+        labels(luisa, "en", null, "ODT-4 (Archived)", "ODT-5");
+        // The key alone in the field of the filters and of the groups, and to who does not see the parent (ADR-34).
+        assertThat(keys(mario, "parent = ODT-4")).containsExactly("ODT-6");
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
+        restore("ODT-4");
+        int version = JsonPath.read(mvc.perform(as(get("/api/issues/ODT-4"), mario)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+        mvc.perform(as(patch("/api/issues/ODT-4"), mario)
+                .content("{\"securityLevel\":\"Staff\",\"version\":" + version + "}")).andExpect(status().isOk());
+        await(() -> jdbc.queryForObject("SELECT security_level_id IS NOT NULL FROM odt_search.issue_doc"
+                + " WHERE tenant_id = 'ALPHA' AND issue_key = 'ODT-4'", Boolean.class));
+        archive("ODT-4");
+        labels(luisa, "en", null, "ODT-4", "ODT-5");
+        labels(mario, "en", null, "ODT-4 (Archived)", "ODT-5");
+    }
+
+    /** What the backlog shows for the parent of ODT-1, ODT-6 and ODT-7, whose keys are the same in every language. */
+    private void labels(SessionAuthentication who, String language, String... expected) throws Exception {
+        String body = mvc.perform(as(post("/api/search"), who).header("Accept-Language", language).content(
+                        "{\"query\":\"key IN (ODT-1, ODT-6, ODT-7) ORDER BY key\",\"activeOnly\":true}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(body, "$.items[*].parentLabel")).containsExactly(expected);
+        assertThat(JsonPath.<List<String>>read(body, "$.items[*].parent")).containsExactly(null, "ODT-4", "ODT-5");
+    }
+
+    private void restore(String key) throws Exception {
+        int version = JsonPath.read(mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+        mvc.perform(as(post("/api/issues/" + key + "/restore"), mario).content("{\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+        await(() -> !jdbc.queryForObject("SELECT archived FROM odt_search.issue_doc WHERE tenant_id = 'ALPHA'"
+                + " AND issue_key = ?", Boolean.class, key));
+    }
+
     /** How many times the statuses and their names are read while the request runs. */
     private List<Long> reads(MockHttpServletRequestBuilder request) throws Exception {
         // The listeners of the changes made before read the statuses too, on other threads.

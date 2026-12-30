@@ -42,14 +42,16 @@ class IssueArchiver {
     private final CurrentUser user;
     private final IssueRepository issues;
     private final ArchivedIssues archived;
+    private final Issues finder;
     private final ApplicationEventPublisher events;
 
     IssueArchiver(ProjectAccess access, CurrentUser user, IssueRepository issues, ArchivedIssues archived,
-                  ApplicationEventPublisher events) {
+                  Issues finder, ApplicationEventPublisher events) {
         this.access = access;
         this.user = user;
         this.issues = issues;
         this.archived = archived;
+        this.finder = finder;
         this.events = events;
     }
 
@@ -105,8 +107,11 @@ class IssueArchiver {
             return Problems.conflict("The issue is not archived");
         }
         if (above != null && locked.contains(above)) {
+            // Its key only to who sees it: a level may let in the assignee of the subtask, and not that of the parent.
+            IssueEntity parent = issues.findById(above).orElseThrow();
             return Problems.conflict("The subtask is restored after its parent: restore "
-                    + IssueController.key(project, issues.findById(above).orElseThrow()) + " first");
+                    + (finder.visible(project.id(), parent) ? IssueController.key(project, parent) : "the parent")
+                    + " first");
         }
         if (stale(request, issue)) {
             return Problems.changedMeanwhile();

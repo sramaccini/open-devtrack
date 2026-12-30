@@ -639,6 +639,29 @@ const restoreButton = (page) => node(page, 'btn-restore').locator('button');
 /** The notice of an archived issue as drawn: its node stays on the page of an active one, with nothing in it. */
 const drawnNotice = (page) => node(page, 'issue-archived').locator('.ant-alert');
 
+/** Everything the page reads again after an archive or a restore, also a refused one: its paths under the issue. */
+const READ_AGAIN = ['', '/activity', '/attachments', '/children', '/links', '/plan', '/transitions', '/watchers', '/workflow',
+  '/worklogs'];
+
+/** The paths under the issue, of those above, that are read from now on. */
+function readAgain(page, issue) {
+  const paths = new Set();
+  const under = `/api/issues/${issue}`;
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    const path = pathname.slice(under.length);
+    if (request.method() === 'GET' && pathname.startsWith(under) && READ_AGAIN.includes(path)) {
+      paths.add(path);
+    }
+  });
+  return async () => {
+    for (let i = 0; i < 25 && paths.size < READ_AGAIN.length; i += 1) {
+      await page.waitForTimeout(200);
+    }
+    return [...paths].sort();
+  };
+}
+
 /** What an archived issue has not, and an active one has. */
 const writable = async (page) => ({
   'the box for a comment': await node(page, 'comment-thread').locator('textarea, [contenteditable="true"]').count() > 0,
@@ -2329,6 +2352,46 @@ const scenarios = [
     },
   },
   {
+    name: 'archive-backlog',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const gone = await add(api, key, 'An epic to archive', { type: 'epic' });
+      const stays = await add(api, key, 'An epic that stays', { type: 'epic' });
+      const child = await add(api, key, 'Of the archived epic', { parent: gone });
+      const other = await add(api, key, 'Of the other epic', { parent: stays });
+      const alone = await add(api, key, 'Without an epic');
+      await indexed(page, api, `project = ${key}`, 5);
+      /** What the column «Epic» of the backlog shows for each of the three issues. */
+      const epics = async () => {
+        await page.goto(`${front}/projects/backlog?key=${key}`);
+        await page.waitForLoadState('networkidle');
+        const table = node(page, 'backlog-issues');
+        // Its rows are in groups, closed at first
+        await table.locator('button.toggle[aria-expanded="false"]').first().click({ timeout: TIMEOUT });
+        const shown = [];
+        for (const issue of [child, other, alone]) {
+          const row = table.locator('tbody tr').filter({ has: page.getByText(issue, { exact: true }) });
+          await row.waitFor({ timeout: TIMEOUT });
+          const cells = (await row.locator('td').allInnerTexts()).map((text) => text.trim());
+          shown.push(cells.find((text) => text.startsWith(gone) || text.startsWith(stays)) ?? '');
+        }
+        const headers = (await table.locator('thead th').allInnerTexts()).map((text) => text.trim());
+        return { header: headers.some((text) => text.startsWith(texts['agile.epic'])), shown };
+      };
+      const problems = same('before', await epics(), { header: true, shown: [gone, stays, ''] });
+      await command(api, gone, 'archive');
+      await indexed(page, api, `project = ${key}`, 4);
+      problems.push(...same('archived', await epics(),
+        { header: true, shown: [say('issues.named_archived', { name: gone }), stays, ''] }));
+      await command(api, gone, 'restore');
+      await indexed(page, api, `project = ${key}`, 5);
+      problems.push(...same('restored', await epics(), { header: true, shown: [gone, stays, ''] }));
+      return verdict('the epic of an issue in the backlog', problems,
+        'an archived one is marked in its column, until it is restored; another one is its key alone');
+    },
+  },
+  {
     name: 'archive-lists',
     group: 'archive',
     async run(page, _, { api }) {
@@ -2386,15 +2449,77 @@ const scenarios = [
       await must(api, 'PATCH', `/api/issues/${issue}`, { summary: 'Changed while the page was open', version });
       const asked = await question(page, texts['issues.archive']);
       const answered = exchange(page, 'POST', `/api/issues/${issue}/archive`);
+      const read = readAgain(page, issue);
       await reply(asked.asking, true);
       const problems = same('the answer', (await answered).status(), 412);
       await page.getByText(CHANGED).first().waitFor({ timeout: TIMEOUT });
       await page.getByText('Changed while the page was open').first().waitFor({ timeout: TIMEOUT });
+      problems.push(...same('read again', await read(), READ_AGAIN));
       await page.waitForLoadState('networkidle');
       problems.push(...same('the notice', await drawnNotice(page).count(), 0),
         ...same('in the API', (await issueNow(api, issue)).archived, false));
       return verdict('an archive from a page out of date', problems,
         'the page says that someone else changed the issue, shows it and archives nothing');
+    },
+  },
+  {
+    name: 'archive-conflict',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const issue = await add(api, key, 'Archived by someone else meanwhile');
+      await open(page, issue, key);
+      await page.waitForLoadState('networkidle');
+      const asked = await question(page, texts['issues.archive']);
+      await command(api, issue, 'archive');
+      let answered = exchange(page, 'POST', `/api/issues/${issue}/archive`);
+      let read = readAgain(page, issue);
+      await reply(asked.asking, true);
+      const problems = same('the answer to Archive', (await answered).status(), 409);
+      await page.getByText(texts['issues.already_archived']).first().waitFor({ timeout: TIMEOUT });
+      problems.push(...same('read again after Archive', await read(), READ_AGAIN));
+      await restoreButton(page).waitFor({ timeout: TIMEOUT });
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('after Archive', await writable(page),
+        { 'the box for a comment': false, 'the «+» menu': false, 'fields that open': false }));
+
+      await command(api, issue, 'restore');
+      answered = exchange(page, 'POST', `/api/issues/${issue}/restore`);
+      read = readAgain(page, issue);
+      await restoreButton(page).click({ timeout: TIMEOUT });
+      problems.push(...same('the answer to Restore', (await answered).status(), 409));
+      await page.getByText(texts['issues.restore_refused']).first().waitFor({ timeout: TIMEOUT });
+      problems.push(...same('read again after Restore', await read(), READ_AGAIN));
+      await drawnNotice(page).waitFor({ state: 'detached', timeout: TIMEOUT });
+      return verdict('an archive and a restore that someone else did first', problems,
+        'the page says so and reads everything again, as after its own');
+    },
+  },
+  {
+    name: 'archive-hidden-parent',
+    group: 'archive',
+    async run(page, _, { api, other }) {
+      const key = await archiveProject(api);
+      await must(api, 'POST', `/api/projects/${key}/members`, { username: 'anna.bianchi', role: 'admin' });
+      const story = await add(api, key, 'The parent that few see', { type: 'story' });
+      const subtask = await add(api, key, 'The step of the user',
+        { type: 'subtask', parent: story, assignee: args.user });
+      // The assignee sees the subtask, not the story above it, which has no assignee
+      await must(api, 'POST', `/api/projects/${key}/security-levels`,
+        { name: 'Few', members: 'user:anna.bianchi\nassignee' });
+      const { version } = await issueNow(other, story);
+      await must(other, 'PATCH', `/api/issues/${story}`, { securityLevel: 'Few', version });
+      await command(other, story, 'archive');
+      await open(page, subtask, key);
+      const text = await noticeText(page);
+      const problems = same('the notice of the subtask', text,
+        await expectedNotice(page, api, subtask, 'anna.bianchi', texts['issues.restore_above_first']));
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('the key of the parent in the notice', text.includes(story), false),
+        ...same('the parent for this user', (await api('GET', `/api/issues/${story}`)).status, 404),
+        ...same('its buttons Restore', await restoreButton(page).count(), 0));
+      return verdict('a subtask whose archived parent the user does not see', problems,
+        'its notice says that the issue above comes first, without its key, and has no button');
     },
   },
   {

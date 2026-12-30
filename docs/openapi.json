@@ -10143,6 +10143,9 @@
           "reporter" : {
             "type" : "string"
           },
+          "restoreParentFirst" : {
+            "type" : "boolean"
+          },
           "reviewer" : {
             "type" : "string"
           },

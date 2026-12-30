@@ -340,7 +340,7 @@
               "id": "issue-archived-text",
               "type": "alert",
               "kind": "info",
-              "text": "{{ has(data.issue) && data.issue.archived ? t('issues.archived_by', 'Archived by {who} on {when}.', dyn({'who': data.issue.archivedBy, 'when': dyn(fmtDate(data.issue.archivedAt))})) + ' ' + (data.issue.type == 'subtask' && data.issue.parent != null && data.issue.parent.archived ? t('issues.restore_parent_first', 'Restore {key} first: this subtask was archived with it, or is under it.', {'key': data.issue.parent.key}) : t('issues.archived_read_only', 'It is read-only until it is restored.')) : '' }}"
+              "text": "{{ has(data.issue) && data.issue.archived ? t('issues.archived_by', 'Archived by {who} on {when}.', dyn({'who': data.issue.archivedBy, 'when': dyn(fmtDate(data.issue.archivedAt))})) + ' ' + (data.issue.restoreParentFirst ? (data.issue.parent != null ? t('issues.restore_parent_first', 'Restore {key} first: this subtask was archived with it, or is under it.', {'key': data.issue.parent.key}) : t('issues.restore_above_first', 'The issue above has to be restored first: this subtask was archived with it, or is under it.')) : t('issues.archived_read_only', 'It is read-only until it is restored.')) : '' }}"
             },
             {
               "id": "btn-restore",
@@ -363,6 +363,33 @@
                         },
                         {
                           "refresh": "issue"
+                        },
+                        {
+                          "refresh": "activity"
+                        },
+                        {
+                          "refresh": "children"
+                        },
+                        {
+                          "refresh": "plan"
+                        },
+                        {
+                          "refresh": "transitions"
+                        },
+                        {
+                          "refresh": "workflow"
+                        },
+                        {
+                          "refresh": "watchers"
+                        },
+                        {
+                          "refresh": "links"
+                        },
+                        {
+                          "refresh": "attachments"
+                        },
+                        {
+                          "refresh": "worklogs"
                         }
                       ],
                       "else": [
@@ -374,6 +401,33 @@
                             },
                             {
                               "refresh": "issue"
+                            },
+                            {
+                              "refresh": "activity"
+                            },
+                            {
+                              "refresh": "children"
+                            },
+                            {
+                              "refresh": "plan"
+                            },
+                            {
+                              "refresh": "transitions"
+                            },
+                            {
+                              "refresh": "workflow"
+                            },
+                            {
+                              "refresh": "watchers"
+                            },
+                            {
+                              "refresh": "links"
+                            },
+                            {
+                              "refresh": "attachments"
+                            },
+                            {
+                              "refresh": "worklogs"
                             }
                           ],
                           "else": [
@@ -2296,6 +2350,33 @@
                                     },
                                     {
                                       "refresh": "issue"
+                                    },
+                                    {
+                                      "refresh": "activity"
+                                    },
+                                    {
+                                      "refresh": "children"
+                                    },
+                                    {
+                                      "refresh": "plan"
+                                    },
+                                    {
+                                      "refresh": "transitions"
+                                    },
+                                    {
+                                      "refresh": "workflow"
+                                    },
+                                    {
+                                      "refresh": "watchers"
+                                    },
+                                    {
+                                      "refresh": "links"
+                                    },
+                                    {
+                                      "refresh": "attachments"
+                                    },
+                                    {
+                                      "refresh": "worklogs"
                                     }
                                   ],
                                   "else": [
@@ -2307,6 +2388,33 @@
                                         },
                                         {
                                           "refresh": "issue"
+                                        },
+                                        {
+                                          "refresh": "activity"
+                                        },
+                                        {
+                                          "refresh": "children"
+                                        },
+                                        {
+                                          "refresh": "plan"
+                                        },
+                                        {
+                                          "refresh": "transitions"
+                                        },
+                                        {
+                                          "refresh": "workflow"
+                                        },
+                                        {
+                                          "refresh": "watchers"
+                                        },
+                                        {
+                                          "refresh": "links"
+                                        },
+                                        {
+                                          "refresh": "attachments"
+                                        },
+                                        {
+                                          "refresh": "worklogs"
                                         }
                                       ],
                                       "else": [

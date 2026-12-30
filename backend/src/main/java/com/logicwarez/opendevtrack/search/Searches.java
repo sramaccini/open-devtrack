@@ -384,7 +384,9 @@ class Searches {
         Map<UUID, String> teamNames = teams.names(records.stream().map(r -> r.get(TEAM_ID)).filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
         Labels labels = labels(records.stream().map(r -> r.get(PROJECT_ID)).collect(Collectors.toSet()));
-        List<Map<String, Object>> items = records.stream().map(r -> row(r, today, columns, durations, perm, teamNames, labels))
+        Set<String> archivedParents = archivedParents(records, scope(visible, context.reach()));
+        List<Map<String, Object>> items = records.stream()
+                .map(r -> row(r, today, columns, durations, perm, teamNames, labels, archivedParents))
                 .toList();
         return Map.of("items", items, "total", total);
     }
@@ -545,9 +547,27 @@ class Searches {
         return perm;
     }
 
-    private static Map<String, Object> row(Record r, LocalDate today, Columns columns, Durations durations,
-                                           Map<String, Map<String, Boolean>> perm, Map<UUID, String> teamNames,
-                                           Labels labels) {
+    /**
+     * The archived ones among the parents of the rows of a page (ADR-39), by their key, with one query for all of them
+     * and none when no row has a parent. Only those the user sees: of another a row tells its key, as before, and no
+     * more.
+     */
+    private Set<String> archivedParents(List<Record> records, Condition scope) {
+        Set<String> parents = records.stream().map(r -> r.get(PARENT_KEY)).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return parents.isEmpty() ? Set.of() : sql.select(ISSUE_KEY).from(DOC)
+                .where(scope.and(ISSUE_KEY.in(parents)).and(ARCHIVED)).fetchSet(ISSUE_KEY);
+    }
+
+    /** The parent as a list shows it: its key, with «Archived» in the language of the request when it is. */
+    private String parentLabel(String key, Set<String> archivedParents) {
+        return key == null || !archivedParents.contains(key) ? key
+                : texts.getMessage("parent.archived", new Object[] {key}, LocaleContextHolder.getLocale());
+    }
+
+    private Map<String, Object> row(Record r, LocalDate today, Columns columns, Durations durations,
+                                    Map<String, Map<String, Boolean>> perm, Map<UUID, String> teamNames,
+                                    Labels labels, Set<String> archivedParents) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("key", r.get(ISSUE_KEY));
         row.put("project", r.get(PROJECT_KEY));
@@ -562,6 +582,7 @@ class Searches {
         row.put("summary", r.get(SUMMARY));
         // The key of its parent (ADR-28): the epic of a story, task or bug, the issue of a subtask.
         row.put("parent", r.get(PARENT_KEY));
+        row.put("parentLabel", parentLabel(r.get(PARENT_KEY), archivedParents));
         // «impediment» while flagged, else null, as in the cards of the boards: the highlight of the tables. The index
         // holds Jira's «Impediment» for ODQL.
         row.put("flag", r.get(FLAGGED) == null ? null : "impediment");

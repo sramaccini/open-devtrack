@@ -164,7 +164,8 @@ else the code. The `changes` of the two activity feeds (`issue-detail`, `project
 An archived issue (ADR-39) is named with a word wherever another screen shows it. The subtasks (or child work items) and
 the linked work items of `issue-detail` have a column `archived` (badge, `valueKey` `values.issue_archived`), shown only
 when one of their rows needs it (`visibleIf` with `exists`); the breadcrumb of an archived parent, the label of the field
-`parentKey` and the items of the recent activity of `project-summary` say it too. The two activity feeds take the name of
+`parentKey`, the column Epic of `backlog` (`textField` `parentLabel`, from the back end; sorting and filters stay on
+`parent`) and the items of the recent activity of `project-summary` say it too. The two activity feeds take the name of
 the field `archived` of the history from `values.issue_field.archived`, and its values from the back end. The confirmation
 of a delete names the archived children that go with the issue (`archivedKeys` of `issues/children`).
 
@@ -173,8 +174,9 @@ that applies (not done; its subtasks, or the child work items that stay; the spr
 then calls `issues/archive` with the `version` of the page. The page of an archived issue (`data.issue.archived`) starts with
 the notice `issue-archived`, an `alert` with who archived it (`archivedBy`) and the day (`archivedAt`, `fmtDate`) beside
 «Restore» (`data.issue._perm.restore`, `issues/restore`), the one command there with its word. A subtask of an archived
-parent (`data.issue.parent.archived`) is told to restore the parent first. The other commands follow `_perm` of the issue
-and of the rows, so the two calls refresh links, attachments and work logs too; «Add watcher…» reads `_perm.watchers`.
+parent (`data.issue.restoreParentFirst`) is told to restore the parent first, without its key when the user does not see
+it (`data.issue.parent` is null). The other commands follow `_perm` of the issue and of the rows, so the two calls refresh
+links, attachments and work logs too, also when they are refused (409, 412); «Add watcher…» reads `_perm.watchers`.
 
 ## Templates and fields by type
 
