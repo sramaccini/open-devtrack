@@ -17,10 +17,12 @@ import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogChanged;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogDeleted;
 import com.logicwarez.opendevtrack.collaboration.WorkLogEvents.WorkLogged;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.reporting.Tables.Member;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
@@ -57,7 +59,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and of the active sprint; a job writes the snapshot of every project each night, so a day with no event has its row.
  * Writers of one issue, and of the snapshots of one project, take turns on advisory locks. Next to each total, the
  * part of it that comes from the issues of each security level (ADR-34), which a report takes away for a user outside
- * that level. The work logs by day and the issues of each sprint, for the time reports (ADR-36).
+ * that level. The work logs by day and the issues of each sprint, for the time reports (ADR-36). An archived issue
+ * (ADR-39) keeps its rows, for what happened; the snapshot of the day of its project leaves it out.
  */
 @Component
 class ReportModel {
@@ -93,6 +96,16 @@ class ReportModel {
 
     @ApplicationModuleListener
     void on(IssuePlanned event) {
+        issue(event.issueId(), event.projectId());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueArchived event) {
+        issue(event.issueId(), event.projectId());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueRestored event) {
         issue(event.issueId(), event.projectId());
     }
 
@@ -141,7 +154,7 @@ class ReportModel {
                 .set(ResultPart.SECURITY_LEVEL_ID, level)
                 .set(ResultPart.COMMITTED_POINTS, points)
                 .execute());
-        members(event.sprintId(), event.issues());
+        members(event.sprintId(), event.projectId(), event.issues());
         snapshot(event.projectId());
     }
 
@@ -158,7 +171,7 @@ class ReportModel {
                 .set(Result.COMPLETED_AT, event.at().atOffset(ZoneOffset.UTC))
                 .where(Result.SPRINT_ID.eq(event.sprintId()))
                 .execute();
-        members(event.sprintId(), event.issues());
+        members(event.sprintId(), event.projectId(), event.issues());
         Map<UUID, UUID> levels = levels(event.issues());
         // For each level: the issues carried and done, the points carried and done.
         Map<UUID, int[]> parts = new HashMap<>();
@@ -222,13 +235,23 @@ class ReportModel {
                 .execute();
     }
 
-    /** The issues of a sprint, as the event of its start or of its completion gives them. */
-    private void members(UUID sprintId, List<SprintIssue> issues) {
-        sql.deleteFrom(Member.TABLE).where(Member.SPRINT_ID.eq(sprintId)).execute();
-        for (SprintIssue i : issues == null ? List.<SprintIssue>of() : issues) {
-            sql.insertInto(Member.TABLE).set(Member.SPRINT_ID, sprintId).set(Member.ISSUE_ID, i.issueId())
-                    .onConflictDoNothing().execute();
-        }
+    /**
+     * The issues of a sprint, as the event of its start or of its completion gives them. One the completion does not
+     * name stays too when it is archived now and still of the project: it left the sprint at the archive, and the time
+     * logged on it does not leave with it (ADR-39). The issue itself is asked, as the listeners of the archive may not
+     * have run yet.
+     */
+    private void members(UUID sprintId, UUID projectId, List<SprintIssue> of) {
+        List<UUID> named = of == null ? List.of() : of.stream().map(SprintIssue::issueId).toList();
+        List<UUID> gone = sql.select(Member.ISSUE_ID).from(Member.TABLE)
+                .where(Member.SPRINT_ID.eq(sprintId)).and(Member.ISSUE_ID.notIn(named))
+                .fetch(Member.ISSUE_ID).stream()
+                .filter(id -> issues.document(id)
+                        .filter(i -> i.archivedAt() != null && i.projectId().equals(projectId)).isEmpty())
+                .toList();
+        sql.deleteFrom(Member.TABLE).where(Member.SPRINT_ID.eq(sprintId)).and(Member.ISSUE_ID.in(gone)).execute();
+        named.forEach(id -> sql.insertInto(Member.TABLE).set(Member.SPRINT_ID, sprintId).set(Member.ISSUE_ID, id)
+                .onConflictDoNothing().execute());
     }
 
     /** Each night the snapshot of every project with issues, each in its own transaction. */
@@ -283,8 +306,10 @@ class ReportModel {
                     .set(State.REMAINING_ESTIMATE, issue.remainingEstimate())
                     .set(State.UPDATED_ON, day)
                     .set(State.DUE_ON, issue.dueOn())
+                    .set(State.ARCHIVED, issue.archivedAt() != null)
                     .execute();
-            sprint(issueId, issue.projectId(), plan.map(Planning.IssuePlan::sprintId).orElse(null));
+            sprint(issueId, issue.projectId(), plan.map(Planning.IssuePlan::sprintId).orElse(null),
+                    issue.archivedAt() != null);
         }
         snapshot(projectId);
     }
@@ -292,15 +317,18 @@ class ReportModel {
     /**
      * The issue in the active sprint of its project it is planned in, and out of any other: under the lock of the
      * project, as the events of the sprints write the same rows. The issues of a completed sprint stay as its
-     * completion left them; an issue moved out of an active sprint of another project leaves it at its completion.
+     * completion left them; an issue moved out of an active sprint of another project leaves it at its completion. An
+     * archived one is taken out of none (ADR-39): its time stays in the sprint it left at the archive.
      */
-    private void sprint(UUID issueId, UUID projectId, UUID planned) {
+    private void sprint(UUID issueId, UUID projectId, UUID planned, boolean archived) {
         lock("project:" + projectId);
-        Condition others = Member.SPRINT_ID.in(select(Result.SPRINT_ID).from(Result.TABLE)
-                .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNull()));
-        sql.deleteFrom(Member.TABLE).where(Member.ISSUE_ID.eq(issueId))
-                .and(planned == null ? others : others.and(Member.SPRINT_ID.ne(planned)))
-                .execute();
+        if (!archived) {
+            Condition others = Member.SPRINT_ID.in(select(Result.SPRINT_ID).from(Result.TABLE)
+                    .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNull()));
+            sql.deleteFrom(Member.TABLE).where(Member.ISSUE_ID.eq(issueId))
+                    .and(planned == null ? others : others.and(Member.SPRINT_ID.ne(planned)))
+                    .execute();
+        }
         if (planned != null
                 && sql.fetchExists(Result.TABLE, Result.SPRINT_ID.eq(planned).and(Result.COMPLETED_AT.isNull()))) {
             sql.insertInto(Member.TABLE).set(Member.SPRINT_ID, planned).set(Member.ISSUE_ID, issueId)
@@ -308,11 +336,14 @@ class ReportModel {
         }
     }
 
-    /** The snapshot of today of the project and of its active sprint, from the rows of the issues. */
+    /**
+     * The snapshot of today of the project and of its active sprint, from the rows of the issues. The project counts
+     * what there is, without the archived ones (ADR-39); the sprint counts those still in it, the done ones.
+     */
     void snapshot(UUID projectId) {
         lock("project:" + projectId);
         LocalDate today = today();
-        tally(projectId, null, State.PROJECT_ID.eq(projectId), today);
+        tally(projectId, null, State.PROJECT_ID.eq(projectId).and(State.ARCHIVED.isFalse()), today);
         sql.select(Result.SPRINT_ID).from(Result.TABLE)
                 .where(Result.PROJECT_ID.eq(projectId)).and(Result.COMPLETED_AT.isNull())
                 .fetchOptional(Result.SPRINT_ID)

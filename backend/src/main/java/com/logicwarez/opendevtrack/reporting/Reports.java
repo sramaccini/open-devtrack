@@ -145,12 +145,15 @@ class Reports {
         return Math.max((total == null ? 0 : total) - part, 0);
     }
 
-    /** Open, in progress, resolved in the last 30 days, the median days from start to resolution of those. */
+    /**
+     * Open, in progress, resolved in the last 30 days, the median days from start to resolution of those. Open and in
+     * progress are what there is, without the archived issues (ADR-39); the other two are what happened, with them.
+     */
     Map<String, Object> summary(UUID projectId, Seen seen) {
         LocalDate since = today().minusDays(DAYS - 1);
         Record counts = sql.select(
-                        count().filterWhere(State.CATEGORY.ne("done")),
-                        count().filterWhere(State.CATEGORY.eq("in_progress")),
+                        count().filterWhere(State.CATEGORY.ne("done").and(State.ARCHIVED.isFalse())),
+                        count().filterWhere(State.CATEGORY.eq("in_progress").and(State.ARCHIVED.isFalse())),
                         count().filterWhere(State.RESOLVED_ON.ge(since)))
                 .from(State.TABLE).where(State.PROJECT_ID.eq(projectId)).and(seen.issues()).fetchOne();
         Field<Integer> days = field("{0} - {1}", SQLDataType.INTEGER, State.RESOLVED_ON, State.STARTED_ON);
@@ -407,9 +410,13 @@ class Reports {
     /** The priorities from the highest, as Jira shows them. */
     private static final List<String> PRIORITIES = List.of("highest", "high", "medium", "low", "lowest");
 
-    /** The issues of the project the user sees, of one assignee when given (blank: nobody's). */
+    /**
+     * The issues of the project the user sees, of one assignee when given (blank: nobody's), for the Summary. It tells
+     * what there is now, so it leaves the archived ones out (ADR-39). The reports of what happened (velocity, burndown,
+     * flow, created and resolved, time) do not use it: they count archived issues, so that the past does not change.
+     */
     private Condition issuesOf(UUID projectId, Seen seen, String assignee) {
-        Condition where = State.PROJECT_ID.eq(projectId).and(seen.issues());
+        Condition where = State.PROJECT_ID.eq(projectId).and(State.ARCHIVED.isFalse()).and(seen.issues());
         if (assignee == null) {
             return where;
         }
