@@ -87,7 +87,9 @@ the recent activity of the Summary.
   the project have a name; simpler to explain, but a project cannot adapt the three it starts with, as it can in Jira.
 - **C. Names in ODQL.** Proposal: accepted, as point 9 says, since the name is all that a user sees. The cost: a filter
   typed with a name finds nothing after a rename. Alternative: codes only, and the suggestions translate; safer, but
-  `status = "In review"` would fail with no visible reason.
+  `status = "In review"` would fail with no visible reason. *Corrected on 30 December 2026:* a status that no visible
+  project has, by code or by name, is refused with its position, as ADR-20 (A.3) says; so after a rename a filter typed
+  with the old name says why it finds nothing.
 
 ## Consequences
 

@@ -766,7 +766,7 @@ final class OdqlCompiler {
             return text(c, STATUS, v -> v);
         }
         Set<String> codes = new LinkedHashSet<>();
-        words(c).forEach(w -> codes.addAll(codes(w)));
+        c.values().forEach(v -> codes.addAll(codes(c, v)));
         boolean without = c.op().equals("!=") || c.op().equals("notin");
         if (codes.size() == 1) {
             String code = codes.iterator().next();
@@ -775,12 +775,15 @@ final class OdqlCompiler {
         return without ? STATUS.notIn(codes) : STATUS.in(codes);
     }
 
-    /** The codes that a word of the query stands for: a code first, then the names. */
-    private Set<String> codes(String word) {
+    /**
+     * The codes that a word of the query stands for: a code first, then the names. A word that is neither is refused, as
+     * the name of a team or of a sprint is: the statuses of a project the user does not see are refused the same way.
+     */
+    private Set<String> codes(Clause c, Value v) {
         if (statuses == null) {
             statuses = context.statuses().get();
         }
-        String said = word.trim().toLowerCase(Locale.ROOT);
+        String said = word(c, v).trim().toLowerCase(Locale.ROOT);
         if (statuses.codes().contains(said)) {
             return Set.of(said);
         }
@@ -789,8 +792,10 @@ final class OdqlCompiler {
         if (statuses.codes().contains(written)) {
             codes.add(written);
         }
-        // Nothing is called so: a text that no issue has, and not an error, so the query finds nothing.
-        return codes.isEmpty() ? Set.of(written) : codes;
+        if (codes.isEmpty()) {
+            throw error(v.at(), "No status is called '" + v.text() + "'", null);
+        }
+        return codes;
     }
 
     private Integer integer(Value v) {

@@ -160,9 +160,11 @@ class OdqlTest {
         assertThat(sql("status = \"Sign off\"")).contains("\"status\" = 'sign_off'");
         assertThat(sql("status = \"sign off\"", with(() -> new Statuses(Set.of("sign_off", "legal"),
                 Map.of("sign off", Set.of("legal")))))).contains("\"status\" in ('legal', 'sign_off')");
-        // What nobody uses is not an error, and stays a bound text.
-        assertThat(sql("status = \"Nothing like it\"")).contains("\"status\" = 'nothing_like_it'");
-        assertThat(sql("status = \"x' OR 1=1 --\"")).contains("\"status\" = 'x''_or_1=1_--'");
+        // What nobody uses is refused, where it is written, also in a list or in what must not be.
+        assertThat(error("status = \"Nothing like it\"").getMessage()).isEqualTo("No status is called 'Nothing like it'");
+        assertThat(error("status IN (todo, in_reviw)").getMessage()).isEqualTo("No status is called 'in_reviw'");
+        assertThat(error("status IN (todo, in_reviw)").position()).isEqualTo(18);
+        assertThat(error("status != in_reviw").getMessage()).isEqualTo("No status is called 'in_reviw'");
         assertThat(error("status ~ review").getMessage()).isEqualTo("The operator ~ cannot be used with status");
     }
 
@@ -171,7 +173,7 @@ class OdqlTest {
         AtomicInteger asked = new AtomicInteger();
         Context context = with(() -> {
             asked.incrementAndGet();
-            return new Statuses(Set.of("todo"), Map.of());
+            return new Statuses(Set.of("todo", "done", "other"), Map.of());
         });
         sql("type = bug AND category = todo AND status IS NOT EMPTY ORDER BY status", context);
         assertThat(asked).hasValue(0);

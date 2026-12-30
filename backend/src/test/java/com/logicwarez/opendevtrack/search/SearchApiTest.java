@@ -42,7 +42,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
-import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -515,7 +514,8 @@ class SearchApiTest {
         assertThat(keys(mario, "status = \"In progress\"")).containsExactly("WEB-3");
         assertThat(keys(mario, "status = \"in corso\"")).containsExactly("WEB-3");
         assertThat(keys(mario, "status = doing")).containsExactly("WEB-3");
-        assertThat(keys(mario, "status = nothing_like_it")).isEmpty();
+        mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"status = nothing_like_it\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -523,14 +523,13 @@ class SearchApiTest {
         namedStatuses();
         // ODT-1 is in in_review, which WEB calls «Waiting for an answer»: who sees WEB finds it so, luisa does not.
         assertThat(keys(mario, "status = \"Waiting for an answer\" ORDER BY key")).containsExactly("ODT-1", "WEB-2");
-        assertThat(keys(luisa, "status = \"Waiting for an answer\"")).isEmpty();
-        assertThat(keys(luisa, "status != \"Waiting for an answer\" ORDER BY key")).containsExactly("ODT-1", "ODT-2", "ODT-3");
         assertThat(keys(luisa, "status = \"In review\"")).containsExactly("ODT-1");
         // The answer to the check is the one of a word that nobody uses.
         for (String word : List.of("Waiting for an answer", "Doing", "qa", "Nobody calls it so")) {
             mvc.perform(as(get("/api/search/check").param("q", "status = \"" + word + "\""), luisa))
                     .andExpect(status().isOk())
-                    .andExpect(content().json("{\"valid\":true}", JsonCompareMode.STRICT));
+                    .andExpect(jsonPath("$.valid").value(false))
+                    .andExpect(jsonPath("$.params.reason").value("No status is called '" + word + "'"));
         }
         mvc.perform(as(get("/api/search/words").param("q", "status = ").param("word", ""), luisa).header("Accept-Language", "en"))
                 .andExpect(jsonPath("$[*].insert").value(contains("todo ", "in_progress ", "done ", "in_review ")))

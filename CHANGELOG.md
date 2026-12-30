@@ -12,6 +12,9 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Two changes of a plan at the same moment** no longer end in an error: story points saved while the sprint of the
   issue is completed or removed, or while the issue moves to a sprint, alone or with others.
+- **A status that does not exist is refused in the search**, as a team or a sprint is, where it found nothing without a
+  reason: a wrong word, a status that was removed, or an old name. A saved filter or the filter of a board that names one
+  now says so; to mend it, write the code or the new name ([docs/guide/search.md](docs/guide/search.md)).
 
 ## [1.0.0-rc.26] - 2026-12-29
 

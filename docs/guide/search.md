@@ -113,12 +113,12 @@ A status is found by any of these, in any case:
 
 A name in more than one word goes in quotes. A name can stand for several codes, when two projects use it for two
 different statuses: `=` and `IN` find the issues in any of them, `!=` and `NOT IN` those in none. When a word is both
-the code of a status and the name of another one, it is the code. A status that does not exist finds nothing, without
-an error.
+the code of a status and the name of another one, it is the code. A status that no project you see has is an error, as
+it is for a team or a sprint: also in a saved filter or in the filter of a board, when the status was removed.
 
 The suggestions show the names, each with its code beside it, and write the code. So a query made with them, saved as a
-filter, still finds the same issues when an admin changes the name. One typed with the name finds nothing by it after
-the change: for a filter to keep, use the code. A code that your projects call by different names is suggested once,
+filter, still finds the same issues when an admin changes the name. One typed with the name is refused after the
+change, since no status is called so any more: for a filter to keep, use the code. A code that your projects call by different names is suggested once,
 under one of them; the others come up as you type them.
 
 A name becomes its codes for the whole query, not project by project. If WEB calls `qa` «In review» and MOB calls
