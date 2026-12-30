@@ -9,6 +9,8 @@
 #   e2e/authz/run.sh drafts  the browser scenarios of the unsaved edits of the issue page (e2e/a11y/drafts.mjs, signed in
 #                            as mario.rossi); it only reports unless given --strict, as check does.
 #                            Takes its options after the command, for example: drafts --only draft-details --strict
+#   e2e/authz/run.sh samples add the sample projects of stack/samples.sh, as the local stack and the demo do, and look at
+#                            their statuses; check does it too
 #   e2e/authz/run.sh zap     the ZAP baseline scan, signed in (ADR-23; Docker pulls the image of ZAP)
 #   e2e/authz/run.sh down    stop the back end and remove the containers
 #
@@ -83,7 +85,8 @@ up() {
 
   log "back end (start, log in .work/backend.log)"
   set -a; . "$work/.env"; set +a
-  # The browser scenarios of check make in a few minutes the requests of many people: over the 600 a minute of a session
+  # ODT_SESSION_RATE_LIMIT: the browser scenarios of check make in a few minutes the requests of many people, over the
+  # 600 a minute that a session may make by default
   DB_URL="jdbc:postgresql://localhost:$DB_PORT/opendevtrack" DB_USER=opendevtrack DB_PASSWORD="$DB_PASSWORD" \
   REDIS_PORT="$REDIS_PORT" IAM_CLIENT_SECRET="$BFF_CLIENT_SECRET" ODT_SECRET_KEY="$ODT_SECRET_KEY" ODT_BEARER_CLIENTS=opendevtrack-tools,opendevtrack-ci \
   IAM_ISSUER_URI="http://localhost:$KEYCLOAK_PORT/realms/opendevtrack" FRONTEND_URL="$front" PORT="$APP_PORT" \
@@ -231,6 +234,8 @@ check() {
     echo "ok   the login page has the theme, the meter and the logo of brand/"; else
     echo "FAIL the login page does not have the theme of OpenDevTrack"; failed=1; fi
 
+  samples || failed=1
+
   log "Accessibility: axe-core on the main screens, project $key (ADR-23, e2e/a11y)"
   # A11Y_CHANNEL=msedge (or chrome) uses a browser of the machine instead of the Chromium of Playwright.
   (cd "$root/e2e/a11y" && npm ci --silent --no-audit --no-fund --registry=https://registry.npmjs.org \
@@ -240,10 +245,29 @@ check() {
   log "Issue page: unsaved text, changes of someone else, the side panel, the names of statuses (e2e/a11y/drafts.mjs)"
   drafts --strict || failed=1
   log "Issue page: the same in Italian, for what depends on the language"
-  drafts --strict --only conflict,axe,panel,names --locale it-IT || failed=1
+  drafts --strict --only conflict,points-version,axe,panel,names,members --locale it-IT || failed=1
 
   [ "$failed" = 0 ] && log "all checks passed" || { log "some checks failed"; return 1; }
 }
+
+# The sample projects as the local stack and the public demo add them: every request accepted, and the names of the
+# statuses read back. In a subshell, since samples.sh has a login of its own.
+samples() (
+  set -a; . "$work/.env"; set +a
+  SAMPLES_PASSWORD="$DEV_USER_PASSWORD"
+  . "$root/stack/samples.sh"
+  log "The sample projects (stack/samples.sh) and the names of their statuses"
+  seed
+  local expected issue name wrong=0
+  for expected in "WEB-2=In progress" "WEB-3=To do" "WEB-4=In review" "WEB-5=Ready to publish" "WEB-9=On hold" "WEB-10=Done" \
+      "MOB-1=In development" "MOB-2=In testing"; do
+    issue="${expected%%=*}"
+    name="$(api mario.rossi GET "/api/issues/$issue" | field statusLabel)"
+    if [ "$name" = "${expected#*=}" ]; then echo "ok   $issue is «$name»"; else
+      echo "FAIL $issue is «$name», not «${expected#*=}»"; wrong=1; fi
+  done
+  return "$wrong"
+)
 
 # The scenarios of the unsaved edits (e2e/a11y/drafts.mjs), run in a browser against the stack that up started, with the
 # credentials of .work/.env as check does. The options after the command go to the script. A11Y_CHANNEL as in check.
@@ -297,7 +321,8 @@ case "${1:-}" in
   up) up ;;
   check) check ;;
   drafts) shift; drafts "$@" ;;
+  samples) samples ;;
   zap) zap ;;
   down) down ;;
-  *) echo "usage: $0 up | check | drafts [options] | zap | down" >&2; exit 2 ;;
+  *) echo "usage: $0 up | check | drafts [options] | samples | zap | down" >&2; exit 2 ;;
 esac

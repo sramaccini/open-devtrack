@@ -98,9 +98,11 @@ the issue.
 Each field, or box, saves only itself, and shows the issue again as saved. What you typed and did not save stays while the
 rest of the page changes: you can open more fields and save each with its own ✓, vote, log work or change the status. A
 field you opened and did not change closes when you open another. Leaving or reloading the page drops what is not saved.
+So does a session that ended: the first save after that opens the login page, and the text typed is lost. Copy a long text
+before you save it if you left the page open for hours.
 
-If someone else changes the field you are typing in, a notice under it shows the value saved now, as soon as the page
-reads the issue again. «Keep mine» keeps your text, which you can then save over that value; «Use theirs» drops it. Until
+If someone else, an automation rule or you in another tab change the field you are typing in, a notice under it shows the
+value saved now, as soon as the page reads the issue again. «Keep mine» keeps your text, which you can then save over that value; «Use theirs» drops it. Until
 you choose, the field cannot be saved. If they changed other fields and the page had not read them yet, saving says so and
 shows the latest values: your text is still there, save it again.
 

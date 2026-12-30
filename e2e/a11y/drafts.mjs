@@ -105,9 +105,14 @@ const WINDOW = '.ant-modal';
 
 /**
  * A menu, a list or a window has finished opening. Before that it is still growing: a click on it can miss the button, and
- * what is under it can be seen. A page behind the others may draw one frame a second, so the time it takes is not known.
+ * what is under it can be seen. A page behind the others may draw one frame a second, so the time it takes is not known,
+ * and in Edge the classes of the animation can stay on the element after its end: only the animation itself says it.
  */
-const still = (page, what) => page.locator(`${what}:not([class*="-enter"]):not([class*="-leave"])`).first().waitFor({ timeout: TIMEOUT });
+async function still(page, what) {
+  await page.locator(what).first().waitFor({ timeout: TIMEOUT });
+  await page.waitForFunction((selector) => document.querySelector(selector)?.getAnimations()
+    .every((one) => one.playState === 'finished'), what, { timeout: TIMEOUT });
+}
 
 /** The menu closed before is gone: opened again while it closes, a menu is taken away together with the old one. */
 const menuGone = (page) => page.locator(MENU).waitFor({ state: 'detached', timeout: TIMEOUT });
@@ -902,6 +907,86 @@ const scenarios = [
       ], 'no notice, the save goes through, both changes are saved');
     },
   },
+  // The same user in another tab of the same session
+  {
+    name: 'conflict-tabs',
+    group: 'conflict',
+    async run(page, issue, { api }) {
+      const tab = await page.context().newPage();
+      try {
+        await open(page, issue);
+        const description = field(page, 'description');
+        await type(description, TYPED);
+        await open(tab, issue);
+        const there = field(tab, 'description');
+        const empty = await shown(there);
+        await type(there, OTHER);
+        await act(tab, issue, () => there.save.click({ timeout: TIMEOUT }));
+        const text = await shown(description);
+        await act(page, issue, () => vote(page));
+        await description.notice.waitFor({ timeout: TIMEOUT });
+        const now = (await api('GET', `/api/issues/${issue}`)).json.description;
+        const after = await shown(description);
+        return verdict('the same issue in two tabs', [
+          ...(empty === null ? [] : [`the other tab opened with ${quote(empty)} in the editor`]),
+          ...(text === TYPED && after === TYPED ? [] : [`the text typed is now ${quote(text)}, then ${quote(after)}`]),
+          ...(now === OTHER ? [] : [`saved now: ${JSON.stringify(now)}`]),
+        ], 'each tab keeps its own text, and the first one shows what the other saved');
+      } finally {
+        await tab.close();
+      }
+    },
+  },
+  // An automation rule changes the field being typed, because someone else changed another one
+  {
+    name: 'conflict-rule',
+    group: 'conflict',
+    async run(page, issue, { api, other }) {
+      const rule = await must(api, 'POST', `/api/projects/${project}/rules`, { name: `Rule ${issue}`, enabled: true,
+        trigger: 'issue.changed', fields: ['priority'], condition: `issue.key == "${issue}"`, actions: 'set custom.customer By a rule' });
+      try {
+        await open(page, issue);
+        const customer = field(page, 'custom.customer');
+        await type(customer, 'Initech');
+        await otherSaves(other, issue, { priority: 'highest' });
+        let now;
+        for (let i = 0; i < 50 && now !== 'By a rule'; i += 1) {
+          now = (await must(api, 'GET', `/api/issues/${issue}`)).custom.customer;
+          await page.waitForTimeout(200);
+        }
+        if (now !== 'By a rule') {
+          throw new Error(`the rule did not run: the customer is ${JSON.stringify(now)}`);
+        }
+        await act(page, issue, () => vote(page));
+        await customer.notice.waitFor({ timeout: TIMEOUT });
+        const notice = await customer.notice.innerText();
+        const text = await shown(customer);
+        return verdict('an automation rule changed the field being typed', [
+          ...(notice.includes('By a rule') ? [] : [`the notice reads ${JSON.stringify(notice)}`]),
+          ...(text === 'Initech' ? [] : [`the text typed is now ${quote(text)}`]),
+        ], 'the text stays, the notice shows the value of the rule');
+      } finally {
+        await api('DELETE', `/api/projects/${project}/rules/${rule.id}`);
+      }
+    },
+  },
+  // The session ends with a text not saved: the text cannot be kept, as the guide says, and nothing else is saved
+  {
+    name: 'conflict-session',
+    group: 'conflict',
+    viewport: { width: 1280, height: 800, scale: 1 },
+    async run(page, issue, { api }) {
+      await open(page, issue);
+      const description = field(page, 'description');
+      await type(description, TYPED);
+      await page.context().clearCookies();
+      await description.save.click({ timeout: TIMEOUT });
+      await page.locator('#kc-login').waitFor({ timeout: TIMEOUT });
+      const now = (await must(api, 'GET', `/api/issues/${issue}`)).description;
+      return verdict('the session ended before the save', now === SAVED ? [] : [`saved now: ${JSON.stringify(now)}`],
+        'the login page opens, the description is the one saved before');
+    },
+  },
   {
     name: 'conflict-refused',
     group: 'conflict',
@@ -1235,6 +1320,55 @@ const scenarios = [
     return axe(page, 'the notice open in a panel that scrolls');
   }),
 
+  // A project of someone else: its settings and its workflow say who sees them, and show nothing that failed (#124)
+  {
+    name: 'members-only',
+    group: 'members',
+    async run(page, _, { api, other }) {
+      const key = `M${Date.now().toString(36).toUpperCase().slice(-7)}`;
+      await must(api, 'POST', '/api/projects', { key, name: `Members ${key}` });
+      await must(api, 'POST', `/api/projects/${key}/members`, { username: 'anna.bianchi', role: 'admin' });
+      await must(other, 'DELETE', `/api/projects/${key}/members/${args.user}`);
+      const workflow = (await must(other, 'GET', `/api/projects/${key}/workflows`))[0].id;
+      const problems = [];
+      const tabs = async (expected, how) => {
+        const all = await page.getByRole('tab').allInnerTexts();
+        for (const tab of ['agile.boards', 'projects.workflows', 'projects.fields', 'projects.layouts', 'projects.security_levels']) {
+          if (all.some((one) => one.trim() === texts[tab]) !== expected) {
+            problems.push(`${how}: the tab ${texts[tab]} is ${expected ? 'missing' : 'there'}`);
+          }
+        }
+      };
+      const says = async (text) => {
+        await page.getByText(text).first().waitFor({ timeout: TIMEOUT });
+        const failed = await page.locator('main .ant-alert-error').allInnerTexts();
+        if (failed.length) {
+          problems.push(`the page shows ${JSON.stringify(failed)}`);
+        }
+      };
+      await page.goto(`${front}/projects/project-detail?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      await says(texts['projects.members_only']);
+      await tabs(false, 'not a member');
+      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
+      await page.waitForLoadState('networkidle');
+      await says(texts['projects.members_only_workflow']);
+      if (await node(page, 'status-table').locator('table').count()) {
+        problems.push('the table of the statuses is there');
+      }
+      // A member sees them, without the text
+      await page.goto(`${front}/projects/project-detail?key=${project}`);
+      await page.waitForLoadState('networkidle');
+      await page.getByRole('tab', { name: texts['agile.boards'], exact: true }).waitFor({ timeout: TIMEOUT });
+      await tabs(true, 'a member');
+      if (await page.getByText(texts['projects.members_only']).count()) {
+        problems.push('a member reads that they are not one');
+      }
+      return verdict('a project seen by who is not a member', problems,
+        'the settings and the workflow say that only the members see them, a member has every tab');
+    },
+  },
+
   // The names in the workflow editor (JIRA-03): what the page sends, what the tables show, what the issue shows
   {
     name: 'names-editor',
@@ -1288,6 +1422,8 @@ const scenarios = [
       }
       await read;
       await page.waitForLoadState('networkidle');
+
+      // The name of a transition is cleared in the same way
       dialog = await editRow(page, 'workflow-table', 'test');
       await input(dialog, 'name').fill('');
       const unnamed = await submit(page, dialog, 'common.save', 'PUT', `${path}/transitions/test`, 200);
@@ -1329,55 +1465,6 @@ const scenarios = [
 
   // The names on the issue page: the menu of the status button, the workflow window and its graph
   {
-  // A project of someone else: its settings and its workflow say who sees them, and show nothing that failed (#124)
-  {
-    name: 'members-only',
-    group: 'members',
-    async run(page, _, { api, other }) {
-      const key = `M${Date.now().toString(36).toUpperCase().slice(-7)}`;
-      await must(api, 'POST', '/api/projects', { key, name: `Members ${key}` });
-      await must(api, 'POST', `/api/projects/${key}/members`, { username: 'anna.bianchi', role: 'admin' });
-      await must(other, 'DELETE', `/api/projects/${key}/members/${args.user}`);
-      const workflow = (await must(other, 'GET', `/api/projects/${key}/workflows`))[0].id;
-      const problems = [];
-      const tabs = async (expected, how) => {
-        const all = await page.getByRole('tab').allInnerTexts();
-        for (const tab of ['agile.boards', 'projects.workflows', 'projects.fields', 'projects.layouts', 'projects.security_levels']) {
-          if (all.some((one) => one.trim() === texts[tab]) !== expected) {
-            problems.push(`${how}: the tab ${texts[tab]} is ${expected ? 'missing' : 'there'}`);
-          }
-        }
-      };
-      const says = async (text) => {
-        await page.getByText(text).first().waitFor({ timeout: TIMEOUT });
-        const failed = await page.locator('main .ant-alert-error').allInnerTexts();
-        if (failed.length) {
-          problems.push(`the page shows ${JSON.stringify(failed)}`);
-        }
-      };
-      await page.goto(`${front}/projects/project-detail?key=${key}`);
-      await page.waitForLoadState('networkidle');
-      await says(texts['projects.members_only']);
-      await tabs(false, 'not a member');
-      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
-      await page.waitForLoadState('networkidle');
-      await says(texts['projects.members_only_workflow']);
-      if (await node(page, 'status-table').locator('table').count()) {
-        problems.push('the table of the statuses is there');
-      }
-      // A member sees them, without the text
-      await page.goto(`${front}/projects/project-detail?key=${project}`);
-      await page.waitForLoadState('networkidle');
-      await page.getByRole('tab', { name: texts['agile.boards'], exact: true }).waitFor({ timeout: TIMEOUT });
-      await tabs(true, 'a member');
-      if (await page.getByText(texts['projects.members_only']).count()) {
-        problems.push('a member reads that they are not one');
-      }
-      return verdict('a project seen by who is not a member', problems,
-        'the settings and the workflow say that only the members see them, a member has every tab');
-    },
-  },
-
     name: 'names-button',
     group: 'names',
     async run(page, _, { api }) {
@@ -1422,8 +1509,6 @@ const scenarios = [
       await changeTransition(api, path, 'review', { name: 'Ask for review', from: 'todo', to: 'in_review' });
       const issue = await openNew(page, api, key);
       const [todo, inProgress, done] = ['todo', 'in_progress', 'done'].map((code) => builtIn('status', code));
-
-      // The name of a transition is cleared in the same way
       const nodes = [todo, inProgress, done, 'In review'].sort();
       const edges = [...['start', 'finish', 'reopen'].map((code) => builtIn('transition', code)), 'Take over', 'Ask for review'].sort();
       const current = (status) => texts['issues.current_status'].replace('{status}', status);
@@ -1706,9 +1791,7 @@ const scenarios = [
       await page.waitForLoadState('networkidle');
       const filter = async (table, column) => {
         await node(page, table).getByRole('button', { name: NOTICE.filter.replace('{label}', texts[column]) }).click({ timeout: TIMEOUT });
-        // Its animation is over: in Edge the classes that still() looks at can stay on the menu after that
-        await page.waitForFunction((menu) => document.querySelector(menu)?.getAnimations().every((one) => one.playState === 'finished'),
-          MENU, { timeout: TIMEOUT });
+        await still(page, MENU);
         return page.locator('.filter-panel');
       };
       await (await filter('my-issues', 'issues.summary')).locator('input').fill(key);
