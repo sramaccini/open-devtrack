@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.issue;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues.Lock;
 import com.logicwarez.opendevtrack.issue.IssueApi.EpicAnswer;
 import com.logicwarez.opendevtrack.issue.IssueApi.EpicRequest;
 import com.logicwarez.opendevtrack.issue.IssueApi.EpicRow;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.stream.IntStream;
@@ -67,10 +69,13 @@ class EpicController {
     private final IssueEditor editor;
     private final ApplicationEventPublisher events;
     private final Issues finder;
+    private final ArchivedIssues archived;
 
     EpicController(IssueRepository issues, Projects projects, ProjectAccess access, CurrentUser user,
-                   Workflows workflows, IssueEditor editor, ApplicationEventPublisher events, Issues finder) {
+                   Workflows workflows, IssueEditor editor, ApplicationEventPublisher events, Issues finder,
+                   ArchivedIssues archived) {
         this.finder = finder;
+        this.archived = archived;
         this.issues = issues;
         this.projects = projects;
         this.access = access;
@@ -82,7 +87,7 @@ class EpicController {
 
     /**
      * The epics of the project not done, in the order of their numbers, whose key or summary has {@code q}; with
-     * {@code done} and {@code total} of their issues.
+     * {@code done} and {@code total} of their issues. Archived epics and issues are left out (ADR-39).
      */
     @ApiDoc(value = "The epics of a project that are not done, with the progress of their issues",
             answer = EpicRow.class, list = true, project = "odt.issue.browse")
@@ -101,7 +106,8 @@ class EpicController {
         String word = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         List<EpicRow> rows = new ArrayList<>();
         java.util.function.Predicate<IssueEntity> visible = finder.visibleIn(project.get().id());
-        for (IssueEntity epic : issues.findByProjectIdOrderByNumber(project.get().id(), Limit.of(MAX_EPICS * 10))) {
+        for (IssueEntity epic : issues.findByProjectIdAndArchivedAtIsNullOrderByNumber(project.get().id(),
+                Limit.of(MAX_EPICS * 10))) {
             String epicKey = IssueController.key(project.get(), epic);
             String category = categories.getOrDefault(epic.status(), "todo");
             if (epic.type() != IssueType.EPIC || !visible.test(epic) || "done".equals(category)
@@ -109,7 +115,8 @@ class EpicController {
                     || epic.summary().toLowerCase(Locale.ROOT).contains(word))) {
                 continue;
             }
-            List<IssueEntity> children = issues.findByParentIdOrderByNumber(epic.id());
+            List<IssueEntity> children = issues.findByParentIdOrderByNumber(epic.id()).stream()
+                    .filter(c -> !c.archived()).toList();
             int done = (int) children.stream()
                     .filter(c -> "done".equals(categories.getOrDefault(c.status(), "todo"))).count();
             rows.add(new EpicRow(epicKey, epic.summary(), epicKey + " " + epic.summary(), epic.status(),
@@ -146,9 +153,7 @@ class EpicController {
         }
         String asked = request.epic() == null ? "" : request.epic();
         Instant now = Instant.now();
-        List<IssueEntity> changed = new ArrayList<>();
-        List<FieldChange> changes = new ArrayList<>();
-        List<UUID> ids = new ArrayList<>();
+        List<IssueEntity> named = new ArrayList<>();
         for (String issueKey : new LinkedHashSet<>(request.issues())) {
             Optional<IssueEntity> issue = inProject(project, issueKey);
             if (issue.isEmpty()) {
@@ -157,6 +162,26 @@ class EpicController {
             IssueEntity i = issue.get();
             if (i.type().level() != 0) {
                 return Problems.badRequest(IssueController.key(project, i) + ": only a story, task or bug goes in an epic");
+            }
+            named.add(i);
+        }
+        // The issues and the epic in one call, before the first change (ADR-39).
+        Optional<UUID> epic = editor.askedParent(project, asked);
+        List<UUID> rows = new ArrayList<>(named.stream().map(IssueEntity::id).toList());
+        epic.ifPresent(rows::add);
+        Set<UUID> readOnly = archived.among(Lock.CHANGE, rows);
+        for (IssueEntity i : named) {
+            if (readOnly.contains(i.id())) {
+                return Problems.conflict(IssueController.key(project, i) + " is archived: restore it first");
+            }
+        }
+        List<IssueEntity> changed = new ArrayList<>();
+        List<FieldChange> changes = new ArrayList<>();
+        List<UUID> ids = new ArrayList<>();
+        for (IssueEntity i : named) {
+            // Read again once its row is locked, also for the epic it has now.
+            if (!archived.reread(i) || !i.projectId().equals(project.id())) {
+                return Problems.changedMeanwhile();
             }
             Parent before = editor.parentOf(project, i);
             Parent after;
@@ -170,6 +195,10 @@ class EpicController {
                 changes.add(new FieldChange("parent", before.key(), after.key()));
                 ids.add(after.id());
             }
+        }
+        // An archived epic takes no new issue; one that has it already is not a new tie.
+        if (epic.filter(readOnly::contains).filter(ids::contains).isPresent()) {
+            return Problems.conflict(asked.strip().toUpperCase(Locale.ROOT) + " is archived: restore it first");
         }
         // In one order everywhere: the rows of the issues and of the search are locked one by one
         List<Integer> order = IntStream.range(0, changed.size()).boxed()

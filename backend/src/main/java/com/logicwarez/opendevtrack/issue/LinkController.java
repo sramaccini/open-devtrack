@@ -6,6 +6,7 @@ package com.logicwarez.opendevtrack.issue;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues.Lock;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.Issues.Found;
@@ -61,6 +62,7 @@ class LinkController {
     private static final String NOT_FOUND = "Issue not found";
     private static final String NOT_A_MEMBER = "Only the members of the project see its issues";
     private static final String NOT_AN_EDITOR = "Only a developer or an admin of the project links issues";
+    private static final String LINKED_ARCHIVED = "The linked issue is archived: restore it first";
 
     private final IssueRepository issues;
     private final IssueLinkRepository links;
@@ -71,10 +73,12 @@ class LinkController {
     private final ApplicationEventPublisher events;
     private final LinkTypes types;
     private final Workflows workflows;
+    private final ArchivedIssues archived;
 
     LinkController(IssueRepository issues, IssueLinkRepository links, Issues finder, Projects projects,
                    ProjectAccess access, CurrentUser user, ApplicationEventPublisher events, LinkTypes types,
-                   Workflows workflows) {
+                   Workflows workflows, ArchivedIssues archived) {
+        this.archived = archived;
         this.issues = issues;
         this.links = links;
         this.finder = finder;
@@ -89,10 +93,12 @@ class LinkController {
     /**
      * A link as one of its issues reads it: the relation, its type and end ({@code outward} at the {@code from} end),
      * what it reads ({@code label}), and the issue at the other end, with the text to show for its status in its own
-     * project ({@code statusLabel}, ADR-38) and the category of that status.
+     * project ({@code statusLabel}, ADR-38) and the category of that status; {@code archived} says that the issue at
+     * the other end is (ADR-39).
      */
     record LinkView(UUID id, String relation, String type, boolean outward, String label, String key, String project, String summary, String status,
-                    String statusLabel, String category, @JsonProperty("_perm") Map<String, Boolean> perm) {
+                    String statusLabel, String category, boolean archived,
+                    @JsonProperty("_perm") Map<String, Boolean> perm) {
     }
 
     record LinkRequest(String relation, String issue) {
@@ -126,7 +132,8 @@ class LinkController {
         Labels labels = workflows.labels(visible.keySet(), LocaleContextHolder.getLocale());
         Map<UUID, Map<String, String>> categories = new HashMap<>();
         visible.keySet().forEach(p -> categories.put(p, categories(p)));
-        boolean edit = permissions.contains("odt.issue.edit");
+        // Removing a link is a change of this issue: the other end does not count (ADR-39).
+        boolean edit = permissions.contains("odt.issue.edit") && !found.get().issue().archived();
         return ResponseEntity.ok(all.stream()
                 .filter(l -> others.containsKey(l.other(id)) && byCode.containsKey(l.type()))
                 .filter(l -> visible.containsKey(others.get(l.other(id)).projectId()))
@@ -189,6 +196,14 @@ class LinkController {
         if (issue.id().equals(other.id())) {
             return Problems.badRequest("An issue is not linked to itself");
         }
+        // No new link reaches an archived issue (ADR-39): both ends are locked and checked in one call.
+        Set<UUID> readOnly = archived.among(Lock.BESIDE, List.of(issue.id(), other.id()));
+        if (readOnly.contains(issue.id())) {
+            return ArchivedIssues.refusal();
+        }
+        if (readOnly.contains(other.id())) {
+            return Problems.conflict(LINKED_ARCHIVED);
+        }
         LinkTypeEntity type = relation.get().type();
         UUID from = relation.get().outward() ? issue.id() : other.id();
         UUID to = relation.get().outward() ? other.id() : issue.id();
@@ -228,6 +243,10 @@ class LinkController {
         if (!permissions(found.get().project()).contains("odt.issue.edit")) {
             return Problems.forbidden(NOT_AN_EDITOR);
         }
+        Optional<ResponseEntity<?>> refused = archived.refuse(Lock.BESIDE, issue.id());
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         Optional<LinkTypeEntity> type = types.find(issue.tenantId(), link.get().type());
         links.delete(link.get());
         Instant now = Instant.now();
@@ -246,7 +265,7 @@ class LinkController {
         return new LinkView(link.id(), LinkTypes.relation(type, outward), type.code(), outward, types.label(type, outward),
                 key(project, other), project.key(), other.summary(), other.status(),
                 labels.status(other.projectId(), other.status()), categories.getOrDefault(other.status(), "todo"),
-                Map.of("delete", delete));
+                other.archived(), Map.of("delete", delete));
     }
 
     /** The category of each status of the project, by code. */

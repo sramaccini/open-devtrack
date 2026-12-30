@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.TreeSet;
@@ -157,6 +158,20 @@ class IssueEditor {
                 .orElse(Parent.NONE);
     }
 
+    /** The issue of the project that a request names as parent; empty without a key or when there is none. */
+    Optional<UUID> askedParent(ProjectRef project, String asked) {
+        return asked == null ? Optional.empty()
+                : inProject(project, asked.strip().toUpperCase(Locale.ROOT)).map(IssueEntity::id);
+    }
+
+    /**
+     * The same when it is a new tie (ADR-39): not the parent the issue has ({@code null} for a new one), which a form
+     * sends again with every save, also when it is archived.
+     */
+    Optional<UUID> newParent(ProjectRef project, IssueEntity issue, String asked) {
+        return askedParent(project, asked).filter(id -> issue == null || !id.equals(issue.parentId()));
+    }
+
     /**
      * The parent an issue of this type would have (ADR-28): the one asked ({@code null} keeps {@code before}, an empty
      * key removes it), checked. An issue that changes level without a parent asked loses the one it had, as a subtask
@@ -202,10 +217,10 @@ class IssueEditor {
     }
 
     /** The issue with this key in the project, also by a key it had before it moved here (ADR-27). */
-    private java.util.Optional<IssueEntity> inProject(ProjectRef project, String key) {
+    private Optional<IssueEntity> inProject(ProjectRef project, String key) {
         Matcher m = MovedKeys.ISSUE_KEY.matcher(key);
         if (!m.matches()) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         long number = Long.parseLong(m.group(2));
         return projects.find(m.group(1)).flatMap(p -> issues.findByProjectIdAndNumber(p.id(), number)

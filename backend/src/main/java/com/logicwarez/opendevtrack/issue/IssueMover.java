@@ -71,11 +71,13 @@ class IssueMover {
     private final ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
 
     private final IssueLevels levels;
+    private final ArchivedIssues archived;
 
     IssueMover(Projects projects, ProjectAccess access, CurrentUser user, Workflows workflows, CustomFields customFields,
                IssueEditor editor, IssueRepository issues, MovedKeys moved, ApplicationEventPublisher events,
-               IssueLevels levels) {
+               IssueLevels levels, ArchivedIssues archived) {
         this.levels = levels;
+        this.archived = archived;
         this.projects = projects;
         this.access = access;
         this.user = user;
@@ -114,6 +116,14 @@ class IssueMover {
         }
         if (!there.contains("odt.issue.create")) {
             return Problems.forbidden("Only a developer or an admin of the target project creates issues there");
+        }
+        // Its row and those of its subtasks, before these are read; an archived issue is not moved (ADR-39), and its
+        // archived subtasks go with it.
+        if (archived.withChildren(issue.id()).contains(issue.id())) {
+            return ArchivedIssues.refusal();
+        }
+        if (!archived.reread(issue)) {
+            return Problems.notFound("Issue not found");
         }
         boolean dryRun = Boolean.TRUE.equals(request.dryRun());
         if (!dryRun && (request.version() == null || request.version() != issue.version())) {

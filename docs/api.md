@@ -78,7 +78,7 @@ Each operation of the definition lists what it needs:
   a project the user does not see answers 404.
 
 The answers carry `_perm`: what the user may do with that row or form (`{"edit": true, "delete": false}`), so a
-client need not compute the roles.
+client need not compute the roles. `_perm.watchers` of an issue says whether the user adds and removes other watchers.
 
 ## Writing: versions and 412
 
@@ -146,8 +146,9 @@ of the project the issue is in now, also for the changes made before it moved th
 name in the history.
 
 `GET /api/issues/{key}/export?format=json` has the code in `status` and the text in `statusLabel`, for the issue, its
-parent, its children and its links, each with the names of its own project; the history has the codes. `schema` is still
-1. The documents (`docx`, `odt`) have only the texts.
+parent, its children and its links, each with the names of its own project; the history has the codes. It has `archived`
+for the issue, its parent, its children and its links, and `archivedAt` and `archivedBy` for the issue. `schema` is still
+1. The documents (`docx`, `odt`) have only the texts, with «Archived» beside the status of what is archived.
 
 - In a change, `name` left out changes nothing and an empty one removes it.
 - The name of a status is of the project: every workflow with that status shows it, and a status removed and added again
@@ -164,6 +165,11 @@ parent, its children and its links, each with the names of its own project; the 
 
 - Lists are not paged unless they say so; each has a limit: the issues of a project at most 500 (newest first),
   the history of an issue at most its last 500 changes.
+- `GET /api/projects/{key}/issues` leaves archived issues out; with `archived=true` it lists only them.
+- The `parent` of an issue, each of its children and each of its links have `archived`: whether that issue is archived.
+  `GET /api/issues/{key}/children` leaves the archived children of an issue that is not archived out of `items`,
+  `progress`, `done`, `total` and `keys`, and names them in `archivedKeys` (empty when there are none); an archived issue
+  lists all its children. The epics of a project leave archived epics and issues out.
 - `POST /api/search` runs an ODQL query (ADR-16) and pages: `page` from 0, `size` up to 100 (25 by default), with
   `total` in the answer. Each row has `parent`, the key of its parent, `statusLabel`, the text to show for its status
   with the name given by its project, `category`, the category of the status, and `_perm` with `plan`, `rank` and `edit`.

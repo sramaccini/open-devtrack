@@ -12,8 +12,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 - **Archived issues in the API and in the search**: an issue has `archived`, and `archivedAt` and `archivedBy` when it
   is archived, and ODQL has the field `archived`: a query that does not name it finds only issues that are not archived
-  ([docs/guide/search.md](docs/guide/search.md)). There is no command yet to archive one, so a search and a saved filter
-  find what they found before.
+  ([docs/guide/search.md](docs/guide/search.md)). The parent, the children and the links of an issue have `archived`
+  too; the list of the issues of a project takes `archived` and leaves archived issues out without it; the children of an
+  issue answer `archivedKeys`; `_perm` of an issue has `watchers`; the JSON export has `archived`, `archivedAt` and
+  `archivedBy` ([docs/api.md](docs/api.md)). There is no command yet to archive one, so a search, a list and a saved
+  filter find what they found before.
 
 ## [1.0.0-rc.27] - 2026-12-30
 

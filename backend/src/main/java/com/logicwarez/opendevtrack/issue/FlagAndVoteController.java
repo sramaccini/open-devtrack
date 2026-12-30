@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.issue;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues.Lock;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.Issues.Found;
@@ -50,9 +51,12 @@ class FlagAndVoteController {
     private final CurrentUser user;
     private final ApplicationEventPublisher events;
     private final Workflows workflows;
+    private final ArchivedIssues archived;
 
     FlagAndVoteController(Issues finder, IssueRepository issues, VoteRepository votes, ProjectAccess access,
-                          CurrentUser user, ApplicationEventPublisher events, Workflows workflows) {
+                          CurrentUser user, ApplicationEventPublisher events, Workflows workflows,
+                          ArchivedIssues archived) {
+        this.archived = archived;
         this.finder = finder;
         this.issues = issues;
         this.votes = votes;
@@ -146,6 +150,18 @@ class FlagAndVoteController {
             return Problems.forbidden("Only a developer or an admin of the project flags an issue");
         }
         IssueEntity issue = found.get().issue();
+        // Before the answer that nothing changes: an archived issue refuses the request itself (ADR-39).
+        Optional<ResponseEntity<?>> refused = archived.refuse(Lock.CHANGE, issue.id());
+        if (refused.isPresent()) {
+            return refused.get();
+        }
+        if (!archived.reread(issue)) {
+            return Problems.notFound(NOT_FOUND);
+        }
+        // Moved while this waited: what the user may do was asked for the project it left.
+        if (!issue.projectId().equals(found.get().project().id())) {
+            return Problems.changedMeanwhile();
+        }
         if (issue.flagged() == flagged) {
             return ResponseEntity.noContent().build();
         }
@@ -158,9 +174,13 @@ class FlagAndVoteController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Why the user cannot vote, or change the vote, for the issue: its reporter, or the issue is done. */
+    /** Why the user cannot vote, or change the vote, for the issue: archived, its reporter, or the issue is done. */
     private Optional<ResponseEntity<?>> refused(Found found) {
         IssueEntity issue = found.issue();
+        Optional<ResponseEntity<?>> readOnly = archived.refuse(Lock.BESIDE, issue.id());
+        if (readOnly.isPresent()) {
+            return readOnly;
+        }
         if (user.username().equals(issue.reporter())) {
             return Optional.of(Problems.conflict("The reporter does not vote for the issue"));
         }

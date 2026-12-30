@@ -157,6 +157,7 @@ class ExportController {
         row.put("type", i.type().value());
         row.put("status", i.status());
         row.put("statusLabel", statuses.status(project.id(), i.status()));
+        row.put("archived", i.archived());
         return row;
     }
 
@@ -184,6 +185,9 @@ class ExportController {
         fields.put("labels", i.labels());
         fields.put("parent", parent);
         fields.put("flagged", i.flagged());
+        fields.put("archived", i.archived());
+        fields.put("archivedAt", i.archivedAt());
+        fields.put("archivedBy", i.archivedBy());
         fields.put("description", i.description());
         fields.put("createdAt", i.createdAt());
         fields.put("updatedAt", i.updatedAt());
@@ -219,7 +223,7 @@ class ExportController {
         List<List<String>> rows = new ArrayList<>();
         rows.add(List.of(text("field.project"), project.key() + " · " + project.name()));
         rows.add(List.of(text("field.type"), text("type." + i.type().value(), i.type().value())));
-        rows.add(List.of(text("field.status"), statuses.status(project.id(), i.status())));
+        rows.add(List.of(text("field.status"), status(statuses.status(project.id(), i.status()), i.archived())));
         if (parent != null) {
             rows.add(List.of(text("field.parent"), parent.get("key") + " " + parent.get("summary")));
         }
@@ -256,14 +260,14 @@ class ExportController {
                     linked.stream().map(l -> List.of(
                             (String) l.get("label"),
                             l.get("key") + " " + l.get("summary"),
-                            (String) l.get("statusLabel"))).toList()));
+                            status((String) l.get("statusLabel"), (Boolean) l.get("archived")))).toList()));
         }
         if (!children.isEmpty()) {
             blocks.add(new Heading(1, text(i.type() == IssueType.EPIC ? "children.epic" : "children")));
             blocks.add(new Table(List.of(text("link.issue"), text("field.type"), text("field.status")),
                     children.stream().map(c -> List.of(c.get("key") + " " + c.get("summary"),
                             text("type." + c.get("type"), (String) c.get("type")),
-                            (String) c.get("statusLabel"))).toList()));
+                            status((String) c.get("statusLabel"), (Boolean) c.get("archived")))).toList()));
         }
         List<Map<String, Object>> attachments = parts.getOrDefault("attachments", List.of());
         if (!attachments.isEmpty()) {
@@ -319,9 +323,15 @@ class ExportController {
             row.put("summary", other.summary());
             row.put("status", other.status());
             row.put("statusLabel", statuses.status(project.id(), other.status()));
+            row.put("archived", other.archived());
             rows.add(row);
         }
         return rows;
+    }
+
+    /** The text of a status in a document, which says beside it that the issue is archived (ADR-39). */
+    private String status(String label, boolean archived) {
+        return archived ? label + " (" + text("archived") + ")" : label;
     }
 
     /** Paragraphs of a text, split at the blank lines; the text «None» when there is none. */

@@ -22,6 +22,7 @@ import com.logicwarez.opendevtrack.TestInfrastructure;
 import com.logicwarez.opendevtrack.access.ArchivePermission;
 import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import jakarta.servlet.Filter;
 import java.time.Instant;
@@ -66,6 +67,8 @@ class ArchiveApiTest {
 
     private static final String ORIGIN = "http://localhost:8090";
     private static final String REFUSED = "The issue is archived: restore it first";
+    private static final String PARENT_REFUSED = "The parent is archived: restore it first";
+    private static final String LINKED_REFUSED = "The linked issue is archived: restore it first";
     private static final List<String> MEMBER = List.of("odt.project.browse", "odt.user.browse");
     private static final List<String> CREATOR = List.of("odt.project.browse", "odt.user.browse", "odt.project.create");
 
@@ -240,13 +243,20 @@ class ArchiveApiTest {
      */
     private List<Integer> atOnce(MockHttpServletRequestBuilder first, MockHttpServletRequestBuilder second,
                                  String... held) throws Exception {
+        return atOnce(() -> {
+            for (String key : held) {
+                hold(key);
+            }
+        }, first, second);
+    }
+
+    private List<Integer> atOnce(Runnable held, MockHttpServletRequestBuilder first,
+                                 MockHttpServletRequestBuilder second) throws Exception {
         TestInfrastructure.awaitListeners(jdbc);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             List<Future<Integer>> sent = transactions.execute(status -> {
-                for (String key : held) {
-                    hold(key);
-                }
+                held.run();
                 Future<Integer> one = send(pool, first);
                 awaitWaiting(1);
                 Future<Integer> two = send(pool, second);
@@ -276,6 +286,399 @@ class ArchiveApiTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /** Every column of the issue, its version included. */
+    private String whole(String key) {
+        return jdbc.queryForObject("SELECT to_jsonb(i)::text FROM odt_issue.issue i WHERE id = ?", String.class, id(key));
+    }
+
+    /** The request answers 409 with this title, and nothing of the issue of {@code key} changes. */
+    private void refused(MockHttpServletRequestBuilder request, String title, String key) throws Exception {
+        String before = whole(key);
+        mvc.perform(request).andExpect(status().isConflict()).andExpect(jsonPath("$.title").value(title));
+        assertThat(whole(key)).isEqualTo(before);
+    }
+
+    private int count(String table, String key) {
+        String where = table.equals("issue_link") ? "from_id = ? OR to_id = ?" : "issue_id = ? OR issue_id = ?";
+        return jdbc.queryForObject("SELECT count(*) FROM odt_issue." + table + " WHERE " + where, Integer.class,
+                id(key), id(key));
+    }
+
+    private MockHttpServletRequestBuilder link(String from, String relation, String to) {
+        return as(post("/api/issues/" + from + "/links"), mario)
+                .content("{\"relation\":\"" + relation + "\",\"issue\":\"" + to + "\"}");
+    }
+
+    private String firstLink(String key) throws Exception {
+        return JsonPath.read(mvc.perform(as(get("/api/issues/" + key + "/links"), mario)).andReturn().getResponse()
+                .getContentAsString(), "$[0].id");
+    }
+
+    private void project(String key) throws Exception {
+        mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"" + key + "\",\"name\":\"" + key + "\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    private void archived(String key) throws Exception {
+        mvc.perform(archive(key, version(key))).andExpect(status().isOk());
+    }
+
+    /** The keys of {@code _perm} that are true for the user on the issue. */
+    private List<String> allowed(String key, SessionAuthentication who) throws Exception {
+        Map<String, Boolean> perm = JsonPath.read(mvc.perform(as(get("/api/issues/" + key), who))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$._perm");
+        return perm.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).sorted().toList();
+    }
+
+    /** Holds the row of the project ODT, so that a new issue of it waits for its number. */
+    private void holdProject() {
+        jdbc.queryForObject("SELECT id FROM odt_project.project WHERE tenant_id = 'ALPHA' AND project_key = 'ODT' "
+                + "FOR NO KEY UPDATE", UUID.class);
+    }
+
+    @Test
+    void everyWriteOfTheModuleRefusesAnArchivedIssue() throws Exception {
+        project("WEB");
+        issue("{\"summary\":\"Checkout\"}");
+        issue("{\"summary\":\"Basket\"}");
+        issue("{\"summary\":\"Payment\"}");
+        mvc.perform(link("ODT-1", "blocks", "ODT-2")).andExpect(status().isCreated());
+        String link = firstLink("ODT-1");
+        mvc.perform(as(put("/api/issues/ODT-1/flag"), mario)).andExpect(status().isNoContent());
+        mvc.perform(as(post("/api/issues/ODT-1/votes"), luisa)).andExpect(status().isNoContent());
+        archived("ODT-1");
+        archived("ODT-4");
+        int version = version("ODT-1");
+        TestInfrastructure.awaitListeners(jdbc);
+        events.clear();
+
+        String full = "{\"type\":\"story\",\"summary\":\"Changed\",\"priority\":\"high\",\"version\":" + version + "}";
+        String move = "{\"project\":\"WEB\",\"version\":" + version + "}";
+        for (MockHttpServletRequestBuilder request : List.of(
+                as(post("/api/issues/ODT-1/transitions"), mario)
+                        .content("{\"transition\":\"start\",\"version\":" + version + "}"),
+                as(put("/api/issues/ODT-1/flag"), mario),
+                as(delete("/api/issues/ODT-1/flag"), mario),
+                as(post("/api/issues/ODT-1/votes"), luisa),
+                as(delete("/api/issues/ODT-1/votes/me"), luisa),
+                link("ODT-1", "relates", "ODT-3"),
+                as(delete("/api/issues/ODT-1/links/" + link), mario),
+                as(post("/api/issues/ODT-1/move"), mario).content(move),
+                as(post("/api/issues/ODT-1/move"), mario).content("{\"project\":\"WEB\",\"dryRun\":true}"),
+                as(put("/api/issues/ODT-1"), mario).content(full),
+                as(patch("/api/issues/ODT-1"), mario).content("{\"summary\":\"Changed\",\"version\":" + version + "}"),
+                // The 409 comes before the checks of the body.
+                as(patch("/api/issues/ODT-1"), mario).content("{\"type\":null,\"version\":" + version + "}"),
+                as(patch("/api/issues/ODT-1"), mario).content("{\"reporter\":\"nobody\",\"version\":" + version + "}"),
+                as(patch("/api/issues/ODT-1"), mario).content("{\"reporter\":null,\"version\":" + version + "}"))) {
+            refused(request, REFUSED, "ODT-1");
+        }
+        // The flag it has not: the same refusal, though there is nothing to change.
+        refused(as(delete("/api/issues/ODT-4/flag"), mario), REFUSED, "ODT-4");
+        assertThat(count("issue_link", "ODT-1")).isEqualTo(1);
+        assertThat(count("vote", "ODT-1")).isEqualTo(1);
+        assertThat(events.stream(IssueChanged.class)).isEmpty();
+        mvc.perform(as(get("/api/issues/ODT-1/transitions"), mario)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Who may not do it is still told so, and who does not see it is told nothing.
+        mvc.perform(as(put("/api/issues/ODT-1/flag"), paola)).andExpect(status().isForbidden());
+        mvc.perform(as(patch("/api/issues/ODT-1"), paola).content("{\"version\":" + version + "}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(patch("/api/issues/ODT-1"), luisa).content("{\"reporter\":\"luisa\",\"version\":" + version + "}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), paola)
+                        .content("{\"transition\":\"start\",\"version\":" + version + "}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(post("/api/issues/ODT-1/move"), luisa).content(move)).andExpect(status().isForbidden());
+        mvc.perform(as(put("/api/issues/ODT-1/flag"), ugo)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void whatStaysPossibleOnAnArchivedIssue() throws Exception {
+        issue("{\"summary\":\"Checkout\"}");
+        mvc.perform(link("ODT-1", "blocks", "ODT-2")).andExpect(status().isCreated());
+        archived("ODT-1");
+
+        assertThat(allowed("ODT-1", mario)).containsExactly("clone", "delete", "restore", "watchers");
+        assertThat(allowed("ODT-1", luisa)).containsExactly("clone", "watchers");
+        assertThat(allowed("ODT-1", paola)).isEmpty();
+        assertThat(allowed("ODT-2", mario)).contains("edit", "transition", "watchers", "child", "worklog", "move");
+        assertThat(allowed("ODT-2", paola)).doesNotContain("watchers");
+
+        mvc.perform(as(post("/api/issues/ODT-1/share"), paola).content("{\"users\":[\"luisa\"]}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(as(post("/api/issues/ODT-1/watchers"), paola).content("{}")).andExpect(status().isNoContent());
+        mvc.perform(as(delete("/api/issues/ODT-1/watchers/me"), paola)).andExpect(status().isNoContent());
+        mvc.perform(as(post("/api/issues/ODT-1/watchers"), luisa).content("{\"username\":\"paola\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(as(delete("/api/issues/ODT-1/watchers/paola"), luisa)).andExpect(status().isNoContent());
+        for (String read : List.of("", "/children", "/links", "/watchers", "/votes", "/fields", "/workflow",
+                "/export?format=json", "/export?format=docx", "/export?format=odt", "/history")) {
+            mvc.perform(as(get("/api/issues/ODT-1" + read), paola)).andExpect(status().isOk());
+        }
+        mvc.perform(as(post("/api/issues/ODT-1/clone"), luisa)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").value("ODT-3"))
+                .andExpect(jsonPath("$.archived").value(false));
+        mvc.perform(as(delete("/api/issues/ODT-1"), mario)).andExpect(status().isNoContent());
+        mvc.perform(as(get("/api/issues/ODT-1"), mario)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void noNewChildGoesUnderAnArchivedParent() throws Exception {
+        issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
+        issue("{\"summary\":\"Password\"}");
+        issue("{\"summary\":\"Passkey\"}");
+        archived("ODT-1");
+        archived("ODT-2");
+        archived("ODT-4");
+        int issues = jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class);
+
+        for (String body : List.of("{\"type\":\"subtask\",\"summary\":\"Form\",\"parent\":\"ODT-1\"}",
+                "{\"type\":\"story\",\"summary\":\"Form\",\"parent\":\"ODT-2\"}")) {
+            mvc.perform(as(post("/api/projects/ODT/issues"), mario).content(body)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.title").value(PARENT_REFUSED));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class)).isEqualTo(issues);
+
+        int version = version("ODT-3");
+        refused(as(patch("/api/issues/ODT-3"), mario)
+                .content("{\"parent\":\"ODT-2\",\"version\":" + version + "}"), PARENT_REFUSED, "ODT-3");
+        refused(as(put("/api/issues/ODT-3"), mario).content("{\"type\":\"task\",\"summary\":\"Password\","
+                + "\"parent\":\"ODT-2\",\"version\":" + version + "}"), PARENT_REFUSED, "ODT-3");
+        refused(as(patch("/api/issues/ODT-3"), mario).content("{\"type\":\"subtask\",\"parent\":\"ODT-1\","
+                + "\"version\":" + version + "}"), PARENT_REFUSED, "ODT-3");
+        // The issue is told archived before its new parent.
+        refused(as(patch("/api/issues/ODT-4"), mario)
+                .content("{\"parent\":\"ODT-2\",\"version\":" + version("ODT-4") + "}"), REFUSED, "ODT-4");
+
+        // Several at once, all or none: the archived epic, or one archived issue of the list, the first of the request.
+        issue("{\"type\":\"epic\",\"summary\":\"Payments\"}");
+        String free = whole("ODT-3");
+        mvc.perform(as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-3\"],\"epic\":\"ODT-2\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("ODT-2 is archived: restore it first"));
+        for (String epic : List.of(",\"epic\":\"ODT-5\"", "")) {
+            mvc.perform(as(post("/api/projects/ODT/epic"), mario)
+                            .content("{\"issues\":[\"ODT-3\",\"ODT-4\",\"ODT-1\"]" + epic + "}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.title").value("ODT-4 is archived: restore it first"));
+        }
+        assertThat(whole("ODT-3")).isEqualTo(free);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE parent_id IS NOT NULL", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void aStoryOfAnArchivedEpicIsStillEditedAndLeavesIt() throws Exception {
+        issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
+        issue("{\"type\":\"story\",\"summary\":\"Password\",\"parent\":\"ODT-2\"}");
+        issue("{\"type\":\"story\",\"summary\":\"Passkey\",\"parent\":\"ODT-2\"}");
+        archived("ODT-2");
+
+        // The parent it has, sent again as a form does, is no new tie.
+        mvc.perform(as(put("/api/issues/ODT-3"), mario).content("{\"type\":\"story\",\"summary\":\"Passwords\","
+                        + "\"parent\":\"ODT-2\",\"version\":" + version("ODT-3") + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.parentKey").value("ODT-2"));
+        mvc.perform(as(patch("/api/issues/ODT-3"), mario)
+                        .content("{\"parent\":\"ODT-2\",\"priority\":\"high\",\"version\":" + version("ODT-3") + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.parentKey").value("ODT-2"));
+        mvc.perform(as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-3\"],\"epic\":\"ODT-2\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(0));
+
+        mvc.perform(as(patch("/api/issues/ODT-3"), mario)
+                        .content("{\"parent\":\"\",\"version\":" + version("ODT-3") + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.parent").doesNotExist());
+        mvc.perform(as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-4\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE parent_id IS NOT NULL", Integer.class))
+                .isZero();
+        // Once out, going back is a new tie.
+        refused(as(patch("/api/issues/ODT-3"), mario)
+                .content("{\"parent\":\"ODT-2\",\"version\":" + version("ODT-3") + "}"), PARENT_REFUSED, "ODT-3");
+        mvc.perform(as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-4\"],\"epic\":\"ODT-2\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("ODT-2 is archived: restore it first"));
+    }
+
+    @Test
+    void noNewLinkReachesAnArchivedIssue() throws Exception {
+        issue("{\"summary\":\"Checkout\"}");
+        issue("{\"summary\":\"Basket\"}");
+        mvc.perform(link("ODT-1", "blocks", "ODT-2")).andExpect(status().isCreated());
+        String link = firstLink("ODT-1");
+        archived("ODT-2");
+
+        refused(link("ODT-1", "relates", "ODT-2"), LINKED_REFUSED, "ODT-2");
+        refused(link("ODT-3", "blocks", "ODT-2"), LINKED_REFUSED, "ODT-2");
+        refused(link("ODT-2", "relates", "ODT-3"), REFUSED, "ODT-2");
+        refused(as(delete("/api/issues/ODT-2/links/" + link), mario), REFUSED, "ODT-2");
+        assertThat(count("issue_link", "ODT-2")).isEqualTo(1);
+
+        mvc.perform(as(get("/api/issues/ODT-2/links"), mario))
+                .andExpect(jsonPath("$[0].archived").value(false))
+                .andExpect(jsonPath("$[0]._perm.delete").value(false));
+        mvc.perform(as(get("/api/issues/ODT-1/links"), mario))
+                .andExpect(jsonPath("$[0].archived").value(true))
+                .andExpect(jsonPath("$[0]._perm.delete").value(true));
+        mvc.perform(as(delete("/api/issues/ODT-1/links/" + link), mario)).andExpect(status().isNoContent());
+        assertThat(count("issue_link", "ODT-2")).isZero();
+    }
+
+    @Test
+    void theCloneOfAnIssueTakesNoArchivedParent() throws Exception {
+        issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
+        issue("{\"type\":\"story\",\"summary\":\"Password\",\"parent\":\"ODT-2\"}");
+        subtask("ODT-1", "Form");
+        subtask("ODT-1", "Mail");
+        archived("ODT-2");
+
+        mvc.perform(as(post("/api/issues/ODT-3/clone"), luisa)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").value("ODT-6"))
+                .andExpect(jsonPath("$.parent").doesNotExist());
+        mvc.perform(as(get("/api/issues/ODT-6/links"), mario))
+                .andExpect(jsonPath("$[0].relation").value("clones"))
+                .andExpect(jsonPath("$[0].key").value("ODT-3"));
+
+        // An archived subtask under an active story: its clone is active, under the same story.
+        archived("ODT-4");
+        mvc.perform(as(post("/api/issues/ODT-4/clone"), luisa)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.parentKey").value("ODT-1"));
+        mvc.perform(as(get("/api/issues/ODT-7/links"), mario))
+                .andExpect(jsonPath("$[0].key").value("ODT-4"))
+                .andExpect(jsonPath("$[0].archived").value(true));
+
+        archived("ODT-1");
+        int issues = jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class);
+        for (String key : List.of("ODT-4", "ODT-5")) {
+            mvc.perform(as(post("/api/issues/" + key + "/clone"), luisa)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.title").value(PARENT_REFUSED));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class)).isEqualTo(issues);
+        // The archived story is cloned, on its own.
+        mvc.perform(as(post("/api/issues/ODT-1/clone"), luisa)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.archived").value(false));
+    }
+
+    @Test
+    void aWriteAtTheSameMomentAsTheArchiveIsRefused() throws Exception {
+        project("WEB");
+        issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
+        issue("{\"summary\":\"Basket\"}");
+        subtask("ODT-1", "Form");
+        for (MockHttpServletRequestBuilder write : List.of(
+                as(post("/api/issues/ODT-1/votes"), luisa),
+                link("ODT-1", "relates", "ODT-3"),
+                link("ODT-3", "relates", "ODT-1"),
+                as(put("/api/issues/ODT-1/flag"), mario),
+                as(post("/api/issues/ODT-1/move"), mario)
+                        .content("{\"project\":\"WEB\",\"version\":" + version("ODT-1") + "}"),
+                as(post("/api/issues/ODT-1/transitions"), mario)
+                        .content("{\"transition\":\"start\",\"version\":" + version("ODT-1") + "}"))) {
+            assertThat(atOnce(archive("ODT-1", version("ODT-1")), write, "ODT-4")).containsExactly(200, 409);
+            mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+        }
+        assertThat(count("vote", "ODT-1")).isZero();
+        assertThat(count("issue_link", "ODT-1")).isZero();
+        assertThat(row("ODT-1")).containsEntry("status", "todo");
+
+        // An epic put on issues while it is being archived.
+        assertThat(atOnce(archive("ODT-2", version("ODT-2")), as(post("/api/projects/ODT/epic"), mario)
+                .content("{\"issues\":[\"ODT-3\"],\"epic\":\"ODT-2\"}"), "ODT-2")).containsExactly(200, 409);
+        assertThat(jdbc.queryForObject("SELECT parent_id FROM odt_issue.issue WHERE id = ?", UUID.class, id("ODT-3")))
+                .isNull();
+    }
+
+    @Test
+    void aNewSubtaskAndTheArchiveOfItsParentAtOnce() throws Exception {
+        subtask("ODT-1", "Form");
+        issue("{\"summary\":\"Basket\"}");
+        subtask("ODT-3", "Field");
+        String created = "{\"type\":\"subtask\",\"summary\":\"Mail\",\"parent\":\"ODT-1\"}";
+        MockHttpServletRequestBuilder create = as(post("/api/projects/ODT/issues"), luisa).content(created);
+
+        // The archive first: no new child.
+        assertThat(atOnce(archive("ODT-1", version("ODT-1")), create, "ODT-2")).containsExactly(200, 409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class)).isEqualTo(4);
+        mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+        MockHttpServletRequestBuilder given = as(patch("/api/issues/ODT-4"), luisa)
+                .content("{\"parent\":\"ODT-1\",\"version\":" + version("ODT-4") + "}");
+        assertThat(atOnce(archive("ODT-1", version("ODT-1")), given, "ODT-2")).containsExactly(200, 409);
+        assertThat(jdbc.queryForObject("SELECT parent_id FROM odt_issue.issue WHERE id = ?", UUID.class, id("ODT-4")))
+                .isEqualTo(id("ODT-3"));
+        mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+
+        // The new child first: it is archived with its parent.
+        assertThat(atOnce(this::holdProject, create, archive("ODT-1", version("ODT-1")))).containsExactly(201, 200);
+        assertThat(row("ODT-5")).containsEntry("archived_with", id("ODT-1"));
+        mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+        given = as(patch("/api/issues/ODT-4"), luisa)
+                .content("{\"parent\":\"ODT-1\",\"version\":" + version("ODT-4") + "}");
+        assertThat(atOnce(given, archive("ODT-1", version("ODT-1")), "ODT-4")).containsExactly(200, 200);
+        assertThat(row("ODT-4")).containsEntry("archived_with", id("ODT-1"));
+    }
+
+    @Test
+    void aDeleteAndAnArchiveOfTheSameStoryAtOnceBothAnswer() throws Exception {
+        subtask("ODT-1", "Form");
+        subtask("ODT-1", "Mail");
+        int version = version("ODT-1");
+        assertThat(atOnce(archive("ODT-1", version), as(delete("/api/issues/ODT-1"), mario), "ODT-2"))
+                .containsExactly(200, 204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class)).isZero();
+
+        issue("{\"summary\":\"Checkout\",\"type\":\"story\"}");
+        subtask("ODT-4", "Form");
+        subtask("ODT-4", "Mail");
+        assertThat(atOnce(as(delete("/api/issues/ODT-4"), mario), archive("ODT-4", version("ODT-4")), "ODT-5"))
+                .containsExactly(204, 404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue", Integer.class)).isZero();
+    }
+
+    /** A delete, a flag and an epic set carry no version: after a move they ask to read the issue again. */
+    @Test
+    void aWriteWithoutAVersionWaitingForAMoveChangesNothing() throws Exception {
+        project("WEB");
+        subtask("ODT-1", "Form");
+        issue("{\"summary\":\"Basket\"}");
+        subtask("ODT-3", "Field");
+        assertThat(atOnce(as(post("/api/issues/ODT-1/move"), mario)
+                        .content("{\"project\":\"WEB\",\"version\":" + version("ODT-1") + "}"),
+                as(delete("/api/issues/ODT-1"), mario), "ODT-2")).containsExactly(200, 412);
+        assertThat(atOnce(as(post("/api/issues/ODT-3/move"), mario)
+                        .content("{\"project\":\"WEB\",\"version\":" + version("ODT-3") + "}"),
+                as(put("/api/issues/ODT-3/flag"), mario), "ODT-4")).containsExactly(200, 412);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE NOT flagged", Integer.class))
+                .isEqualTo(4);
+
+        issue("{\"type\":\"epic\",\"summary\":\"Sign in\"}");
+        issue("{\"summary\":\"Payment\"}");
+        subtask("ODT-6", "Card");
+        assertThat(atOnce(as(post("/api/issues/ODT-6/move"), mario)
+                        .content("{\"project\":\"WEB\",\"version\":" + version("ODT-6") + "}"),
+                as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-6\"],\"epic\":\"ODT-5\"}"),
+                "ODT-7")).containsExactly(200, 412);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue i JOIN odt_issue.issue p "
+                + "ON p.id = i.parent_id WHERE p.type = 'EPIC'", Integer.class)).isZero();
+    }
+
+    @Test
+    void aNewSecurityLevelReachesTheArchivedSubtasks() throws Exception {
+        subtask("ODT-1", "Form");
+        archived("ODT-2");
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                        .content("{\"name\":\"Mario\",\"members\":\"user:mario\"}"))
+                .andExpect(status().isCreated());
+        Map<String, Object> before = row("ODT-2");
+        mvc.perform(as(patch("/api/issues/ODT-1"), mario)
+                        .content("{\"securityLevel\":\"Mario\",\"version\":" + version("ODT-1") + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(as(get("/api/issues/ODT-2"), mario))
+                .andExpect(jsonPath("$.securityLevel").value("Mario"))
+                .andExpect(jsonPath("$.archived").value(true));
+        assertThat(row("ODT-2")).containsEntry("archived_at", before.get("archived_at"))
+                .containsEntry("archived_by", "mario");
     }
 
     @Test
@@ -407,6 +810,12 @@ class ArchiveApiTest {
                 "ODT-1"))
                 .containsExactly(200, 412);
         assertThat(row("ODT-1")).containsEntry("summary", "Changed").containsEntry("version", (long) version + 1);
+        // A transition takes the row in the same way: the second is decided on the status the first has left.
+        String start = "{\"transition\":\"start\",\"version\":" + (version + 1) + "}";
+        assertThat(atOnce(as(post("/api/issues/ODT-1/transitions"), luisa).content(start),
+                as(post("/api/issues/ODT-1/transitions"), mario).content(start), "ODT-1"))
+                .containsExactly(200, 409);
+        assertThat(row("ODT-1")).containsEntry("status", "in_progress").containsEntry("version", (long) version + 2);
     }
 
     @Test

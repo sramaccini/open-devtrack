@@ -51,19 +51,21 @@ final class IssueApi {
 
     /**
      * The parent of an issue (ADR-28): an epic, or the issue of a subtask; {@code parentKey} in the issue is its key alone,
-     * as a field of a form.
+     * as a field of a form. {@code archived} as in the issue (ADR-39).
      */
-    record ParentView(String key, String summary, String type, String status, String statusLabel) {
+    record ParentView(String key, String summary, String type, String status, String statusLabel, boolean archived) {
     }
 
     /**
      * The children of an issue (ADR-28): its subtasks, or the issues of an epic, in the order of their numbers, with how
      * many are in each category of status ({@code todo}, {@code in_progress}, {@code done}) and the type a new child
      * takes ({@code subtask}, or {@code task} under an epic; null when the issue cannot have children); {@code keys}
-     * lists the keys in a text, for the confirm of a delete.
+     * lists the keys in a text, for the confirm of a delete. The archived children of an issue that is not archived are
+     * left out of {@code items} and of the counts, and {@code archivedKeys} names them in the same way, since a delete or
+     * a move takes them too (ADR-39); an archived issue lists all its children.
      */
     record Children(List<ChildRow> items, Map<String, Integer> progress, int done, int total, String childType,
-                    String keys) {
+                    String keys, String archivedKeys) {
     }
 
     /**
@@ -87,7 +89,7 @@ final class IssueApi {
     }
 
     record ChildRow(String key, String type, String summary, String status, String statusLabel, String category,
-                    String priority, String assignee) {
+                    String priority, String assignee, boolean archived) {
     }
 
     /**

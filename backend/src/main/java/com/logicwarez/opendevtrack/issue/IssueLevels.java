@@ -26,8 +26,10 @@ class IssueLevels {
     private final SecurityLevels levels;
     private final IssueRepository issues;
     private final CurrentUser user;
+    private final ArchivedIssues archived;
 
-    IssueLevels(SecurityLevels levels, IssueRepository issues, CurrentUser user) {
+    IssueLevels(SecurityLevels levels, IssueRepository issues, CurrentUser user, ArchivedIssues archived) {
+        this.archived = archived;
         this.levels = levels;
         this.issues = issues;
         this.user = user;
@@ -70,8 +72,17 @@ class IssueLevels {
         return levelId == null ? null : levels.names(List.of(levelId)).get(levelId);
     }
 
-    /** The subtasks of an issue take its level (ADR-28: they follow their parent); those that changed. */
+    /**
+     * The subtasks of an issue take its level (ADR-28: they follow their parent), also the archived ones (ADR-39); those
+     * that changed.
+     */
     List<IssueEntity> follow(IssueEntity parent, Instant now) {
+        // The children of an epic have levels of their own.
+        if (parent.type() == IssueType.EPIC) {
+            return List.of();
+        }
+        // In the order of the archive, before they are read.
+        archived.withChildren(parent.id());
         List<IssueEntity> changed = new java.util.ArrayList<>();
         for (IssueEntity child : issues.findByParentIdOrderByNumber(parent.id())) {
             if (child.type() == IssueType.SUBTASK && !java.util.Objects.equals(child.securityLevelId(),

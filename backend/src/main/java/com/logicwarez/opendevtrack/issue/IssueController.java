@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -105,6 +106,7 @@ class IssueController {
     private static final String NOT_A_CREATOR = "Only a developer or an admin of the project creates issues";
     private static final String REPORTER = "odt.reporter.edit";
     private static final String CLONE_PREFIX = "CLONE - ";
+    private static final String PARENT_ARCHIVED = "The parent is archived: restore it first";
     private static final int MAX_SUMMARY = 255;
 
     private final IssueRepository issues;
@@ -153,12 +155,16 @@ class IssueController {
         this.events = events;
     }
 
-    /** Issues of the project, newest first; {@code assignee=me} for those of the user. */
+    /**
+     * Issues of the project, newest first; {@code assignee=me} for those of the user. Archived issues are left out, and
+     * {@code archived=true} lists only them (ADR-39).
+     */
     @ApiDoc(value = "The issues of a project, newest first (at most 500; the search pages them)",
             answer = IssueRow.class, list = true, project = "odt.issue.browse")
     @GetMapping("/api/projects/{key}/issues")
     ResponseEntity<?> list(@PathVariable String key, @RequestParam(required = false) String status,
-                           @RequestParam(required = false) String assignee, @RequestParam(required = false) String q) {
+                           @RequestParam(required = false) String assignee, @RequestParam(required = false) String q,
+                           @RequestParam(name = "archived", defaultValue = "false") boolean onlyArchived) {
         Optional<ProjectRef> project = projects.find(key);
         if (project.isEmpty()) {
             return Problems.notFound("Project not found");
@@ -172,7 +178,8 @@ class IssueController {
         workflows.statuses(project.get().id()).forEach(s -> categories.put(s.code(), s.category()));
         Labels labels = labels(project.get().id());
         LocalDate today = LocalDate.now(clock);
-        List<IssueRow> rows = issues.search(project.get().id(), blankToNull(status), who, text, Limit.of(MAX_LIST)).stream()
+        List<IssueRow> rows = issues.search(project.get().id(), blankToNull(status), who, text, onlyArchived,
+                        Limit.of(MAX_LIST)).stream()
                 .filter(finder.visibleIn(project.get().id()))
                 .map(i -> new IssueRow(key(project.get(), i), i.number(), i.type().value(), i.summary(), i.status(),
                         labels.status(i.projectId(), i.status()), i.priority().value(), i.assignee(), i.dueOn(),
@@ -213,6 +220,11 @@ class IssueController {
         if (!permissions.contains("odt.issue.create")) {
             return Problems.forbidden(NOT_A_CREATOR);
         }
+        // An archived parent takes no new child (ADR-39).
+        List<UUID> parent = editor.newParent(project.get(), null, request.parent()).stream().toList();
+        if (!archived.among(Lock.BESIDE, parent).isEmpty()) {
+            return Problems.conflict(PARENT_ARCHIVED);
+        }
         IssueEntity issue;
         try {
             issue = newIssue(project.get(), request, permissions, true, null, Instant.now());
@@ -250,13 +262,21 @@ class IssueController {
             return Problems.forbidden(NOT_A_CREATOR);
         }
         IssueEntity original = found.get().issue();
+        // An archived parent takes no new child (ADR-39): an epic is left out, a subtask waits for its parent.
+        Parent parent = editor.parentOf(project, original);
+        if (parent.id() != null && !archived.among(Lock.BESIDE, List.of(parent.id())).isEmpty()) {
+            if (original.type() == IssueType.SUBTASK) {
+                return Problems.conflict(PARENT_ARCHIVED);
+            }
+            parent = Parent.NONE;
+        }
         String summary = request == null || request.summary() == null ? cloneSummary(original.summary()) : request.summary();
         IssueRequest fields = new IssueRequest(original.type().value(), summary, original.description(),
                 original.priority().value(), original.assignee(),
                 original.dueOn() == null ? null : original.dueOn().toString(),
                 original.startOn() == null ? null : original.startOn().toString(), original.reviewer(), original.labels(),
                 original.custom(), editor.durations(original.originalEstimate()), null, editor.teamName(original.teamId()),
-                editor.parentOf(project, original).key(), null);
+                parent.key(), null);
         Instant now = Instant.now();
         IssueEntity clone;
         try {
@@ -418,6 +438,10 @@ class IssueController {
         if (!permissions.contains("odt.issue.edit")) {
             return Problems.forbidden(NOT_AN_EDITOR);
         }
+        Optional<ResponseEntity<?>> refused = taken(found.get(), request.parent());
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         return save(found.get(), request, permissions, null,
                 request.securityLevel() == null ? Optional.empty() : Optional.of(request.securityLevel()));
     }
@@ -440,11 +464,16 @@ class IssueController {
         if (!permissions.contains("odt.issue.edit")) {
             return Problems.forbidden(NOT_AN_EDITOR);
         }
+        if (body.has("reporter") && !permissions.contains(REPORTER)) {
+            return Problems.forbidden("Only an admin of the project changes the reporter");
+        }
+        // Before the checks of the body: an archived issue answers that it is, whatever is asked of it.
+        Optional<ResponseEntity<?>> refused = taken(found.get(), body.has("parent") ? body.getParent() : null);
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         String reporter = null;
         if (body.has("reporter")) {
-            if (!permissions.contains(REPORTER)) {
-                return Problems.forbidden("Only an admin of the project changes the reporter");
-            }
             reporter = blankToNull(body.getReporter());
             if (reporter == null) {
                 return Problems.badRequest("The reporter is required");
@@ -465,20 +494,30 @@ class IssueController {
     }
 
     /**
-     * Checks a change against the version read with the issue and saves it, with its changelog and its event; a
-     * {@code reporter} not null is the new reporter, already checked.
+     * Locks the issue for a change of its fields, with the new parent it asks for in the same call, and reads it again;
+     * or the answer that refuses the change (ADR-39).
+     */
+    private Optional<ResponseEntity<?>> taken(Found found, String parentAsked) {
+        IssueEntity issue = found.issue();
+        Optional<UUID> parent = editor.newParent(found.project(), issue, parentAsked);
+        Set<UUID> now = archived.among(Lock.CHANGE, parent.map(p -> List.of(issue.id(), p)).orElse(List.of(issue.id())));
+        if (now.contains(issue.id())) {
+            return Optional.of(ArchivedIssues.refusal());
+        }
+        if (!now.isEmpty()) {
+            return Optional.of(Problems.conflict(PARENT_ARCHIVED));
+        }
+        return archived.reread(issue) ? Optional.empty() : Optional.of(Problems.notFound(NOT_FOUND));
+    }
+
+    /**
+     * Checks a change against the version read with the issue and saves it, with its changelog and its event; the issue
+     * is {@link #taken}; a {@code reporter} not null is the new reporter, already checked.
      */
     private ResponseEntity<?> save(Found found, IssueRequest request, Set<String> permissions, String reporter,
                                    Optional<String> levelAsked) {
         ProjectRef project = found.project();
         IssueEntity issue = found.issue();
-        Optional<ResponseEntity<?>> refused = archived.refuse(Lock.CHANGE, issue.id());
-        if (refused.isPresent()) {
-            return refused.get();
-        }
-        if (!archived.reread(issue)) {
-            return Problems.notFound(NOT_FOUND);
-        }
         IssueEditor.Edit edit;
         try {
             edit = editor.edit(project, issue, request, permissions);
@@ -560,6 +599,16 @@ class IssueController {
         }
         ProjectRef project = found.get().project();
         IssueEntity issue = found.get().issue();
+        // An archived issue is deleted as another (ADR-39). The rows of the issue and of its children are taken before
+        // the first change, in the order of the archive.
+        archived.withChildren(issue.id());
+        if (!archived.reread(issue)) {
+            return Problems.notFound(NOT_FOUND);
+        }
+        // Moved while this waited: what the user may do was asked for the project it left.
+        if (!issue.projectId().equals(project.id())) {
+            return Problems.changedMeanwhile();
+        }
         Instant now = Instant.now();
         String parentKey = key(project, issue);
         for (IssueEntity child : issues.findByParentIdOrderByNumber(issue.id())) {
@@ -601,15 +650,19 @@ class IssueController {
         progress.put("todo", 0);
         progress.put("in_progress", 0);
         progress.put("done", 0);
-        List<ChildRow> rows = issues.findByParentIdOrderByNumber(issue.id()).stream()
-                .filter(finder.visibleIn(project.id())).map(c -> {
+        List<IssueEntity> all = issues.findByParentIdOrderByNumber(issue.id()).stream()
+                .filter(finder.visibleIn(project.id())).toList();
+        // An active issue leaves its archived children out and names them; an archived one shows all it holds (ADR-39).
+        Predicate<IssueEntity> shown = c -> issue.archived() || !c.archived();
+        List<ChildRow> rows = all.stream().filter(shown).map(c -> {
             String category = categories.getOrDefault(c.status(), "todo");
             progress.merge(category, 1, Integer::sum);
             return new ChildRow(key(project, c), c.type().value(), c.summary(), c.status(),
-                    labels.status(project.id(), c.status()), category, c.priority().value(), c.assignee());
+                    labels.status(project.id(), c.status()), category, c.priority().value(), c.assignee(), c.archived());
         }).toList();
         return ResponseEntity.ok(new Children(rows, progress, progress.get("done"), rows.size(), childType(issue),
-                String.join(", ", rows.stream().map(ChildRow::key).toList())));
+                String.join(", ", rows.stream().map(ChildRow::key).toList()),
+                String.join(", ", all.stream().filter(shown.negate()).map(c -> key(project, c)).toList())));
     }
 
     /**
@@ -635,7 +688,8 @@ class IssueController {
         }
         String word = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         String skip = exclude == null ? "" : exclude.strip().toUpperCase(Locale.ROOT);
-        List<ParentCandidate> rows = issues.findByProjectIdOrderByNumber(project.get().id(), Limit.of(MAX_LIST)).stream()
+        List<ParentCandidate> rows = issues.findByProjectIdAndArchivedAtIsNullOrderByNumber(project.get().id(),
+                        Limit.of(MAX_LIST)).stream()
                 .filter(finder.visibleIn(project.get().id()))
                 .filter(i -> i.type().level() == child.level() + 1)
                 .filter(i -> !key(project.get(), i).equals(skip))
@@ -688,6 +742,9 @@ class IssueController {
             return Problems.forbidden(NOT_A_MEMBER);
         }
         IssueEntity issue = found.get().issue();
+        if (issue.archived()) {
+            return ResponseEntity.ok(List.of());
+        }
         Map<String, String> categories = categories(issue);
         Labels labels = labels(issue.projectId());
         return ResponseEntity.ok(workflows.available(issue.projectId(), issue.type().value(), issue.status(),
@@ -749,9 +806,18 @@ class IssueController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden(NOT_A_MEMBER);
         }
+        // Read again once its row is locked: the decision and the version are those of now.
+        boolean readOnly = !archived.among(Lock.CHANGE, List.of(issue.id())).isEmpty();
+        if (!archived.reread(issue)) {
+            return Problems.notFound(NOT_FOUND);
+        }
         Decision decision = workflows.decide(issue.projectId(), issue.type().value(),
                 request.transition() == null ? "" : request.transition(), issue.status(), guardInput(found.get()),
                 userInput(), permissions);
+        // Who may not take it is told first; then an archived issue takes none.
+        if (readOnly && decision.outcome() != Decision.Outcome.NOT_PERMITTED) {
+            return ArchivedIssues.refusal();
+        }
         switch (decision.outcome()) {
             case UNKNOWN -> {
                 return Problems.badRequest("No transition with this name in the workflow of the project");
@@ -825,25 +891,30 @@ class IssueController {
         Optional<IssueEntity> above = i.parentId() == null ? Optional.empty() : issues.findById(i.parentId());
         // A subtask comes back only under a parent that is not archived (ADR-39).
         boolean held = i.type() == IssueType.SUBTASK && above.map(IssueEntity::archived).orElse(false);
+        // An archived issue is read-only (ADR-39): it is only deleted, cloned, restored and watched.
+        boolean active = !i.archived();
         Map<String, Boolean> perm = Map.ofEntries(
-                Map.entry("edit", permissions.contains("odt.issue.edit")),
+                Map.entry("edit", active && permissions.contains("odt.issue.edit")),
                 Map.entry("delete", permissions.contains("odt.issue.delete")),
-                Map.entry("transition", permissions.contains("odt.issue.transition")),
-                Map.entry("comment", permissions.contains("odt.issue.comment")),
-                Map.entry("attach", permissions.contains("odt.issue.attach")),
+                Map.entry("transition", active && permissions.contains("odt.issue.transition")),
+                Map.entry("comment", active && permissions.contains("odt.issue.comment")),
+                Map.entry("attach", active && permissions.contains("odt.issue.attach")),
                 Map.entry("clone", permissions.contains("odt.issue.create")),
-                Map.entry("move", permissions.contains(IssueMover.MOVE)),
-                Map.entry("archive", permissions.contains(IssueArchiver.ARCHIVE) && !i.archived()),
-                Map.entry("restore", permissions.contains(IssueArchiver.ARCHIVE) && i.archived() && !held),
-                Map.entry("reporter", permissions.contains("odt.issue.edit") && permissions.contains(REPORTER)),
-                Map.entry("vote", !user.username().equals(i.reporter()) && !FlagAndVoteController.done(workflows, i)),
-                Map.entry("child", permissions.contains("odt.issue.create") && i.type() != IssueType.SUBTASK),
-                Map.entry("worklog", permissions.contains("odt.worklog.add")),
-                Map.entry("secure", permissions.contains(IssueLevels.SECURE) && i.type() != IssueType.SUBTASK));
+                Map.entry("move", active && permissions.contains(IssueMover.MOVE)),
+                Map.entry("archive", active && permissions.contains(IssueArchiver.ARCHIVE)),
+                Map.entry("restore", !active && permissions.contains(IssueArchiver.ARCHIVE) && !held),
+                Map.entry("reporter", active && permissions.contains("odt.issue.edit") && permissions.contains(REPORTER)),
+                Map.entry("vote", active && !user.username().equals(i.reporter())
+                        && !FlagAndVoteController.done(workflows, i)),
+                Map.entry("child", active && permissions.contains("odt.issue.create") && i.type() != IssueType.SUBTASK),
+                Map.entry("worklog", active && permissions.contains("odt.worklog.add")),
+                Map.entry("secure", active && permissions.contains(IssueLevels.SECURE) && i.type() != IssueType.SUBTASK),
+                // Who watches is not part of the issue: its editors add and remove the others, archived or not.
+                Map.entry("watchers", permissions.contains("odt.issue.edit")));
         Labels labels = labels(project.id());
         ParentView parent = above.filter(p -> finder.visible(project.id(), p))
                 .map(p -> new ParentView(key(project, p), p.summary(), p.type().value(), p.status(),
-                        labels.status(project.id(), p.status()))).orElse(null);
+                        labels.status(project.id(), p.status()), p.archived())).orElse(null);
         return new IssueView(key(project, i), project.key(), i.number(), i.type().value(), i.summary(), i.description(),
                 i.status(), labels.status(project.id(), i.status()), i.priority().value(), i.assignee(), i.reporter(), i.dueOn(), i.startOn(), i.reviewer(), i.labels(), i.custom(),
                 i.createdAt(), i.updatedAt(), i.version(), watchers.existsByIssueIdAndUsername(i.id(), user.username()),

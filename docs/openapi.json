@@ -4858,6 +4858,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "archived",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
         } ],
         "responses" : {
           "200" : {
@@ -9297,6 +9305,9 @@
       "ChildRow" : {
         "type" : "object",
         "properties" : {
+          "archived" : {
+            "type" : "boolean"
+          },
           "assignee" : {
             "type" : "string"
           },
@@ -9326,6 +9337,9 @@
       "Children" : {
         "type" : "object",
         "properties" : {
+          "archivedKeys" : {
+            "type" : "string"
+          },
           "childType" : {
             "type" : "string"
           },
@@ -10496,6 +10510,9 @@
               "type" : "boolean"
             }
           },
+          "archived" : {
+            "type" : "boolean"
+          },
           "category" : {
             "type" : "string"
           },
@@ -10723,6 +10740,9 @@
       "ParentView" : {
         "type" : "object",
         "properties" : {
+          "archived" : {
+            "type" : "boolean"
+          },
           "key" : {
             "type" : "string"
           },
