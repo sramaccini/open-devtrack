@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.27] - 2026-12-30
+
 ### Changed
 
 - **The sample projects** of the local stack and of the demo have statuses of their own, with names, transitions and board
@@ -42,6 +44,13 @@ The entries are written by hand at each release from the commits ([docs/release.
   else changed it.
 - **The settings of a project for who is not a member** say that only its members see the rest, where some tabs, and the
   page of a workflow, showed «Loading failed».
+
+### Upgrading
+
+From 1.0.0-rc.26: put the digest of the new image in `.env`, then `./odt.sh up` and `./odt.sh publish-ui`
+([upgrades-and-backups.md](docs/admin/upgrades-and-backups.md)). The Compose files take the Quadrava runtime 0.45.0,
+which the new screens need. There are no migrations, and the search documents need no rebuild. A saved filter that names
+a status that does not exist now says so when it is opened.
 
 ## [1.0.0-rc.26] - 2026-12-29
 
