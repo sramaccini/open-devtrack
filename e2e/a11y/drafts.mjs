@@ -3,8 +3,9 @@
 // (saves another field, votes, switches field, …) and looks at the box again, in a headless browser, signed in as a user
 // of the development tenants; the someone else is anna.bianchi, with the same password. The group panel looks at the side
 // panel, which stays in view while the page scrolls (JIRA-05). The group names looks at the names of statuses and
-// transitions (JIRA-03, ADR-38): its scenarios change a workflow, so each has a project of its own. It writes data: it
-// makes its own projects, with their issues, and so refuses any --front that is not on this machine.
+// transitions (JIRA-03, ADR-38): its scenarios change a workflow, so each has a project of its own. The group archive
+// archives and restores issues (ADR-39), from the confirmation to the lists they leave, each in a project of its own. It
+// writes data: it makes its own projects, with their issues, and so refuses any --front that is not on this machine.
 //
 //   node e2e/a11y/drafts.mjs --front http://localhost:28090 --user mario.rossi --password … [--only draft-details,switch]
 //
@@ -13,9 +14,9 @@
 // an ERROR, never an ok). A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in
 // --only (always), 1 with a FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel, names, members),
-// separated by commas. --locale (default en-GB; with it-IT the groups conflict, axe, panel, names and members, and
-// points-version), --channel msedge
+// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel, names, members,
+// archive), separated by commas. --locale (default en-GB; with it-IT the groups conflict, axe, panel, names, members and
+// archive, and points-version), --channel msedge
 // (or chrome) uses a browser installed on the machine instead of the Chromium of Playwright.
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -56,11 +57,14 @@ const language = locale.startsWith('it') ? 'it' : 'en';
 const here = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const texts = here(`../../ui/i18n/${language}.json`);
 const CHANGED = texts['issues.changed_meanwhile'];
+// The last ones are not in ui/: the history of an archive has its words from the back end (audit/texts)
 const NOTICE = language === 'it'
   ? { keep: 'Tieni il mio', use: 'Usa il loro', panel: 'Pannello laterale', edges: 'Nomi dei collegamenti',
-    filter: 'Filtra {label}', changed: 'ha modificato {field} da {from} a {to}' }
+    filter: 'Filtra {label}', changed: 'ha modificato {field} da {from} a {to}', history: 'Cronologia',
+    active: 'attiva', archived: 'archiviata', restored: 'ripristinata' }
   : { keep: 'Keep mine', use: 'Use theirs', panel: 'Side panel', edges: 'Connection names',
-    filter: 'Filter {label}', changed: 'changed {field} from {from} to {to}' };
+    filter: 'Filter {label}', changed: 'changed {field} from {from} to {to}', history: 'History',
+    active: 'active', archived: 'archived', restored: 'restored' };
 const allowed = here('allowlist.json').allowed;
 
 // What a scenario sees on the page ------------------------------------------------------------------------------
@@ -515,9 +519,12 @@ async function badgesAre(page, table, expected) {
     ...(JSON.stringify(started) === JSON.stringify(waiting) ? [`${table}: «In progress» has the colour of «To do», ${waiting}`] : [])];
 }
 
-/** The lines of a feed about a change of status, newest first, each as «from → to», when they are as expected or at the end. */
-async function statusChanges(page, feed, expected) {
-  const [start, middle, end] = NOTICE.changed.replace('{field}', texts['values.issue_field.status']).split(/\{from\}|\{to\}/);
+/**
+ * The lines of a feed about a change of status, or of the field given, newest first, each as «from → to», when they are as
+ * expected or at the end.
+ */
+async function statusChanges(page, feed, expected, field = 'values.issue_field.status') {
+  const [start, middle, end] = NOTICE.changed.replace('{field}', texts[field]).split(/\{from\}|\{to\}/);
   await node(page, feed).locator('.line').first().waitFor({ timeout: TIMEOUT });
   let lines;
   for (let i = 0; i < 25; i += 1) {
@@ -555,6 +562,133 @@ async function boardColumns(page, expected) {
     await page.waitForTimeout(200);
   }
   return columns;
+}
+
+// Archived issues ---------------------------------------------------------------------------------------------------
+
+/** A text of the interface with its parameters. */
+const say = (key, params = {}) => texts[key].replace(/\{(\w+)\}/g, (all, name) => params[name] ?? all);
+
+/** A project of its own, where the user of the browser is the admin; gives its key. */
+async function archiveProject(api) {
+  projects += 1;
+  const key = `A${Date.now().toString(36).toUpperCase().slice(-7)}${projects.toString(36).toUpperCase()}`;
+  await must(api, 'POST', '/api/projects', { key, name: `Archive ${key}` });
+  return key;
+}
+
+/** A new issue of the project, a task unless said otherwise; gives its key. */
+const add = async (api, key, summary, more) =>
+  (await must(api, 'POST', `/api/projects/${key}/issues`, { summary, type: 'task', ...more })).key;
+
+const issueNow = (api, issue) => must(api, 'GET', `/api/issues/${issue}`);
+
+/** «archive» or «restore», at the version of the issue now. */
+const command = async (api, issue, name) =>
+  must(api, 'POST', `/api/issues/${issue}/${name}`, { version: (await issueNow(api, issue)).version });
+
+const transit = async (api, issue, transition) =>
+  must(api, 'POST', `/api/issues/${issue}/transitions`, { transition, version: (await issueNow(api, issue)).version });
+
+/** Opens the «…» of the issue (the rows of its links have «More actions» too) and gives its items. */
+async function headerMenu(page) {
+  await menuGone(page);
+  await node(page, 'issue-more').locator('button').click({ timeout: TIMEOUT });
+  await still(page, MENU);
+  return (await page.locator(MENU).getByRole('menuitem').allInnerTexts()).map((text) => text.trim());
+}
+
+async function closeMenu(page) {
+  await page.keyboard.press('Escape');
+  await menuGone(page);
+}
+
+/** Chooses an item of the «…» of the issue that asks before it acts: the question, its window still open. */
+async function question(page, item) {
+  await headerMenu(page);
+  await page.locator(MENU).getByRole('menuitem', { name: item, exact: true }).click({ timeout: TIMEOUT });
+  const asking = page.locator('.ant-modal-confirm');
+  await asking.waitFor({ timeout: TIMEOUT });
+  await still(page, WINDOW);
+  return { asking, text: (await asking.locator('.ant-modal-confirm-content').innerText()).trim() };
+}
+
+/** Cancels the question, or confirms it. */
+async function reply(asking, yes) {
+  await asking.locator('.ant-modal-confirm-btns button').nth(yes ? 1 : 0).click({ timeout: TIMEOUT });
+  await asking.waitFor({ state: 'detached', timeout: TIMEOUT });
+}
+
+/** The page of an archived issue, once its notice is drawn: the text of the notice. */
+async function noticeText(page) {
+  const text = node(page, 'issue-archived-text').locator('.ant-alert-message');
+  await text.waitFor({ timeout: TIMEOUT });
+  return (await text.innerText()).trim();
+}
+
+/** The notice expected: who archived the issue, the day, and what follows. */
+async function expectedNotice(page, api, issue, who, then) {
+  const { archivedAt } = await issueNow(api, issue);
+  const when = await page.evaluate((at) => new Intl.DateTimeFormat(navigator.language, { dateStyle: 'short' }).format(new Date(at)),
+    archivedAt);
+  return `${say('issues.archived_by', { who, when })} ${then}`;
+}
+
+const restoreButton = (page) => node(page, 'btn-restore').locator('button');
+
+/** The notice of an archived issue as drawn: its node stays on the page of an active one, with nothing in it. */
+const drawnNotice = (page) => node(page, 'issue-archived').locator('.ant-alert');
+
+/** What an archived issue has not, and an active one has. */
+const writable = async (page) => ({
+  'the box for a comment': await node(page, 'comment-thread').locator('textarea, [contenteditable="true"]').count() > 0,
+  'the «+» menu': await node(page, 'issue-add').locator('button').count() > 0,
+  'fields that open': await page.locator('main .view.editable').count() > 0,
+});
+
+/** The keys of the project in the rows of a table or in the cards of a board, once {@code present} is among them. */
+async function keysIn(page, what, key, present) {
+  await node(page, what).getByText(present, { exact: true }).first().waitFor({ timeout: TIMEOUT });
+  await page.waitForLoadState('networkidle');
+  const found = (await node(page, what).innerText()).match(new RegExp(`\\b${key}-\\d+\\b`, 'g'));
+  return [...new Set(found)].sort();
+}
+
+/** «Archived issues» in the «…» of the bar of the project, from its list: the search that it opens. */
+async function archivedIssues(page, key) {
+  await page.goto(`${front}/projects/issue-list?key=${key}`);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: texts['project.more'] }).first().click({ timeout: TIMEOUT });
+  await still(page, MENU);
+  const items = (await page.locator(MENU).getByRole('menuitem').allInnerTexts()).map((text) => text.trim());
+  await page.locator(MENU).getByRole('menuitem', { name: texts['project.archived'], exact: true }).click({ timeout: TIMEOUT });
+  await page.waitForURL(/\/projects\/search\?/, { timeout: TIMEOUT });
+  await page.waitForLoadState('networkidle');
+  return { items, query: await node(page, 'search-query').locator('input, textarea').first().inputValue() };
+}
+
+/** The lines of the history of the archive, under History on the page and in the recent activity of the Summary. */
+async function archiveHistory(page, api, key, issue, when, changes) {
+  for (let i = 0; i < 50; i += 1) {
+    const rows = await must(api, 'GET', `/api/projects/${key}/activity`);
+    if (rows.filter((row) => row.field === 'archived').length === changes.length) {
+      break;
+    }
+    await page.waitForTimeout(200);
+  }
+  await open(page, issue, key);
+  const chip = node(page, 'comment-thread').getByRole('button', { name: NOTICE.history, exact: true });
+  await chip.click({ timeout: TIMEOUT });
+  const problems = (await statusChanges(page, 'comment-thread', changes, 'values.issue_field.archived'))
+    .map((text) => `History, ${when}: ${text}`);
+  if (await chip.getAttribute('aria-pressed') !== 'true') {
+    problems.push(`${when}: History is not the choice of the activity`);
+  }
+  await page.goto(`${front}/projects/project-summary?key=${key}`);
+  await page.waitForLoadState('networkidle');
+  problems.push(...(await statusChanges(page, 'activity-feed', changes, 'values.issue_field.archived'))
+    .map((text) => `the Summary, ${when}: ${text}`));
+  return problems;
 }
 
 // The scenarios ---------------------------------------------------------------------------------------------------
@@ -2014,6 +2148,308 @@ const scenarios = [
       return { ok: menu.ok && view.ok, text: `${menu.text}; ${view.text}` };
     },
   },
+  // Archiving (ADR-39): what the confirmation says before anything happens, one sentence for each thing
+  {
+    name: 'archive-confirm',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const story = await add(api, key, 'A story in the sprint', { type: 'story' });
+      const done = await add(api, key, 'Done and alone');
+      const epic = await add(api, key, 'An epic', { type: 'epic' });
+      await add(api, key, 'Of the epic', { parent: epic });
+      const other = await add(api, key, 'With a subtask');
+      const subtask = await add(api, key, 'A subtask in a sprint', { type: 'subtask', parent: other });
+      for (const label of ['seventh', 'eighth']) {
+        await add(api, key, `The ${label}`);
+      }
+      // Numbers 9 and 10: in the order of the texts, not of the numbers, the tenth would come first
+      const subtasks = [await add(api, key, 'First step', { type: 'subtask', parent: story }),
+        await add(api, key, 'Second step', { type: 'subtask', parent: story })];
+      const sprint = async (name, issue) => {
+        const { id } = await must(api, 'POST', `/api/projects/${key}/sprints`, { name });
+        await must(api, 'POST', `/api/projects/${key}/backlog/plan`, { issues: [issue], column: id });
+        return id;
+      };
+      await must(api, 'POST', `/api/sprints/${await sprint('Sprint one', story)}/start`, {});
+      await sprint('Sprint two', subtask);
+      await transit(api, story, 'start');
+      await transit(api, done, 'start');
+      await transit(api, done, 'finish');
+      const sentences = (issue, ...middle) => [say('issues.archive_confirm', { key: issue }), ...middle,
+        say('issues.archive_read_only')].join(' ');
+      const notDone = say('issues.archive_not_done');
+      const expected = [
+        ['a story in progress', story, sentences(story, notDone, say('issues.archive_subtasks', { keys: subtasks.join(', ') }),
+          say('issues.archive_sprint', { sprint: 'Sprint one' }))],
+        ['a done issue alone', done, sentences(done)],
+        ['an epic', epic, sentences(epic, notDone, say('issues.archive_children'))],
+        ['a subtask in a planned sprint', subtask, sentences(subtask, notDone, say('issues.archive_sprint', { sprint: 'Sprint two' }))],
+      ];
+      const problems = [];
+      for (const [what, issue, text] of expected) {
+        const writes = sent(page, 'POST', `/api/issues/${issue}/archive`);
+        await open(page, issue, key);
+        await page.waitForLoadState('networkidle');
+        const asked = await question(page, texts['issues.archive']);
+        problems.push(...same(what, asked.text, text));
+        await reply(asked.asking, false);
+        await page.waitForTimeout(600);
+        if (writes.length || (await issueNow(api, issue)).archived) {
+          problems.push(`${what}: cancelled, yet ${writes.length} writes were sent`);
+        }
+      }
+      return verdict('the confirmation of an archive', problems,
+        'a story, a done issue, an epic and a subtask say what goes with them; cancelled, nothing is written');
+    },
+  },
+  {
+    name: 'archive-notice',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const issue = await add(api, key, 'To archive and restore', { description: SAVED });
+      await open(page, issue, key);
+      await page.waitForLoadState('networkidle');
+      const problems = same('before', await writable(page),
+        { 'the box for a comment': true, 'the «+» menu': true, 'fields that open': true });
+
+      const asked = await question(page, texts['issues.archive']);
+      await reply(asked.asking, true);
+      await page.getByText(say('issues.archived_toast', { key: issue })).first().waitFor({ timeout: TIMEOUT });
+      const notice = await noticeText(page);
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('the notice', notice,
+        await expectedNotice(page, api, issue, args.user, say('issues.archived_read_only'))),
+        ...same('archived', await writable(page),
+          { 'the box for a comment': false, 'the «+» menu': false, 'fields that open': false }));
+      const items = await headerMenu(page);
+      await closeMenu(page);
+      for (const [item, there] of [['issues.clone', true], ['issues.delete', true], ['issues.move_project', false],
+        ['issues.archive', false]]) {
+        if (items.includes(texts[item]) !== there) {
+          problems.push(`archived, «${texts[item]}» is ${there ? 'missing' : 'there'}`);
+        }
+      }
+      problems.push(...same('Share', await node(page, 'btn-share').locator('button').count(), 1));
+      const archived = await issueNow(api, issue);
+      problems.push(...same('in the API', [archived.archived, archived.archivedBy], [true, args.user]));
+
+      const restored = exchange(page, 'POST', `/api/issues/${issue}/restore`);
+      await restoreButton(page).click({ timeout: TIMEOUT });
+      problems.push(...same('the answer of Restore', (await restored).status(), 200));
+      await drawnNotice(page).waitFor({ state: 'detached', timeout: TIMEOUT });
+      await page.getByText(say('issues.restored_toast', { key: issue })).first().waitFor({ timeout: TIMEOUT });
+      await node(page, 'issue-add').locator('button').waitFor({ timeout: TIMEOUT });
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('restored', await writable(page),
+        { 'the box for a comment': true, 'the «+» menu': true, 'fields that open': true }));
+      const back = await headerMenu(page);
+      await closeMenu(page);
+      for (const item of ['issues.move_project', 'issues.archive']) {
+        if (!back.includes(texts[item])) {
+          problems.push(`restored, «${texts[item]}» is missing`);
+        }
+      }
+      problems.push(...same('in the API, restored', (await issueNow(api, issue)).archived, false));
+      return verdict('archived from the menu and restored from the notice', problems,
+        'the notice has who and the day, the page only reads; Restore brings it back');
+    },
+  },
+  {
+    name: 'archive-subtask',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const story = await add(api, key, 'The parent', { type: 'story' });
+      const subtask = await add(api, key, 'The step', { type: 'subtask', parent: story });
+      await command(api, story, 'archive');
+      await open(page, subtask, key);
+      const problems = same('the notice of the subtask', await noticeText(page),
+        await expectedNotice(page, api, subtask, args.user, say('issues.restore_parent_first', { key: story })));
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('its buttons Restore', await restoreButton(page).count(), 0));
+      await command(api, story, 'restore');
+      await open(page, subtask, key);
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('after the restore of the parent', await drawnNotice(page).count(), 0),
+        ...same('in the API', (await issueNow(api, subtask)).archived, false));
+      return verdict('a subtask archived with its parent', problems,
+        'its notice names the parent and has no button; restoring the parent brings it back');
+    },
+  },
+  {
+    name: 'archive-named',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const epic = await add(api, key, 'An epic to archive', { type: 'epic' });
+      const child = await add(api, key, 'Of the epic', { parent: epic });
+      const linking = await add(api, key, 'Linked to another');
+      const linked = await add(api, key, 'To be archived');
+      const story = await add(api, key, 'With an archived subtask', { type: 'story' });
+      const subtask = await add(api, key, 'Archived alone', { type: 'subtask', parent: story });
+      await must(api, 'POST', `/api/issues/${linking}/links`, { relation: 'relates', issue: linked });
+      for (const issue of [epic, linked, subtask]) {
+        await command(api, issue, 'archive');
+      }
+
+      await open(page, child, key);
+      await page.waitForLoadState('networkidle');
+      const named = say('issues.named_archived', { name: epic });
+      const problems = same('the path to the child', (await page.locator('.ant-breadcrumb a, .ant-breadcrumb [aria-current]')
+        .allInnerTexts()).map((text) => text.trim()).filter((text) => text.startsWith(epic)), [named]);
+      problems.push(...same('the label of its parent', (await field(page, 'parentKey').box.locator('label').innerText()).trim(),
+        texts['issues.parent_archived']));
+
+      await open(page, linking, key);
+      const table = node(page, 'link-table');
+      const row = table.locator('tbody tr').filter({ hasText: linked });
+      await row.waitFor({ timeout: TIMEOUT });
+      const column = (await table.locator('thead th').allInnerTexts()).map((text) => text.trim())
+        .indexOf(texts['issues.archived_column']);
+      problems.push(...same('the column of the links', column >= 0 && (await row.locator('td').nth(column).innerText()).trim(),
+        texts['values.issue_archived.true']));
+
+      const writes = sent(page, 'DELETE', `/api/issues/${story}`);
+      await open(page, story, key);
+      await page.waitForLoadState('networkidle');
+      const asked = await question(page, texts['issues.delete']);
+      problems.push(...same('the question of the delete', asked.text,
+        `${say('issues.delete_confirm', { key: story })} ${say('issues.delete_confirm_archived_subtasks', { keys: subtask })}`));
+      await reply(asked.asking, false);
+      await page.waitForTimeout(600);
+      if (writes.length) {
+        problems.push('cancelled, yet the delete was sent');
+      }
+      await issueNow(api, story);
+      await issueNow(api, subtask);
+      return verdict('what an archived issue is named', problems,
+        'the parent in the path and the field, the column of the links, the subtask in the question of the delete');
+    },
+  },
+  {
+    name: 'archive-lists',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const gone = await add(api, key, 'Issue to archive');
+      const stays = await add(api, key, 'Issue that stays');
+      const [board] = await must(api, 'GET', `/api/projects/${key}/boards`);
+      await indexed(page, api, `project = ${key}`, 2);
+      const lists = async () => {
+        const read = {};
+        for (const [name, address, what] of [['the list', `issue-list?key=${key}`, 'issue-results'],
+          ['the backlog', `backlog?key=${key}`, 'backlog-issues'],
+          ['the board', `board?board=${board.id}&key=${key}`, 'board-kanban']]) {
+          await page.goto(`${front}/projects/${address}`);
+          await page.waitForLoadState('networkidle');
+          if (name === 'the backlog') {
+            // Its rows are in groups, closed at first
+            await node(page, what).locator('button.toggle[aria-expanded="false"]').first().click({ timeout: TIMEOUT });
+          }
+          read[name] = await keysIn(page, what, key, stays);
+        }
+        return read;
+      };
+      const all = (keys) => ({ 'the list': keys, 'the backlog': keys, 'the board': keys });
+      const problems = same('before', await lists(), all([gone, stays]));
+
+      await command(api, gone, 'archive');
+      await indexed(page, api, `project = ${key}`, 1);
+      problems.push(...same('archived', await lists(), all([stays])));
+      const opened = await archivedIssues(page, key);
+      problems.push(...same('the query it opens', opened.query, `project = ${key} AND archived = true`),
+        ...same('what it finds', await keysIn(page, 'search-results', key, gone), [gone]));
+
+      const field = texts['values.issue_field.archived'];
+      const archived = `${NOTICE.active} → ${NOTICE.archived}`;
+      problems.push(...await archiveHistory(page, api, key, gone, 'archived', [archived]));
+      await command(api, gone, 'restore');
+      problems.push(...await archiveHistory(page, api, key, gone, 'restored',
+        [`${NOTICE.archived} → ${NOTICE.restored}`, archived]));
+      await indexed(page, api, `project = ${key}`, 2);
+      problems.push(...same('restored', await lists(), all([gone, stays])));
+      return verdict(`the lists and the history of «${field}»`, problems,
+        'out of the list, the backlog and the board; found by «Archived issues»; the archive and the restore in the history');
+    },
+  },
+  {
+    name: 'archive-version',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const issue = await add(api, key, 'Read before it changes');
+      await open(page, issue, key);
+      await page.waitForLoadState('networkidle');
+      const { version } = await issueNow(api, issue);
+      await must(api, 'PATCH', `/api/issues/${issue}`, { summary: 'Changed while the page was open', version });
+      const asked = await question(page, texts['issues.archive']);
+      const answered = exchange(page, 'POST', `/api/issues/${issue}/archive`);
+      await reply(asked.asking, true);
+      const problems = same('the answer', (await answered).status(), 412);
+      await page.getByText(CHANGED).first().waitFor({ timeout: TIMEOUT });
+      await page.getByText('Changed while the page was open').first().waitFor({ timeout: TIMEOUT });
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('the notice', await drawnNotice(page).count(), 0),
+        ...same('in the API', (await issueNow(api, issue)).archived, false));
+      return verdict('an archive from a page out of date', problems,
+        'the page says that someone else changed the issue, shows it and archives nothing');
+    },
+  },
+  {
+    name: 'archive-developer',
+    group: 'archive',
+    async run(page, _, { api, other }) {
+      const key = await archiveProject(api);
+      await must(api, 'POST', `/api/projects/${key}/members`, { username: 'anna.bianchi', role: 'admin' });
+      await must(other, 'PUT', `/api/projects/${key}/members/${args.user}`, { role: 'developer' });
+      const issue = await add(api, key, 'Of a developer');
+      await open(page, issue, key);
+      await page.waitForLoadState('networkidle');
+      const items = await headerMenu(page);
+      await closeMenu(page);
+      const problems = [
+        ...same('«Clone» for a developer', items.includes(texts['issues.clone']), true),
+        ...same('«Archive» for a developer', items.includes(texts['issues.archive']), false),
+      ];
+      const { version, _perm } = await issueNow(api, issue);
+      problems.push(...same('_perm', [_perm.archive, _perm.restore], [false, false]),
+        ...same('the archive of a developer', (await api('POST', `/api/issues/${issue}/archive`, { version })).status, 403));
+
+      await command(other, issue, 'archive');
+      await open(page, issue, key);
+      problems.push(...same('the notice', await noticeText(page),
+        await expectedNotice(page, api, issue, 'anna.bianchi', say('issues.archived_read_only'))));
+      await page.waitForLoadState('networkidle');
+      problems.push(...same('its buttons Restore', await restoreButton(page).count(), 0),
+        ...same('the restore of a developer',
+          (await api('POST', `/api/issues/${issue}/restore`, { version: (await issueNow(api, issue)).version })).status, 403),
+        ...same('in the API', (await issueNow(api, issue)).archived, true));
+
+      // Without the permission, the archived issues are still found from the project
+      await indexed(page, api, `project = ${key} AND archived = true`, 1);
+      const opened = await archivedIssues(page, key);
+      problems.push(...same('the «…» of the project', opened.items, [texts['project.archived']]),
+        ...same('what «Archived issues» finds', await keysIn(page, 'search-results', key, issue), [issue]));
+      return verdict('a developer', problems,
+        'no Archive and no Restore, 403 from the API; «Archived issues» lists what someone else archived');
+    },
+  },
+  {
+    name: 'archive-axe',
+    group: 'archive',
+    async run(page, _, { api }) {
+      const key = await archiveProject(api);
+      const issue = await add(api, key, 'Archived, for the rules of accessibility', { description: SAVED });
+      await command(api, issue, 'archive');
+      await open(page, issue, key);
+      await noticeText(page);
+      await restoreButton(page).waitFor({ timeout: TIMEOUT });
+      await page.waitForLoadState('networkidle');
+      return axe(page, 'the page of an archived issue');
+    },
+  },
 ];
 
 // What it does ----------------------------------------------------------------------------------------------------
@@ -2069,7 +2505,7 @@ try {
   const { context, api } = await signIn(args.user);
   // Someone else, only for the scenarios that need them, in the tenant of the project: run.sh check moves her to another
   let other;
-  if (wanted.some((s) => ['conflict', 'axe', 'panel', 'members'].includes(s.group))) {
+  if (wanted.some((s) => ['conflict', 'axe', 'panel', 'members', 'archive'].includes(s.group))) {
     ({ api: other } = await signIn('anna.bianchi'));
     const tenantOf = async (call) => (await call('GET', '/bff/user')).json?.currentTenant;
     const tenant = await tenantOf(api);
@@ -2119,7 +2555,8 @@ try {
     let page;
     let zoomed;
     try {
-      const issue = scenario.group === 'names' ? null : await issueFor(scenario.name);
+      // The scenarios of names and of archive make their own projects and issues
+      const issue = ['names', 'archive'].includes(scenario.group) ? null : await issueFor(scenario.name);
       const { scale, ...viewport } = scenario.viewport ?? { width: 1280, height: 800 };
       if (scale) {
         // The zoom of the browser: fewer pixels for the page, each drawn larger, in the same session

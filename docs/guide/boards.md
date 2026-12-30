@@ -116,3 +116,8 @@ Developers and admins manage them:
 - **Remove**: only a planned sprint. Its issues go back to the backlog.
 
 A scrum board shows the active sprint. With no active sprint, it says so: start one from the backlog.
+
+An [archived](issues.md#archive) issue is on no board and not in the backlog, whatever their query or filter says.
+Archiving takes it out of a planned sprint, and out of the active one unless it is done: a done one stays in the sprint,
+out of sight, and «Complete» counts it as done, so the velocity has its points. Restored, it is in the backlog, at the
+place it had in the order of the project.

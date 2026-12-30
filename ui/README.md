@@ -95,7 +95,8 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   `data.projectBoards[0]` (`boards/ofProject`, declared by each screen of the bar), current on every board
   (`currentBy: "screen"`); with no board, the item `board-none` opens `project-boards` («New board»). On `board`
   a `menuButton` lists `boards/ofProject` and ends with «New board» (the dialog of `project-detail`, then the new
-  board opens through `as`). Its `more` (Quadrava 0.39.0) is the «…» of the settings, Settings, Administration log and Webhooks, for
+  board opens through `as`). Its `more` (Quadrava 0.39.0) is the «…» of the project: «Archived issues», for every member, opens `search` with
+  `q` = `project = KEY AND archived = true` (ADR-39); Settings, Administration log and Webhooks are for
   `data.project._perm.edit`. A project opens on `project-summary`, which reads
   `reports/overview`, `reports/breakdown` (one data source per `by`) and `reports/activity` (a `comments` feed by day,
   with `item`, scrolling past 600 pixels; the donut reads `label` of the statuses and the feed `statusLabel`, the texts

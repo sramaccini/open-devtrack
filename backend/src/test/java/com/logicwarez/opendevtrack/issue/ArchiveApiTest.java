@@ -19,8 +19,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
@@ -55,8 +53,8 @@ import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Archiving and restoring an issue (ADR-39; users in {@code project/users.sql}): mario is the admin of ODT, luisa a
- * developer, paola a viewer; ugo is in another tenant. The admins get {@code odt.issue.archive} from
- * {@link ArchivePermission}, since no role holds it yet.
+ * developer, paola a viewer; ugo is in another tenant. The default permission scheme, made anew for each test, gives
+ * {@code odt.issue.archive} to the admins only.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -81,9 +79,6 @@ class ArchiveApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     @Autowired
     TransactionTemplate transactions;
@@ -114,8 +109,7 @@ class ArchiveApiTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue, "
-                + "odt_access.security_level, odt_search.issue_doc CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA", "BETA");
+                + "odt_access.security_level, odt_access.permission_scheme, odt_search.issue_doc CASCADE");
         mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"))
                 .andExpect(status().isCreated());
         member("luisa", "developer");
@@ -127,7 +121,6 @@ class ArchiveApiTest {
     @AfterEach
     void filledTogether() {
         TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE (archived_at IS NULL) <> "
                 + "(archived_by IS NULL) OR (archived_at IS NULL AND archived_with IS NOT NULL)", Integer.class))
                 .isZero();
@@ -951,10 +944,9 @@ class ArchiveApiTest {
     }
 
     @Test
-    void withoutThePermissionNobodyArchives() throws Exception {
-        ArchivePermission.take(schemes, jdbc);
+    void theAdminOfTheProjectArchivesADeveloperAndAViewerDoNot() throws Exception {
         int version = version("ODT-1");
-        for (SessionAuthentication who : List.of(mario, luisa, paola)) {
+        for (SessionAuthentication who : List.of(luisa, paola)) {
             mvc.perform(as(post("/api/issues/ODT-1/archive"), who).content("{\"version\":" + version + "}"))
                     .andExpect(status().isForbidden());
             mvc.perform(as(post("/api/issues/ODT-1/restore"), who).content("{\"version\":" + version + "}"))
@@ -964,6 +956,18 @@ class ArchiveApiTest {
                     .andExpect(jsonPath("$._perm.restore").value(false));
         }
         assertThat(row("ODT-1")).containsEntry("archived_at", null).containsEntry("version", (long) version);
+
+        assertThat(allowed("ODT-1", mario)).contains("archive").doesNotContain("restore");
+        archived("ODT-1");
+        assertThat(allowed("ODT-1", mario)).contains("restore").doesNotContain("archive");
+        for (SessionAuthentication who : List.of(luisa, paola)) {
+            mvc.perform(as(post("/api/issues/ODT-1/restore"), who).content("{\"version\":" + version("ODT-1") + "}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(as(get("/api/issues/ODT-1"), who))
+                    .andExpect(jsonPath("$._perm.restore").value(false));
+        }
+        mvc.perform(restore("ODT-1", version("ODT-1"))).andExpect(status().isOk());
+        assertThat(row("ODT-1")).containsEntry("archived_at", null);
     }
 
     @Test

@@ -28,8 +28,9 @@ Under the title of each view of a project there is the same bar, the current vie
   its sprints ([Boards, backlog and sprints](boards.md));
 - **Reports**: the charts of the project ([Dashboards and reports](dashboards.md));
 
-«…» at the end of the bar, for whoever may edit the project: **Settings** (below), the **Administration log** and the
-**Webhooks**.
+«…» at the end of the bar has **Archived issues**, for every member: the search of the
+[archived issues](issues.md#archive) of the project. Whoever may edit the project also has there **Settings** (below),
+the **Administration log** and the **Webhooks**.
 
 The key of the project in the path at the top of a screen also opens its Summary.
 
@@ -51,7 +52,8 @@ The Summary answers «how is the project doing now», as the Summary of a Jira s
   («Unassigned»: the issues assigned to nobody).
 
 «Assignee» above narrows the indicators and the charts to one person; the activity stays that of the whole project.
-Everything counts only the issues you see ([Security levels](#security-levels)).
+Everything counts only the issues you see ([Security levels](#security-levels)). The indicators and the charts leave
+[archived issues](issues.md#archive) out; the recent activity keeps them, marked «Archived».
 
 ## The settings of a project
 
@@ -115,6 +117,7 @@ The permissions of a scheme are:
 
 - see the issues;
 - create issues, edit issues, delete issues, move issues to another project, change the reporter;
+- [archive](issues.md#archive) and restore issues (the admins, in the default scheme);
 - change the status;
 - comment, attach files;
 - manage the sprints;
@@ -134,7 +137,8 @@ A level restricts who sees the issues that have it ([Issues](issues.md#security-
 | `assignee` | The assignee of each issue |
 
 A project has no levels until an admin adds one, and at most 20, each with at most 50 members. A level that some
-issues have is not removed: give them another one first. The changes are in the administration log.
+issues have is not removed: give them another one first. Archived issues count too: `level = "Name" AND archived = true`
+finds them, to restore or delete. The changes are in the administration log.
 
 ## Automation
 
@@ -156,6 +160,8 @@ A rule does something to an issue after a change, as Jira automation does
 | `comment Thanks {actor}` | Posts a comment; `{key}`, `{summary}`, `{actor}` and `{status}` are replaced |
 
 For example: When Issue created, If `issue.type == "bug"`, Then `add label triage` and `set priority high`.
+
+A rule does nothing to an [archived issue](issues.md#archive): the run is «Skipped».
 
 A rule runs right after the change, on its own: the change of the user never fails because of it. It acts as
 «automation: name of the rule», with every permission of the project; the checks of the fields and the guards still

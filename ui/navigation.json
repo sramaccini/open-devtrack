@@ -106,6 +106,15 @@
       ],
       "more": [
         {
+          "id": "archived",
+          "label": "{{ t('project.archived', 'Archived issues') }}",
+          "icon": "inbox",
+          "screen": "search",
+          "params": {
+            "q": "{{ 'project = ' + (has(params.key) ? params.key : (has(data.board) ? data.board.project : '')) + ' AND archived = true' }}"
+          }
+        },
+        {
           "id": "settings",
           "label": "{{ t('project.settings', 'Settings') }}",
           "icon": "settings",

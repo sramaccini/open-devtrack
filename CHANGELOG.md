@@ -10,17 +10,26 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Added
 
-- **Archived issues in the API and in the search**: an issue has `archived`, and `archivedAt` and `archivedBy` when it
-  is archived, and ODQL has the field `archived`: a query that does not name it finds only issues that are not archived
+- **Archive issues**: «Archive» in the «…» of an issue takes it off the boards, the backlog, the lists and the default
+  search, and makes it read-only, without deleting anything; the confirmation says what goes with it (its subtasks, the
+  sprint it leaves). Its page says who archived it and when, and «Restore» brings it back. «Archived issues», in the «…»
+  of the bar of a project, finds them again, for every member ([docs/guide/issues.md](docs/guide/issues.md#archive)).
+  The admins of a project archive, with the new permission `odt.issue.archive`.
+- **Archived issues in the API**: `POST /api/issues/{key}/archive` and `/restore`; an issue has `archived`, and
+  `archivedAt` and `archivedBy` when it is archived, and ODQL has the field `archived`
   ([docs/guide/search.md](docs/guide/search.md)). The parent, the children and the links of an issue have `archived`
   too; the list of the issues of a project takes `archived` and leaves archived issues out without it; the children of an
-  issue answer `archivedKeys`; `_perm` of an issue has `watchers`; the JSON export has `archived`, `archivedAt` and
-  `archivedBy` ([docs/api.md](docs/api.md)). A search can be asked with `activeOnly`, which leaves archived issues out
-  whatever the query says, and its rows have `archived`. An archive and a restore are a change of the field `archived`
-  in the history of the issue and in the activity of the project, whose rows have `archived`, and a webhook may ask for
-  the events `issue.archived` and `issue.restored`. The notification settings have the row «Archived or restored: an
-  issue you follow» ([docs/guide/notifications.md](docs/guide/notifications.md)). There is no command yet to archive
-  one, so a search, a list and a saved filter find what they found before.
+  issue answer `archivedKeys`; `_perm` of an issue has `archive`, `restore` and `watchers`; the JSON export has
+  `archived`, `archivedAt` and `archivedBy` ([docs/api.md](docs/api.md)). A search can be asked with `activeOnly`, which
+  leaves archived issues out whatever the query says, and its rows have `archived`. An archive and a restore are a change
+  of the field `archived` in the history of the issue and in the activity of the project, whose rows have `archived`, and
+  a webhook may ask for the events `issue.archived` and `issue.restored`. The notification settings have the row
+  «Archived or restored: an issue you follow» ([docs/guide/notifications.md](docs/guide/notifications.md)).
+
+### Changed
+
+- **A query that does not name `archived`** finds active issues only, also a saved filter, the filter of a board and the
+  counts of the dashboard: with nothing archived yet, they find what they found before.
 
 ### Fixed
 
@@ -29,6 +38,12 @@ The entries are written by hand at each release from the commits ([docs/release.
   points were missing from the velocity, and it went back to the backlog or to the next sprint.
 - **Security levels**: a parent, or an issue or epic of the epics panel, that the user does not see for its security level
   is refused with the same answer as a key that does not exist.
+
+### Upgrading
+
+- **The role admin of every permission scheme gets `odt.issue.archive`** (a migration): the admins of the projects
+  archive and restore their issues. To keep it from them, or to give it to another role, change the schemes in
+  Administration › Permission schemes.
 
 ## [1.0.0-rc.27] - 2026-12-30
 

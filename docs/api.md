@@ -104,6 +104,16 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
 answers, raised only when the story points change, so an order or a sprint changed in between does not matter. A save
 over points that someone else changed answers **412**; without `version` the points are saved as they come.
 
+`POST /api/issues/{issueKey}/archive` and `POST /api/issues/{issueKey}/restore`, with `{"version": 7}`, archive and
+restore an issue (ADR-39) and answer it; both need `odt.issue.archive` in its project (403 without it; in the default
+scheme the admins have it), and `_perm.archive` and `_perm.restore` of the issue say whether the user may do it now.
+**409**: the issue is already archived, or is not archived, or is a subtask whose parent is archived; **412**: the
+issue has changed, or no `version` was sent. A story, task or bug is archived with its active subtasks and restored
+with those; an epic and a subtask alone. On an archived issue every other write answers **409** «The issue is
+archived: restore it first» (fields, transition, move, comments, attachments, work logs, links, votes, flag, story
+points, sprint, board), and so does a new tie to it (a link, a parent, an epic, a subtask). It is still read,
+exported, shared, watched, cloned and deleted.
+
 Issues change status only through the transitions of their workflow: `GET /api/issues/{key}/transitions`, then
 `POST /api/issues/{key}/move` with `{"project": "MOB", "type": "bug", "version": 7, "fields": {"drop": ["region"]}}`
 moves an issue to another project (ADR-27): `status` is optional, the custom fields the target cannot keep must be

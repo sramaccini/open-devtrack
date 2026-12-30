@@ -245,7 +245,7 @@ check() {
   log "Issue page: unsaved text, changes of someone else, the side panel, the names of statuses (e2e/a11y/drafts.mjs)"
   drafts --strict || failed=1
   log "Issue page: the same in Italian, for what depends on the language"
-  drafts --strict --only conflict,points-version,axe,panel,names,members --locale it-IT || failed=1
+  drafts --strict --only conflict,points-version,axe,panel,names,members,archive --locale it-IT || failed=1
 
   [ "$failed" = 0 ] && log "all checks passed" || { log "some checks failed"; return 1; }
 }

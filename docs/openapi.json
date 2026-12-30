@@ -1276,7 +1276,6 @@
         },
         "summary" : "Archives an issue: it leaves the default search until it is restored",
         "tags" : [ "issue" ],
-        "x-internal" : true,
         "x-permissions" : [ "odt.project.browse" ],
         "x-project-permissions" : [ "odt.issue.archive" ]
       }
@@ -2479,7 +2478,6 @@
         },
         "summary" : "Restores an archived issue",
         "tags" : [ "issue" ],
-        "x-internal" : true,
         "x-permissions" : [ "odt.project.browse" ],
         "x-project-permissions" : [ "odt.issue.archive" ]
       }

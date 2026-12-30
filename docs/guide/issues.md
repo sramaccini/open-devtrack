@@ -77,7 +77,8 @@ scroll of its own when it is taller than the window; on a phone it scrolls with 
 - «Share»: up to ten members of the project, with an optional message; each gets a
   [notification](notifications.md);
 - «…», more actions: «Add flag» or «Remove flag», «Add vote» or «Remove vote» ([below](#flag-and-votes)), «Clone», «Move» ([below](#move)),
-  «Print», the three exports ([below](#export)), «All issues», and «Delete», for the admins of the project. «Clone» asks the summary of the copy («CLONE -»
+  «Print», the three exports ([below](#export)), «All issues», and, for the admins of the project, «Archive»
+  ([below](#archive)) and «Delete». «Clone» asks the summary of the copy («CLONE -»
   and this one) and opens it: it has the type, priority, assignee, reviewer, start and due dates, description, labels
   team and custom fields of this issue, you as reporter, the first status of its workflow and the link «clones» to this one; comments,
   attachments, watchers, votes, the flag and the plan stay here. «Print» prints the page without menus and buttons. Delete cannot be undone, and the
@@ -224,6 +225,56 @@ a time, never to another organisation. A story, task or bug moves with its subta
 and keep leading to them by the old ones, and leaves its epic; an epic moves alone, and its children stay without an
 epic. The confirm names both.
 
+### Archive
+
+An issue that is no longer needed, but must not be lost, is archived, as in Jira: it leaves the views people work in,
+becomes read-only and can be restored at any time. An archive is not a status, and not a delete: the issue keeps its
+status, fields, key, comments, attachments, links and history. Any issue can be archived, in any status.
+
+The admins of a project archive and restore its issues: it is the permission «Archive and restore issues» of the
+[permission scheme](projects.md#permission-schemes), which another scheme may give to other roles.
+
+«Archive» in «…» asks once, with one sentence for each thing that happens: that the issue is not done, when it is not;
+the subtasks archived with it, or that the children of an epic stay active; the sprint the issue leaves; and that it
+becomes read-only until it is restored.
+
+On an archived issue nothing changes: not its fields, status, sprint or story points, and no comment, attachment, work
+log, link, vote, flag, subtask or move. What you can still do:
+
+- read it, print it and export it;
+- share it, watch it or stop watching it; whoever edits issues also adds and removes other watchers;
+- clone it: the copy is a new, active issue, linked to it with «clones». The copy of an issue under an archived epic
+  has no epic; a subtask of an archived parent is cloned only after the parent is restored;
+- delete it, if you may delete issues.
+
+Its page opens by its key, also by an old one, with a notice at the top that says who archived it and when. A link to
+it can be removed from the other, active issue, and a story can leave an archived epic; no new link or child reaches it.
+
+**Subtasks and epics.** Archiving a story, task or bug archives its subtasks with it, and restoring it brings those
+back; a subtask archived on its own before stays archived. A subtask can also be archived alone: it leaves the list and
+the progress of its parent. It is not restored while its parent is archived: restore the parent. The children of an
+archived epic stay active and keep it as their parent, shown as «Archived». Deleting or moving an issue takes its
+archived subtasks too, which the confirm names.
+
+**Sprints.** An archived issue leaves a planned sprint, and the active one unless it is done: a done one stays in the
+active sprint, out of sight, until the sprint is completed, and counts there. Completed sprints do not change. The
+subtasks archived with it do the same.
+
+**Where it is, and where it is not.** The boards, the backlog, the list of the project, the panel of the epics, the
+choices of a parent or of an issue to link and the search box of the top bar never show an archived issue. The search
+finds it only when the query names it (`archived = true`, [Search](search.md#fields)). The links of other issues, the
+parent and the path of an issue under it, and the recent activity of the project still show it, marked «Archived».
+
+**Find and restore.** «Archived issues», in «…» of the bar of a project, is there for every member: it opens the search
+with `project = WEB AND archived = true`. Open the issue and press «Restore», in the notice. It comes back with the
+status, fields, story points and place in the order of the project it had, in the backlog and not in the sprint it
+left; a done issue restored before its sprint was completed is still in that sprint.
+
+Watchers, assignee and reporter are [told](notifications.md) of an archive and of a restore, and both are in the
+[history](#history). The [rules](projects.md#automation) of the project leave an archived issue alone, and the
+[dashboards](dashboards.md) say which numbers count it. A change of the settings still reaches it: a status removed from
+a workflow, a team or a user that is removed.
+
 ### Parent and subtasks
 
 Issues have three levels, as in Jira: an **epic** groups stories, tasks and bugs, and each of these may have
@@ -241,6 +292,7 @@ with only its summary, and its page sets the rest. A parent can be done while so
 - A subtask has no story points: they go on its parent, so velocity and burndown count what the team commits to.
 - The backlog lists the stories, tasks, bugs and epics; subtasks are on the page of their parent and on the boards.
 - Deleting an issue deletes its subtasks, which the confirm names; the children of a deleted epic stay, without an epic.
+- Archiving an issue archives its subtasks with it; the children of an archived epic stay active ([Archive](#archive)).
 - A subtask does not move to another project alone: move its parent ([above](#move)).
 
 ### History
@@ -250,7 +302,9 @@ parent, its links, its attachments and its flag.
 
 Activity shows the comments and the history together, newest first, as in Jira: «changed Priority from Medium to High»,
 «set Assignee to anna.bianchi», «cleared Due date». A change of status reads the [names](workflows.md#statuses) of the
-project, also of a status that was removed since. **All**, **Comments** and **History** above it choose what it shows,
+project, also of a status that was removed since. An archive reads «changed the issue from active to archived», a
+restore «changed the issue from archived to restored»; for a subtask that followed its parent, the key of the parent
+follows («archived with WEB-1»). **All**, **Comments** and **History** above it choose what it shows,
 and **Newest first** turns the order. The box for a comment stays under every choice. The creation of the issue and the
 values it was created with are not changes: they are in Created and in the fields.
 
@@ -317,7 +371,8 @@ leaves it. The rows show what the host sent, as text; «Open on the host» opens
 address.
 
 «Create branch» copies `git checkout -b WEB-4-the-menu-does-not-open`, a name made from the key and the summary:
-OpenDevTrack writes nothing to the repositories. Only what happens after the connection is shown; the search finds
+OpenDevTrack writes nothing to the repositories. An [archived](#archive) issue goes on recording what names it.
+Only what happens after the connection is shown; the search finds
 it with `development = pr-open` and the others ([Search](search.md#odql)).
 
 ## Fields by type

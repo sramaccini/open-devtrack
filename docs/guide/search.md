@@ -51,7 +51,8 @@ labels = backend AND sprint IN openSprints() AND custom.customer = "ACME"
 ```
 
 An empty query finds every issue that is not archived, and so does any query that does not name the field `archived`:
-`archived = true` finds the archived ones, `archived IN (true, false)` all of them. Without `ORDER BY`, the most recently
+`archived = true` finds the archived ones, `archived IN (true, false)` all of them
+([what archiving is](issues.md#archive)). Without `ORDER BY`, the most recently
 updated issues come first. A query is at most 2000 characters long.
 
 ### Words and values

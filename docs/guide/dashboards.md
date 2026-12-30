@@ -21,6 +21,9 @@ Below them:
 - **My filters**: your saved filters marked «On my dashboard» in the search, with the number of issues each one finds
   now ([Search and ODQL](search.md#saved-filters)).
 
+An [archived](issues.md#archive) issue counts in none of these numbers, is not among your open issues, and is not
+counted by a filter unless its query names `archived`.
+
 ## The dashboard of a project
 
 ![The dashboard of a project](images/project-dashboard.png)
@@ -38,6 +41,10 @@ Below them:
 | Created vs resolved | The issues created and resolved each day, for the last 30 days |
 | Time tracking | The issues of a sprint with their original estimate, the time logged on them in all and during the sprint, and the remaining estimate, in hours, with the totals. «Sprint» picks one, as for the burndown. The issue furthest beyond its estimate comes first, and an issue whose logged and remaining time exceed its original estimate is highlighted |
 | Logged time | The hours each person logged on the issues of the project, week by week (from Monday), for the last 8 weeks, grouped by person with the total of each. Grouped by week instead, it gives the total of each week |
+
+What there is now leaves [archived issues](issues.md#archive) out: Open and In progress. What happened keeps them:
+Resolved, Cycle time, Burndown, Velocity, Created vs resolved, Time tracking and Logged time. The Cumulative flow has
+them on the days before the archive, not on the days after.
 
 The days are counted in the time zone of the installation. The reports are updated a moment after each change, and
 once every night for the days with no change. They count only the issues you see: those of a security level you are

@@ -87,7 +87,7 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code odt.issue.delete} (admin): delete them;</li>
  *   <li>{@code odt.reporter.edit} (admin): change their reporter;</li>
  *   <li>{@code odt.issue.move} (admin): move them to another project, with {@code odt.issue.create} there (ADR-27);</li>
- *   <li>{@code odt.issue.archive}: archive and restore them (ADR-39).</li>
+ *   <li>{@code odt.issue.archive} (admin): archive and restore them (ADR-39).</li>
  * </ul>
  * The status changes only through the transitions; the reporter, the assignee and the reviewer watch the issue
  * ({@link WatcherController}). An issue of a project of another tenant answers 404, as one that does not exist
@@ -321,7 +321,7 @@ class IssueController {
 
     /** Archives the issue (ADR-39): see {@link IssueArchiver}. */
     @ApiDoc(value = "Archives an issue: it leaves the default search until it is restored",
-            answer = IssueView.class, project = "odt.issue.archive", internal = true)
+            answer = IssueView.class, project = "odt.issue.archive")
     @PostMapping("/api/issues/{issueKey}/archive")
     @Transactional
     ResponseEntity<?> archive(@PathVariable String issueKey, @RequestBody(required = false) ArchiveRequest request) {
@@ -337,8 +337,7 @@ class IssueController {
     }
 
     /** Restores an archived issue (ADR-39): see {@link IssueArchiver}. */
-    @ApiDoc(value = "Restores an archived issue", answer = IssueView.class, project = "odt.issue.archive",
-            internal = true)
+    @ApiDoc(value = "Restores an archived issue", answer = IssueView.class, project = "odt.issue.archive")
     @PostMapping("/api/issues/{issueKey}/restore")
     @Transactional
     ResponseEntity<?> restore(@PathVariable String issueKey, @RequestBody(required = false) ArchiveRequest request) {
