@@ -8,6 +8,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+## [1.0.0-rc.28] - 2026-12-30
+
 ### Added
 
 - **Archive issues**: «Archive» in the «…» of an issue takes it off the boards, the backlog, the lists and the default
