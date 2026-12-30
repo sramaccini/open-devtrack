@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,7 @@ class Plans {
         if (event.changes().stream().noneMatch(c -> "type".equals(c.field()) && "subtask".equals(c.to()))) {
             return;
         }
+        plans.lock(event.projectId());
         plans.findById(event.issueId()).filter(p -> p.points() != null).ifPresent(p -> {
             p.points(null);
             plans.save(p);
@@ -72,6 +74,7 @@ class Plans {
 
     @EventListener
     void on(IssueDeleted event) {
+        plans.lock(event.projectId());
         plans.findById(event.issueId()).ifPresent(p -> {
             sprint(p, null, event.at());
             plans.delete(p);
@@ -84,9 +87,10 @@ class Plans {
      */
     @EventListener
     void on(IssueMoved event) {
+        // Both projects before any row, in one order: two moves the other way round do not wait for each other
+        Stream.of(event.fromProject(), event.toProject()).sorted().forEach(plans::lock);
         PlanEntity plan = plan(event.issueId(), event.fromProject());
         sprint(plan, null, event.at());
-        plans.lock(event.toProject());
         plan.project(event.toProject(), Rank.after(plans.last(event.toProject()).orElse(null)));
         plans.save(plan);
         planned(plan);

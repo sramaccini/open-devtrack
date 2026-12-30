@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Two changes of a plan at the same moment** no longer end in an error: story points saved while the sprint of the
+  issue is completed or removed, or while the issue moves to a sprint, alone or with others.
+
 ## [1.0.0-rc.26] - 2026-12-29
 
 ### Added

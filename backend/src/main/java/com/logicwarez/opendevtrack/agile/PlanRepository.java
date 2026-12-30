@@ -39,7 +39,11 @@ interface PlanRepository extends JpaRepository<PlanEntity, UUID> {
     @Query("SELECT max(p.rank) FROM PlanEntity p WHERE p.projectId = :projectId AND p.rank < :rank AND p.issueId <> :except")
     Optional<String> previous(UUID projectId, String rank, UUID except);
 
-    /** One change of order at a time in a project, until the end of the transaction: two moves never take one key. */
+    /**
+     * One change of the plans at a time in a project, until the end of the transaction: two moves never take one key.
+     * Taken before the first plan is written: the row of a plan, and then the lock of its search row, come after it, so
+     * that two changes never wait for each other.
+     */
     @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended(CAST(:projectId AS text), 15)) AS text)",
             nativeQuery = true)
     String lock(UUID projectId);

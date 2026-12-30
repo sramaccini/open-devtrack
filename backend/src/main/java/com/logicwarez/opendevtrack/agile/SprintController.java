@@ -16,6 +16,7 @@ import com.logicwarez.opendevtrack.platform.Problems;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -224,6 +225,8 @@ class SprintController {
             }
             next = target.get();
         }
+        // Before the plans are read: the points of a save that is ending count, and the rows are written after the lock
+        planRepository.lock(scope.projectId());
         Set<String> done = cards.done(scope.projectId());
         Map<UUID, String> statusOf = cards.ranked(scope.project()).stream()
                 .collect(Collectors.toMap(p -> p.issue().id(), p -> p.issue().status()));
@@ -249,7 +252,7 @@ class SprintController {
                 carriedPoints += points == null ? 0 : points;
             }
         }
-        for (PlanEntity plan : planned) {
+        for (PlanEntity plan : inOrder(planned)) {
             // The done ones leave the open sprints too: the sprint completed keeps them in its history.
             plan.sprint(done.contains(statusOf.get(plan.issueId())) || next == null ? null : next.id());
             plans.planned(plan);
@@ -277,13 +280,19 @@ class SprintController {
         if (!sprint.is(SprintEntity.PLANNED)) {
             return Problems.conflict("Only a planned sprint is removed");
         }
-        planRepository.findBySprintId(sprint.id()).forEach(p -> {
+        planRepository.lock(found.get().scope().projectId());
+        inOrder(planRepository.findBySprintId(sprint.id())).forEach(p -> {
             p.sprint(null);
             plans.planned(p);
         });
         planRepository.flush();
         sprints.delete(sprint);
         return ResponseEntity.noContent().build();
+    }
+
+    /** The plans in the order every change of many takes: the search rows are locked one by one before the commit. */
+    private static List<PlanEntity> inOrder(List<PlanEntity> planned) {
+        return planned.stream().sorted(Comparator.comparing(PlanEntity::issueId)).toList();
     }
 
     private record Found(Scope scope, SprintEntity sprint) {

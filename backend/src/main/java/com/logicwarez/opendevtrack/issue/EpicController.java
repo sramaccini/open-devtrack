@@ -21,6 +21,7 @@ import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
+import java.util.stream.IntStream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Limit;
@@ -169,13 +171,16 @@ class EpicController {
                 ids.add(after.id());
             }
         }
+        // In one order everywhere: the rows of the issues and of the search are locked one by one
+        List<Integer> order = IntStream.range(0, changed.size()).boxed()
+                .sorted(Comparator.comparing(n -> changed.get(n).id())).toList();
         // Changed only once every issue is checked: a refusal returns without an exception, and the session would
         // still write an entity changed before it.
         for (int n = 0; n < changed.size(); n++) {
             changed.get(n).parentTo(ids.get(n), now);
         }
-        issues.saveAllAndFlush(changed);
-        for (int n = 0; n < changed.size(); n++) {
+        issues.saveAllAndFlush(order.stream().map(changed::get).toList());
+        for (int n : order) {
             IssueEntity i = changed.get(n);
             events.publishEvent(new IssueChanged(i.id(), project.id(), IssueController.key(project, i), user.username(),
                     now, List.of(changes.get(n))));

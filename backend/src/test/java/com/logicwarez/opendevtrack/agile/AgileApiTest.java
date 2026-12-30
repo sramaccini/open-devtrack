@@ -704,11 +704,54 @@ class AgileApiTest {
         assertPointsSaved();
     }
 
-    /**
-     * Moves ODT-1 while its first points, 8, are being saved, made to overlap on purpose: the test holds the lock of the
-     * project, as the save of the points does, until the move waits for it, then writes the points and commits.
-     */
+    /** The other changes of a plan take the lock of the project before any row, as a save of the points does. */
+    @Test
+    void aSprintCompletedOrRemovedWaitsForThePointsSavedMeanwhile() throws Exception {
+        String planned = sprintWith("ODT-1");
+        assertThat(whilePointsAreSaved(delete("/api/sprints/" + planned), "")).isEqualTo(204);
+        assertPointsSaved();
+        assertThat(JsonPath.<String>read(plan("ODT-1", paola), "$.sprint")).isNull();
+
+        jdbc.update("UPDATE odt_agile.issue_plan SET points = 1, points_version = 0");
+        String active = sprintWith("ODT-1");
+        mvc.perform(as(post("/api/sprints/" + active + "/start"), luisa).content("{}")).andExpect(status().isOk());
+        assertThat(whilePointsAreSaved(post("/api/sprints/" + active + "/complete"), "{}")).isEqualTo(200);
+        assertPointsSaved();
+        assertThat(JsonPath.<String>read(plan("ODT-1", paola), "$.sprint")).isNull();
+    }
+
+    @Test
+    void aMoveToASprintAloneOrOfManyWaitsForThePointsSavedMeanwhile() throws Exception {
+        String sprint = sprintWith();
+        assertThat(moveWhilePointsAreSaved("{\"column\":\"" + sprint + "\"}")).isEqualTo(200);
+        assertPointsSaved();
+        jdbc.update("UPDATE odt_agile.issue_plan SET points = 1, points_version = 0");
+        assertThat(whilePointsAreSaved(post("/api/projects/ODT/backlog/plan"),
+                "{\"issues\":[\"ODT-3\",\"ODT-1\"],\"column\":\"backlog\"}")).isEqualTo(200);
+        assertPointsSaved();
+        assertThat(JsonPath.<String>read(plan("ODT-1", paola), "$.sprint")).isNull();
+    }
+
+    /** A new planned sprint that holds these issues; its id. */
+    private String sprintWith(String... keys) throws Exception {
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), luisa).content("{}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        for (String key : keys) {
+            mvc.perform(as(post("/api/projects/ODT/backlog/cards/" + key + "/move"), luisa)
+                    .content("{\"column\":\"" + sprint + "\"}")).andExpect(status().isOk());
+        }
+        return sprint;
+    }
+
     private int moveWhilePointsAreSaved(String move) throws Exception {
+        return whilePointsAreSaved(post("/api/projects/ODT/backlog/cards/ODT-1/move"), move);
+    }
+
+    /**
+     * Sends the request while the first points of ODT-1, 8, are being saved, made to overlap on purpose: the test holds the lock of the
+     * project, as the save of the points does, until the request waits for it, then writes the points and commits.
+     */
+    private int whilePointsAreSaved(MockHttpServletRequestBuilder request, String body) throws Exception {
         TestInfrastructure.awaitListeners(jdbc);
         UUID project = jdbc.queryForObject("SELECT id FROM odt_project.project WHERE project_key = 'ODT'", UUID.class);
         UUID issue = jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE summary = 'One'", UUID.class);
@@ -716,8 +759,7 @@ class AgileApiTest {
         try {
             Future<Integer> moved = transactions.execute(status -> {
                 planRepository.lock(project);
-                Future<Integer> one = pool.submit(() -> mvc.perform(
-                                as(post("/api/projects/ODT/backlog/cards/ODT-1/move"), luisa).content(move))
+                Future<Integer> one = pool.submit(() -> mvc.perform(as(request, luisa).content(body))
                         .andReturn().getResponse().getStatus());
                 awaitWaiting(1);
                 PlanEntity plan = planRepository.findById(issue).orElseGet(() -> new PlanEntity(issue, project, Rank.after(null)));

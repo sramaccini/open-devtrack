@@ -16,6 +16,7 @@ import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.Problems;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,6 +104,7 @@ class BacklogController {
             if (!scope.get().can(Scopes.RANK)) {
                 return Problems.forbidden("Only a developer or an admin of the project changes the order of the issues");
             }
+            planRepository.lock(scope.get().projectId());
             plans.end(plans.plan(issue.get().id(), scope.get().projectId()), request.to().equals("top"));
             return ResponseEntity.ok(Map.of("to", request.to()));
         }
@@ -113,10 +115,8 @@ class BacklogController {
             return Problems.badRequest("No sprint not completed with this id in the project");
         }
         boolean placed = present(request.beforeId()) || present(request.afterId());
-        if (placed) {
-            // Before the sprint writes the row: a save of the points takes the lock first, then the row
-            planRepository.lock(scope.get().projectId());
-        }
+        // Before the sprint writes the row: every change of a plan takes the lock first, then the row
+        planRepository.lock(scope.get().projectId());
         PlanEntity plan = plans.plan(issue.get().id(), scope.get().projectId());
         SprintEntity to = open.get(column);
         boolean replanned = !Objects.equals(plan.sprintId(), to == null ? null : to.id());
@@ -169,6 +169,9 @@ class BacklogController {
         SprintEntity to = open.get(column);
         Instant now = Instant.now();
         int moved = 0;
+        planRepository.lock(scope.get().projectId());
+        // In one order everywhere: the search rows are locked one by one before the commit
+        chosen.sort(Comparator.comparing(IssueRef::id));
         for (IssueRef issue : chosen) {
             PlanEntity plan = plans.plan(issue.id(), scope.get().projectId());
             if (!Objects.equals(plan.sprintId(), to == null ? null : to.id())) {

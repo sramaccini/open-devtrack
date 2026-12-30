@@ -159,7 +159,7 @@ class IssueIndex {
         sql.deleteFrom(DOC).where(ISSUE_ID.eq(event.issueId())).execute();
         List<UUID> linked = sql.select(ISSUE_ID).from(DOC)
                 .where(LINKS.contains(new String[] {"i:" + event.issueId()})).fetch(ISSUE_ID);
-        linked.forEach(this::index);
+        linked.stream().sorted().forEach(this::index);
     }
 
     /** Writes the row of the issue as it is now, or removes it when the issue is gone. */
