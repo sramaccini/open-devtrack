@@ -11371,6 +11371,9 @@
         "type" : "object",
         "additionalProperties" : false,
         "properties" : {
+          "activeOnly" : {
+            "type" : "boolean"
+          },
           "distinct" : {
             "type" : "string"
           },

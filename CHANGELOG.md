@@ -15,8 +15,15 @@ The entries are written by hand at each release from the commits ([docs/release.
   ([docs/guide/search.md](docs/guide/search.md)). The parent, the children and the links of an issue have `archived`
   too; the list of the issues of a project takes `archived` and leaves archived issues out without it; the children of an
   issue answer `archivedKeys`; `_perm` of an issue has `watchers`; the JSON export has `archived`, `archivedAt` and
-  `archivedBy` ([docs/api.md](docs/api.md)). There is no command yet to archive one, so a search, a list and a saved
-  filter find what they found before.
+  `archivedBy` ([docs/api.md](docs/api.md)). A search can be asked with `activeOnly`, which leaves archived issues out
+  whatever the query says, and its rows have `archived`. There is no command yet to archive one, so a search, a list and
+  a saved filter find what they found before.
+
+### Fixed
+
+- **Completing a sprint** counts as done every issue of the sprint that is done. One that who completes the sprint could
+  not see (a security level), or one beyond the first 2,000 issues of the project, was counted as carried over: its
+  points were missing from the velocity, and it went back to the backlog or to the next sprint.
 
 ## [1.0.0-rc.27] - 2026-12-30
 

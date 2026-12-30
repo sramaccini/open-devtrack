@@ -42,7 +42,7 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * The load test of ADR-16 point 8, outside the normal build ({@code mvn test -Dgroups=load -DexcludedGroups=none}):
  * one million issues over 200 projects, written with {@code generate_series} straight into the index of the search,
- * and the p95 of ten typical queries and of the suggestions, through the API as the screen calls it, for a member of
+ * and the p95 of the typical queries and of the suggestions, through the API as the screen calls it, for a member of
  * every project. The target of M3 is p95 below one second; the results go to {@code target/search-load.md}, and from
  * there to {@code docs/search-load.md}.
  */
@@ -138,8 +138,9 @@ class SearchLoadTest {
                 SELECT p.id, p.project_key || ' Sprint ' || s, CASE WHEN s = 3 THEN 'active' ELSE 'completed' END,
                        current_date - (42 - 14 * s), current_date - (28 - 14 * s), now()
                 FROM odt_project.project p, generate_series(1, 3) s WHERE p.tenant_id = 'LOAD'""");
-        // One million issues, 5 000 per project: two thirds done, the rest to do or in progress; 500 assignees (the
-        // user is one of them), 300 reporters, 40 labels, summaries from a vocabulary of 60 words, two years of dates.
+        // One million issues, 5 000 per project: two thirds done, one done in four archived, the rest to do or in
+        // progress; 500 assignees (the user is one of them), 300 reporters, 40 labels, summaries from a vocabulary of 60
+        // words, two years of dates.
         jdbc.execute("""
                 WITH words AS (SELECT ARRAY['payment','timeout','checkout','login','invoice','refund','export','import',
                           'search','report','dashboard','sprint','board','mobile','android','ios','web','api','bank',
@@ -160,7 +161,7 @@ class SearchLoadTest {
                            FROM generate_series(0, 999999) i)
                 INSERT INTO odt_search.issue_doc (issue_id, tenant_id, project_id, project_key, issue_key, number, type,
                        status, category, priority, priority_order, assignee, reporter, labels, summary, created_at,
-                       updated_at, resolved_at, sprint_id, points, rank, tsv)
+                       updated_at, resolved_at, sprint_id, points, rank, archived, tsv)
                 SELECT gen_random_uuid(), 'LOAD', p.id, p.project_key, p.project_key || '-' || g.number, g.number,
                        (ARRAY['task','bug','story','epic'])[1 + g.i % 4], g.status, g.status,
                        (ARRAY['lowest','low','medium','high','highest'])[1 + (g.i / 7) % 5], 1 + (g.i / 7) % 5,
@@ -176,6 +177,7 @@ class SearchLoadTest {
                        CASE WHEN g.status <> 'done' AND g.number % 5 = 0 THEN s.id END,
                        CASE WHEN g.i % 4 = 0 THEN NULL ELSE (ARRAY[1,2,3,5,8,13])[1 + g.i % 6] END,
                        lpad(g.number::text, 10, '0'),
+                       g.status = 'done' AND g.number % 4 = 0,
                        odt_search.text_vector(
                            initcap(w.w[1 + g.i % 60]) || ' ' || w.w[1 + (g.i / 60) % 60] || ' ' || w.w[1 + (g.i / 3600) % 60],
                            NULL,
@@ -189,7 +191,7 @@ class SearchLoadTest {
         System.out.printf("search load: %d issues written in %d s%n", ISSUES, (System.nanoTime() - started) / 1_000_000_000);
     }
 
-    /** The ten typical queries: a name and the ODQL. */
+    /** The typical queries: a name and the ODQL. */
     static final Map<String, String> QUERIES = new LinkedHashMap<>();
 
     static {
@@ -203,6 +205,7 @@ class SearchLoadTest {
         QUERIES.put("Created this month", "created >= -30d ORDER BY created DESC");
         QUERIES.put("Reported by me, resolved lately", "reporter = currentUser() AND resolved >= -14d");
         QUERIES.put("Everything open, newest first", "category != done ORDER BY updated DESC");
+        QUERIES.put("Archived issues of a project", "project = P007 AND archived = true");
     }
 
     /** The suggestions of the field: a name, the query so far and the word being typed. */

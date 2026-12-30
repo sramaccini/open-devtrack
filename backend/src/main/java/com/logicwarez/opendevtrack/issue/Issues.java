@@ -18,6 +18,7 @@ import com.logicwarez.opendevtrack.workflow.Workflows;
 import com.logicwarez.opendevtrack.workflow.Workflows.Transition;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -180,8 +182,30 @@ public class Issues {
 
     /** The issues of the project, in the order of their numbers, at most {@link #MAX_PLANNED}. */
     public List<IssueSummary> ofProject(ProjectRef project) {
-        List<IssueEntity> found = issues.findByProjectIdOrderByNumber(project.id(), Limit.of(MAX_PLANNED)).stream()
-                .filter(visibleIn(project.id())).toList();
+        return summaries(project, issues.findByProjectIdOrderByNumber(project.id(), Limit.of(MAX_PLANNED)));
+    }
+
+    /** The same without the archived ones (ADR-39): what the boards show. The limit counts what is left. */
+    public List<IssueSummary> activeOf(ProjectRef project) {
+        return summaries(project,
+                issues.findByProjectIdAndArchivedAtIsNullOrderByNumber(project.id(), Limit.of(MAX_PLANNED)));
+    }
+
+    /** The status of an issue, and whether it is archived. */
+    public record State(String status, boolean archived) {
+    }
+
+    /**
+     * The state of each of these issues, whether the user of the session sees it or not and however many they are: for
+     * counting, as the completion of a sprint does, never for showing. An id that is gone is not in the map.
+     */
+    public Map<UUID, State> states(Collection<UUID> ids) {
+        return issues.states(ids.toArray(UUID[]::new)).stream().collect(Collectors.toMap(IssueRepository.StateRow::getId,
+                r -> new State(r.getStatus(), r.getArchived())));
+    }
+
+    private List<IssueSummary> summaries(ProjectRef project, List<IssueEntity> all) {
+        List<IssueEntity> found = all.stream().filter(visibleIn(project.id())).toList();
         Map<UUID, String> teamNames = editor.teamNames(found.stream().map(IssueEntity::teamId).filter(Objects::nonNull)
                 .distinct().toList());
         return found.stream().map(i -> summary(project, i, teamNames)).toList();

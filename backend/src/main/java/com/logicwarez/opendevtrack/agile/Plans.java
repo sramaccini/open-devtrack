@@ -5,10 +5,12 @@
 package com.logicwarez.opendevtrack.agile;
 
 import com.logicwarez.opendevtrack.agile.PlanEvents.IssuePlanned;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.project.ProjectCreated;
 import java.time.Instant;
 import java.util.List;
@@ -36,9 +38,13 @@ class Plans {
     private final SprintIssueRepository history;
     private final BoardRepository boards;
     private final ApplicationEventPublisher events;
+    private final Issues issues;
+    private final Cards cards;
 
     Plans(PlanRepository plans, SprintRepository sprints, SprintIssueRepository history, BoardRepository boards,
-          ApplicationEventPublisher events) {
+          ApplicationEventPublisher events, Issues issues, Cards cards) {
+        this.issues = issues;
+        this.cards = cards;
         this.events = events;
         this.plans = plans;
         this.sprints = sprints;
@@ -78,6 +84,25 @@ class Plans {
         plans.findById(event.issueId()).ifPresent(p -> {
             sprint(p, null, event.at());
             plans.delete(p);
+        });
+    }
+
+    /**
+     * An archived issue leaves its sprint (ADR-39): a planned one, or the active one when it is not done; a done one
+     * stays to be counted at the completion. Its place and its points stay for the restore, which changes nothing here.
+     * In the transaction of the archive.
+     */
+    @EventListener
+    void on(IssueArchived event) {
+        plans.lock(event.projectId());
+        plans.findById(event.issueId()).filter(p -> p.sprintId() != null).ifPresent(p -> {
+            if (sprints.findById(p.sprintId()).filter(s -> s.is(SprintEntity.ACTIVE)).isPresent()) {
+                Issues.State state = issues.states(List.of(p.issueId())).get(p.issueId());
+                if (cards.done(p.projectId()).contains(state.status())) {
+                    return;
+                }
+            }
+            sprint(p, null, event.at());
         });
     }
 

@@ -4,6 +4,7 @@
  */
 package com.logicwarez.opendevtrack.search;
 
+import static com.logicwarez.opendevtrack.search.Docs.ARCHIVED;
 import static com.logicwarez.opendevtrack.search.Docs.ASSIGNEE;
 import static com.logicwarez.opendevtrack.search.Docs.CATEGORY;
 import static com.logicwarez.opendevtrack.search.Docs.CREATED_AT;
@@ -152,9 +153,12 @@ class Searches {
         texts.setFallbackToSystemLocale(false);
     }
 
-    /** The request of a {@code serverDataTable} (catalogue § 2.19 of Quadrava) with the query. */
+    /**
+     * The request of a {@code serverDataTable} (catalogue § 2.19 of Quadrava) with the query. With {@code activeOnly}
+     * the answer has no archived issue, whatever the query says (ADR-39): the lists people work in send it.
+     */
     record SearchRequest(String query, Integer page, Integer size, Sort sort, List<Filter> filters, List<String> groupBy,
-                   List<GroupStep> groupPath, String distinct) {
+                   List<GroupStep> groupPath, String distinct, Boolean activeOnly) {
     }
 
     record Sort(String field, String direction) {
@@ -290,7 +294,7 @@ class Searches {
     /**
      * The search box of the top bar, as in Jira: the issues of the projects the user sees whose key starts with the
      * text, or whose summary, description or labels have words starting with each word of it; the key typed in full
-     * first, then the issues changed last.
+     * first, then the issues changed last. Never an archived one (ADR-39).
      */
     List<QuickHit> quick(String text) {
         String typed = text == null ? "" : text.strip();
@@ -311,7 +315,7 @@ class Searches {
         }
         List<ProjectRef> visible = visible();
         return sql.select(ISSUE_KEY, PROJECT_KEY, SUMMARY, TYPE).from(DOC)
-                .where(scope(visible).and(matches))
+                .where(scope(visible).and(ARCHIVED.eq(false)).and(matches))
                 .orderBy(DSL.when(ISSUE_KEY.eq(key), inline(0)).otherwise(inline(1)), UPDATED_AT.desc())
                 .limit(QUICK_SIZE)
                 .fetch(r -> new QuickHit(r.get(ISSUE_KEY), r.get(PROJECT_KEY), r.get(SUMMARY), r.get(TYPE)));
@@ -330,6 +334,9 @@ class Searches {
         Columns columns = new Columns(context.sprints(), backlog(), teams.of(user.tenantId()));
         Condition where = scope(visible, context.reach())
                 .and(compiled.where()).and(filters(request.filters(), columns));
+        if (Boolean.TRUE.equals(request.activeOnly())) {
+            where = where.and(ARCHIVED.eq(false));
+        }
         List<String> groupBy = request.groupBy() == null ? List.of() : request.groupBy();
         List<GroupStep> path = request.groupPath() == null ? List.of() : request.groupPath();
         for (String g : groupBy) {
@@ -370,7 +377,8 @@ class Searches {
         LocalDate today = today();
         List<Record> records = new ArrayList<>(sql.select(ISSUE_KEY, PROJECT_ID, PROJECT_KEY, TYPE, STATUS, CATEGORY, PRIORITY,
                         ASSIGNEE, REVIEWER, REPORTER, SUMMARY, DUE_ON, START_ON, UPDATED_AT, CREATED_AT, POINTS, SPRINT_ID,
-                        FLAGGED, PARENT_KEY, ORIGINAL_ESTIMATE, REMAINING_ESTIMATE, TIME_SPENT, TEAM_ID, DEVELOPMENT)
+                        FLAGGED, PARENT_KEY, ORIGINAL_ESTIMATE, REMAINING_ESTIMATE, TIME_SPENT, TEAM_ID, DEVELOPMENT,
+                        ARCHIVED)
                 .from(DOC).where(where).orderBy(order).limit(size).offset(page * size).fetch());
         Map<String, Map<String, Boolean>> perm = perm(records, visible);
         Map<UUID, String> teamNames = teams.names(records.stream().map(r -> r.get(TEAM_ID)).filter(Objects::nonNull)
@@ -520,6 +528,7 @@ class Searches {
     /**
      * What the user may do on the rows, by project (ADR-26): {@code plan} moves an issue to a sprint or the backlog,
      * {@code rank} changes its place in the order of the project, {@code edit} changes its fields (its epic, ADR-28).
+     * An archived issue is read-only (ADR-39): its row has all three false.
      */
     private Map<String, Map<String, Boolean>> perm(List<Record> records, List<ProjectRef> visible) {
         Set<String> keys = new HashSet<>();
@@ -576,7 +585,10 @@ class Searches {
         Planning.Sprint sprint = columns.sprints.get(r.get(SPRINT_ID));
         row.put("sprint", sprint == null ? columns.backlog : sprint.name());
         row.put("sprintState", sprint == null ? null : sprint.state());
-        row.put("_perm", perm.getOrDefault(r.get(PROJECT_KEY), Map.of("plan", false, "rank", false)));
+        boolean archived = r.get(ARCHIVED);
+        row.put("archived", archived);
+        row.put("_perm", archived ? Map.of("plan", false, "rank", false, "edit", false)
+                : perm.getOrDefault(r.get(PROJECT_KEY), Map.of("plan", false, "rank", false)));
         return row;
     }
 }

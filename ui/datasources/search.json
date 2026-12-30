@@ -18,6 +18,22 @@
         "distinct": "{{ request.distinct }}"
       }
     },
+    "active": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/search",
+      "body": {
+        "query": "{{ state.query }}",
+        "page": "{{ request.page }}",
+        "size": "{{ request.size }}",
+        "sort": "{{ request.sort }}",
+        "filters": "{{ request.filters }}",
+        "groupBy": "{{ request.groupBy }}",
+        "groupPath": "{{ request.groupPath }}",
+        "distinct": "{{ request.distinct }}",
+        "activeOnly": true
+      }
+    },
     "check": {
       "type": "rest",
       "method": "GET",

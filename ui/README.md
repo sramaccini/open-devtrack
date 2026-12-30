@@ -225,7 +225,8 @@ the back end (`columnsFrom`), one component whose lanes follow `data.board.lane`
 the rows of `issue-list` (`flagged` in the rows of the list) and, from Quadrava 0.32.0 (Q50), those of the
 `serverDataTable` of `backlog`, `search` and `dashboard` (`flag` in the rows of the search). `backlog` (params `key`) is a search (ADR-26): the query field
 of `search`, filled with the sprints not completed and the backlog of the project in their order, and a
-`serverDataTable` on `search/search` grouped by `sprint` (also groupable by `team`, as in `search`), with the row actions «Move to sprint…» (a `lookup` on
+`serverDataTable` on `search/active` grouped by `sprint` (also groupable by `team`, as in `search`: `active` is the search
+with `activeOnly`, so that no archived issue shows here, whatever is written in the query, ADR-39), with the row actions «Move to sprint…» (a `lookup` on
 `boards/planColumns`, the sprints of the row's project) and «To the top», «To the bottom» (`boards/backlogPlan`),
 and a selection (`state.chosen`, by key) with the bulk action «Move to sprint…» (`boards/projectColumns`,
 `boards/backlogPlanMany`, Q28), on for rows of the project only. A `menuButton` «Epic» above the query (`issues/epics`, the
@@ -245,7 +246,9 @@ and values as one types (`suggest` from `/api/search/words`), the results in a `
 and groups computed by the back end, and the saved filters below (use, edit, remove; save the current query as a new
 one). The field checks the query on the back end as one types and says where it is wrong; Enter runs it.
 `issue-list` (List of the bar of a project) is the same search on one project, with no Project column and no table
-of saved filters, starting from `project = KEY ORDER BY updated DESC` (or `q`). The column Time spent (ADR-30) is sortable; the
+of saved filters, starting from `project = KEY ORDER BY updated DESC` (or `q`). Its source is `search/active`, the search
+with `activeOnly`: the list of a project never has archived issues, which `search` shows to a query that names
+`archived` (ADR-39). The column Time spent (ADR-30) is sortable; the
 estimates are in the rows of the API but not columns, since the table has no chooser of columns.
 
 The top bar (`topBar` in `navigation.json`, Quadrava 0.34.0, Q54) is the screen `top-bar`: a `search` on

@@ -4,6 +4,9 @@ Projects › Search finds issues across all your projects with a query in ODQL, 
 The same language filters boards ([Boards](boards.md#boards)) and makes the saved filters of the dashboard
 ([Dashboards](dashboards.md)).
 
+The search box of the top bar, which finds issues while you type ([the guide](README.md)), finds only issues that are
+not archived, also by their exact key.
+
 ## The search screen
 
 ![The search, with a query and its results](images/search.png)

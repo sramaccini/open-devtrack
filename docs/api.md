@@ -172,8 +172,10 @@ for the issue, its parent, its children and its links, and `archivedAt` and `arc
   lists all its children. The epics of a project leave archived epics and issues out.
 - `POST /api/search` runs an ODQL query (ADR-16) and pages: `page` from 0, `size` up to 100 (25 by default), with
   `total` in the answer. Each row has `parent`, the key of its parent, `statusLabel`, the text to show for its status
-  with the name given by its project, `category`, the category of the status, and `_perm` with `plan`, `rank` and `edit`.
-  Filters, groups and sorting take the code of the status.
+  with the name given by its project, `category`, the category of the status, `archived`, whether the issue is archived,
+  and `_perm` with `plan`, `rank` and `edit`, all `false` on an archived issue. Filters, groups and sorting take the code
+  of the status. With `activeOnly: true` the answer has no archived issue, in its rows, groups, totals and values,
+  whatever the query says: it is what a list of the issues people work on sends.
 - An issue has `archived`, and `archivedAt` and `archivedBy` when it is archived. A query that does not name the field
   `archived` finds only issues that are not archived; `archived = true` finds the archived ones, and
   `archived IN (true, false)` all of them ([the guide](guide/search.md#fields)).

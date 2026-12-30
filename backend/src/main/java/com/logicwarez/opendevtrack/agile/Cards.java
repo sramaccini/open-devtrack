@@ -53,11 +53,11 @@ class Cards {
         }
     }
 
-    /** Every issue of the project, in order; those without a plan at the bottom, by number. */
+    /** The issues of the project that are not archived, in order; those without a plan at the bottom, by number. */
     List<Planned> ranked(ProjectRef project) {
         Map<UUID, PlanEntity> byIssue = plans.findByProjectId(project.id()).stream()
                 .collect(Collectors.toMap(PlanEntity::issueId, Function.identity()));
-        return issues.ofProject(project).stream().map(i -> new Planned(i, byIssue.get(i.id())))
+        return issues.activeOf(project).stream().map(i -> new Planned(i, byIssue.get(i.id())))
                 .sorted(Comparator.comparing((Planned p) -> p.plan() == null ? null : p.plan().rank(),
                                 Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparingLong(p -> p.issue().number()))

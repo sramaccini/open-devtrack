@@ -34,7 +34,7 @@
       "ref": "boards/createSprint"
     },
     "issues": {
-      "ref": "search/search"
+      "ref": "search/active"
     },
     "check": {
       "ref": "search/check"

@@ -54,6 +54,22 @@ interface IssueRepository extends JpaRepository<IssueEntity, UUID> {
 
     List<IssueEntity> findByIdIn(List<UUID> ids);
 
+    /** What counting needs of an issue. */
+    interface StateRow {
+
+        UUID getId();
+
+        String getStatus();
+
+        boolean getArchived();
+    }
+
+    /** The state of these issues, the ids as one array: there is no limit to them. */
+    @Query(value = """
+            SELECT i.id AS "id", i.status AS "status", i.archived_at IS NOT NULL AS "archived"
+            FROM odt_issue.issue i WHERE i.id = ANY (:ids)""", nativeQuery = true)
+    List<StateRow> states(UUID[] ids);
+
     /** The children of an issue (ADR-28), in the order of their numbers. */
     List<IssueEntity> findByParentIdOrderByNumber(UUID parentId);
 

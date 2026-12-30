@@ -4,6 +4,7 @@
  */
 package com.logicwarez.opendevtrack.search;
 
+import static com.logicwarez.opendevtrack.search.Docs.ARCHIVED;
 import static com.logicwarez.opendevtrack.search.Docs.DOC;
 import static com.logicwarez.opendevtrack.search.Docs.LABELS;
 import static com.logicwarez.opendevtrack.search.Docs.PROJECT_ID;
@@ -278,7 +279,7 @@ class Words {
             case "labels" -> {
                 Field<String> label = field(name("label"), SQLDataType.VARCHAR);
                 sql.selectDistinct(label).from(sql.select(field("unnest({0})", SQLDataType.VARCHAR, LABELS).as("label"))
-                                .from(DOC).where(searches.scope(visible)))
+                                .from(DOC).where(searches.scope(visible).and(ARCHIVED.eq(false))))
                         .where(label.likeIgnoreCase(prefix.replace("%", "") + "%")).orderBy(label).limit(10)
                         .fetch(label).forEach(values::add);
             }

@@ -25,6 +25,8 @@ Written with `generate_series` straight into `odt_search.issue_doc` (the read mo
   the rest done), 5 priorities, 500 assignees and 10% unassigned, 300 reporters, labels from 40, summaries and
   descriptions from a vocabulary of 60 words, created and updated over two years, resolved when done, one open issue
   in five in a sprint;
+- one done issue in four archived (about one issue in seven of the million), which every query leaves out unless it names
+  `archived`, as «Archived issues of a project» does;
 - the `tsvector` computed by `odt_search.text_vector`, as the listeners do.
 
 Writing the rows takes about 50 s; the whole test about 105 s.
@@ -41,28 +43,32 @@ and about 16 GB; `postgres:18` (18.6) from Testcontainers with its default setti
 
 | Query | ODQL | Found | p50 ms | p95 ms | max ms |
 | --- | --- | ---: | ---: | ---: | ---: |
-| My open work | `assignee = currentUser() AND category != done ORDER BY priority DESC` | 775 | 69 | 180 | 203 |
-| One project, in progress | `project = P007 AND status = in_progress` | 476 | 198 | 254 | 302 |
-| Sprint of a project | `project = P042 AND sprint IN openSprints() ORDER BY rank` | 429 | 182 | 191 | 233 |
-| Urgent open bugs | `type = bug AND priority >= high AND category != done` | 42,857 | 189 | 263 | 296 |
-| Full text | `text ~ "payment timeout"` | 3,329 | 72 | 172 | 206 |
-| Summary contains | `summary ~ checkout` | 50,474 | 361 | 386 | 406 |
-| Label, updated this week | `labels = backend AND updated >= -7d` | 2,967 | 59 | 141 | 150 |
-| Created this month | `created >= -30d ORDER BY created DESC` | 41,520 | 64 | 151 | 154 |
-| Reported by me, resolved lately | `reporter = currentUser() AND resolved >= -14d` | 145 | 45 | 132 | 136 |
-| Everything open, newest first | `category != done ORDER BY updated DESC` | 428,572 | 260 | 346 | 350 |
+| My open work | `assignee = currentUser() AND category != done ORDER BY priority DESC` | 775 | 78 | 220 | 224 |
+| One project, in progress | `project = P007 AND status = in_progress` | 476 | 193 | 248 | 258 |
+| Sprint of a project | `project = P042 AND sprint IN openSprints() ORDER BY rank` | 429 | 178 | 196 | 219 |
+| Urgent open bugs | `type = bug AND priority >= high AND category != done` | 42,857 | 194 | 240 | 288 |
+| Full text | `text ~ "payment timeout"` | 3,197 | 70 | 170 | 182 |
+| Summary contains | `summary ~ checkout` | 44,673 | 395 | 425 | 427 |
+| Label, updated this week | `labels = backend AND updated >= -7d` | 2,690 | 62 | 138 | 152 |
+| Created this month | `created >= -30d ORDER BY created DESC` | 36,067 | 61 | 152 | 168 |
+| Reported by me, resolved lately | `reporter = currentUser() AND resolved >= -14d` | 114 | 47 | 138 | 147 |
+| Everything open, newest first | `category != done ORDER BY updated DESC` | 428,572 | 278 | 345 | 348 |
+| Archived issues of a project | `project = P007 AND archived = true` | 714 | 77 | 178 | 183 |
 
 | Suggestions | Typed | p50 ms | p95 ms | max ms |
 | --- | --- | ---: | ---: | ---: |
-| Fields | `st` | 5 | 6 | 6 |
-| Values of labels | `labels = pa` | 265 | 314 | 321 |
-| Values of status | `status = in` | 17 | 21 | 29 |
-| Values of sprint | `sprint = P04` | 24 | 53 | 98 |
+| Fields | `st` | 4 | 5 | 6 |
+| Values of labels | `labels = pa` | 239 | 284 | 301 |
+| Values of status | `status = in` | 17 | 19 | 20 |
+| Values of sprint | `sprint = P04` | 23 | 35 | 38 |
 
 ## Reading
 
-- Every p95 is under the target, the slowest query under 400 ms (`summary ~`, a trigram match on 50,000 rows): no index
+- Every p95 is under the target, the slowest query under 450 ms (`summary ~`, a trigram match on 45,000 rows): no index
   is added and OpenSearch is not needed (ADR-16, alternatives).
+- The condition that leaves archived issues out (ADR-39), against the numbers measured earlier the same day on the same
+  machine, without it and without archived issues: the p95 of eight of the ten queries moved by 25 ms or less either way,
+  while «My open work» (220 ms) and `summary ~` (425 ms) are about 40 ms slower. One run each.
 - Between 7 November and 1.0.0-rc.26 every query had become 60 to 200 ms slower (#116). It was not the data base: a
   search read the security levels with a query for each project of the user, and the roles with some for each project of
   the page. Both are now read at once, and `SearchApiTest` checks that more projects do not mean more queries.

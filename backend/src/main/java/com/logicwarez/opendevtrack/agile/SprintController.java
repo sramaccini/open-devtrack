@@ -11,6 +11,8 @@ import com.logicwarez.opendevtrack.agile.Scopes.Scope;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintCompleted;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintIssue;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintStarted;
+import com.logicwarez.opendevtrack.issue.Issues;
+import com.logicwarez.opendevtrack.issue.Issues.State;
 import com.logicwarez.opendevtrack.platform.ApiDoc;
 import com.logicwarez.opendevtrack.platform.Problems;
 import java.time.Instant;
@@ -24,7 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -60,11 +62,13 @@ class SprintController {
     private final SprintIssueRepository history;
     private final Plans plans;
     private final Cards cards;
+    private final Issues issues;
     private final Scopes scopes;
     private final ApplicationEventPublisher events;
 
     SprintController(SprintRepository sprints, PlanRepository planRepository, SprintIssueRepository history, Plans plans,
-                     Cards cards, Scopes scopes, ApplicationEventPublisher events) {
+                     Cards cards, Issues issues, Scopes scopes, ApplicationEventPublisher events) {
+        this.issues = issues;
         this.sprints = sprints;
         this.planRepository = planRepository;
         this.history = history;
@@ -228,10 +232,12 @@ class SprintController {
         // Before the plans are read: the points of a save that is ending count, and the rows are written after the lock
         planRepository.lock(scope.projectId());
         Set<String> done = cards.done(scope.projectId());
-        Map<UUID, String> statusOf = cards.ranked(scope.project()).stream()
-                .collect(Collectors.toMap(p -> p.issue().id(), p -> p.issue().status()));
         Instant now = Instant.now();
         List<PlanEntity> planned = planRepository.findBySprintId(sprint.id());
+        List<SprintIssueEntity> inSprint = history.findBySprintIdAndRemovedAtIsNull(sprint.id());
+        // Of every issue of the sprint, also the archived ones and those this user does not see: they count all the same
+        Map<UUID, State> states = issues.states(Stream.concat(inSprint.stream().map(SprintIssueEntity::issueId),
+                planned.stream().map(PlanEntity::issueId)).distinct().toList());
         Map<UUID, Integer> pointsOf = new HashMap<>();
         planned.forEach(p -> pointsOf.put(p.issueId(), p.points()));
         int finished = 0;
@@ -239,8 +245,14 @@ class SprintController {
         int donePoints = 0;
         int carriedPoints = 0;
         List<SprintIssue> outcomes = new ArrayList<>();
-        for (SprintIssueEntity held : history.findBySprintIdAndRemovedAtIsNull(sprint.id())) {
-            boolean isDone = done.contains(statusOf.get(held.issueId()));
+        for (SprintIssueEntity held : inSprint) {
+            State state = states.get(held.issueId());
+            boolean isDone = state != null && done.contains(state.status());
+            // Archived and not done: out of the sprint, neither done nor carried (ADR-39)
+            if (!isDone && state != null && state.archived()) {
+                held.out(SprintIssueEntity.REMOVED, now);
+                continue;
+            }
             held.out(isDone ? SprintIssueEntity.DONE : SprintIssueEntity.CARRIED, now);
             Integer points = pointsOf.containsKey(held.issueId()) ? pointsOf.get(held.issueId()) : held.points();
             outcomes.add(new SprintIssue(held.issueId(), points == null ? 0 : points, isDone));
@@ -253,8 +265,11 @@ class SprintController {
             }
         }
         for (PlanEntity plan : inOrder(planned)) {
-            // The done ones leave the open sprints too: the sprint completed keeps them in its history.
-            plan.sprint(done.contains(statusOf.get(plan.issueId())) || next == null ? null : next.id());
+            // The done ones leave the open sprints too: the sprint completed keeps them in its history. The archived
+            // ones go to no sprint.
+            State state = states.get(plan.issueId());
+            boolean leaves = state != null && (state.archived() || done.contains(state.status()));
+            plan.sprint(leaves || next == null ? null : next.id());
             plans.planned(plan);
         }
         sprint.complete(now);
