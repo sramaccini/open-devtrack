@@ -14,6 +14,8 @@ The entries are written by hand at each release from the commits ([docs/release.
   columns ([stack/README.md](stack/README.md)). Those already there do not change.
 - **The suggestions of the search** show a status that your projects call differently once, with all its names, and go on
   inside quotes after a space ([docs/guide/search.md](docs/guide/search.md)).
+- **The actions of a row of the backlog** are in the menu «⋯» of the row, where four buttons did not fit in the window
+  ([docs/guide/boards.md](docs/guide/boards.md)). «Remove» of a linked work item is in the menu of its row too.
 
 ### Fixed
 

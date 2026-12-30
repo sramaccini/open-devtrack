@@ -483,6 +483,7 @@
               ]
             }
           ],
+          "rowActionsInline": 0,
           "rowActions": [
             {
               "id": "btn-plan-issue",

@@ -74,7 +74,7 @@ subtasks are on the page of their parent and on the boards, as cards of their ow
 table groups them by sprint: the active sprint first, then the planned ones, then the backlog. Change the query, sort,
 filter and group as in the search, by team too (the column Team); «Group by» without «Sprint» shows the plain order.
 
-Each row has three actions, for developers and admins:
+The menu «⋯» of each row has these actions, for developers and admins:
 
 - **Move to sprint…**: pick a sprint not completed of the project, or «Backlog» to take the issue out of its sprint.
 - **To the top** and **To the bottom**: the issue goes first or last in the order of the project.
