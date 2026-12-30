@@ -1227,6 +1227,60 @@
         "x-project-permissions" : [ "odt.issue.browse" ]
       }
     },
+    "/api/issues/{issueKey}/archive" : {
+      "post" : {
+        "operationId" : "issue.archive",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "issueKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ArchiveRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IssueView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ChangedMeanwhile"
+          }
+        },
+        "summary" : "Archives an issue: it leaves the default search until it is restored",
+        "tags" : [ "issue" ],
+        "x-internal" : true,
+        "x-permissions" : [ "odt.project.browse" ],
+        "x-project-permissions" : [ "odt.issue.archive" ]
+      }
+    },
     "/api/issues/{issueKey}/attachments" : {
       "get" : {
         "operationId" : "attachment.list",
@@ -2374,6 +2428,60 @@
         "tags" : [ "agile" ],
         "x-permissions" : [ "odt.project.browse" ],
         "x-project-permissions" : [ "odt.issue.edit" ]
+      }
+    },
+    "/api/issues/{issueKey}/restore" : {
+      "post" : {
+        "operationId" : "issue.restore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "issueKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ArchiveRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IssueView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/ChangedMeanwhile"
+          }
+        },
+        "summary" : "Restores an archived issue",
+        "tags" : [ "issue" ],
+        "x-internal" : true,
+        "x-permissions" : [ "odt.project.browse" ],
+        "x-project-permissions" : [ "odt.issue.archive" ]
       }
     },
     "/api/issues/{issueKey}/rule-runs" : {
@@ -8929,6 +9037,16 @@
           }
         }
       },
+      "ArchiveRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "AttachmentView" : {
         "type" : "object",
         "properties" : {
@@ -9936,6 +10054,16 @@
             "additionalProperties" : {
               "type" : "boolean"
             }
+          },
+          "archived" : {
+            "type" : "boolean"
+          },
+          "archivedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "archivedBy" : {
+            "type" : "string"
           },
           "assignee" : {
             "type" : "string"

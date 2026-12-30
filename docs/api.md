@@ -168,6 +168,9 @@ parent, its children and its links, each with the names of its own project; the 
   `total` in the answer. Each row has `parent`, the key of its parent, `statusLabel`, the text to show for its status
   with the name given by its project, `category`, the category of the status, and `_perm` with `plan`, `rank` and `edit`.
   Filters, groups and sorting take the code of the status.
+- An issue has `archived`, and `archivedAt` and `archivedBy` when it is archived. A query that does not name the field
+  `archived` finds only issues that are not archived; `archived = true` finds the archived ones, and
+  `archived IN (true, false)` all of them ([the guide](guide/search.md#fields)).
 - In a query a status is its code or one of its names, in quotes when it has spaces: `status = "In review"`, ignoring
   case. A name finds every code that the projects the user sees call so, and a code wins over a name
   ([the guide](guide/search.md#statuses)). A client that keeps a query should write the codes: they never change.

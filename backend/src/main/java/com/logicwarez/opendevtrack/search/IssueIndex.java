@@ -4,6 +4,7 @@
  */
 package com.logicwarez.opendevtrack.search;
 
+import static com.logicwarez.opendevtrack.search.Docs.ARCHIVED;
 import static com.logicwarez.opendevtrack.search.Docs.ASSIGNEE;
 import static com.logicwarez.opendevtrack.search.Docs.DUE_ON;
 import static com.logicwarez.opendevtrack.search.Docs.START_ON;
@@ -53,10 +54,12 @@ import com.logicwarez.opendevtrack.agile.Planning.IssuePlan;
 import com.logicwarez.opendevtrack.development.Developments;
 import com.logicwarez.opendevtrack.development.Developments.DevelopmentChanged;
 import com.logicwarez.opendevtrack.issue.IssueDocument;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueCreated;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueDeleted;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueMoved;
+import com.logicwarez.opendevtrack.issue.IssueEvents.IssueRestored;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.time.OffsetDateTime;
@@ -126,6 +129,16 @@ class IssueIndex {
     }
 
     @ApplicationModuleListener
+    void on(IssueArchived event) {
+        index(event.issueId());
+    }
+
+    @ApplicationModuleListener
+    void on(IssueRestored event) {
+        index(event.issueId());
+    }
+
+    @ApplicationModuleListener
     void on(IssuePlanned event) {
         index(event.issueId());
     }
@@ -151,6 +164,20 @@ class IssueIndex {
         if (event.changes().stream().anyMatch(c -> "parent".equals(c.field()))) {
             index(event.issueId());
         }
+    }
+
+    /**
+     * An archive and a restore in their transaction too, before its commit (ADR-39): a list loaded right after the
+     * answer is right.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    void archived(IssueArchived event) {
+        index(event.issueId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    void restored(IssueRestored event) {
+        index(event.issueId());
     }
 
     /** The issue goes, and with it its links: the issues at their other ends are written again (ADR-29). */
@@ -207,6 +234,7 @@ class IssueIndex {
                 .set(TIME_SPENT, issue.timeSpent())
                 .set(TEAM_ID, issue.teamId())
                 .set(SECURITY_LEVEL_ID, issue.securityLevelId())
+                .set(ARCHIVED, issue.archivedAt() != null)
                 .set(FLAGGED, issue.flagged() ? OdqlCompiler.IMPEDIMENT : null)
                 .set(LABELS, issue.labels().toArray(String[]::new))
                 .set(LINKS, linkWords)
@@ -243,6 +271,7 @@ class IssueIndex {
                 .set(TIME_SPENT, issue.timeSpent())
                 .set(TEAM_ID, issue.teamId())
                 .set(SECURITY_LEVEL_ID, issue.securityLevelId())
+                .set(ARCHIVED, issue.archivedAt() != null)
                 .set(FLAGGED, issue.flagged() ? OdqlCompiler.IMPEDIMENT : null)
                 .set(LABELS, issue.labels().toArray(String[]::new))
                 .set(LINKS, linkWords)

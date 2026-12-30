@@ -204,6 +204,36 @@ class OdqlTest {
     }
 
     @Test
+    void archivedIssuesAreLeftOutUnlessTheQueryNamesTheField() {
+        for (String query : List.of("", "ORDER BY key", "type = bug", "type = bug OR NOT (status = todo)")) {
+            assertThat(sql(query)).as(query).contains("\"archived\" = false");
+        }
+        assertThat(sql("archived = true")).contains("\"archived\" = true").doesNotContain("false");
+        assertThat(sql("ARCHIVED = TRUE")).isEqualTo(sql("archived = true"));
+        assertThat(sql("archived IN (true, False)")).contains("\"archived\" in (", "true", "false");
+        assertThat(sql("archived NOT IN (true)")).contains("\"archived\" not in (").doesNotContain("false");
+        assertThat(sql("archived != true")).contains("\"archived\" <> true").doesNotContain("false");
+        // Named anywhere in the query, also inside NOT and OR: the whole query says which issues it wants.
+        assertThat(sql("NOT archived = true")).contains("\"archived\"").doesNotContain("false");
+        assertThat(sql("type = bug OR archived = true")).contains("\"archived\" = true").doesNotContain("false");
+        assertThat(sql("type = bug AND (summary ~ x OR NOT archived = true)")).doesNotContain("false");
+
+        assertThat(error("archived = yes").getMessage()).isEqualTo("Unknown value 'yes'");
+        assertThat(error("archived = yes").position()).isEqualTo(12);
+        assertThat(error("archived IN (true, maybe)").getMessage()).isEqualTo("Unknown value 'maybe'");
+        assertThat(error("archived IS EMPTY").getMessage()).isEqualTo("The operator IS EMPTY cannot be used with archived");
+        assertThat(error("archived IS NOT EMPTY").getMessage())
+                .isEqualTo("The operator IS NOT EMPTY cannot be used with archived");
+        assertThat(error("archived ~ x").getMessage()).isEqualTo("The operator ~ cannot be used with archived");
+        assertThat(error("archived > true").getMessage()).isEqualTo("The operator > cannot be used with archived");
+        assertThat(error("type = bug ORDER BY archived").getMessage()).isEqualTo("Cannot order by 'archived'");
+        for (String query : List.of("archived = yes", "archived IS EMPTY", "archived ~ x", "archived > true",
+                "ORDER BY archived")) {
+            assertThat(error(query).position()).as(query).isPositive();
+        }
+    }
+
+    @Test
     void orderByFieldsWithTheKeyByNumber() {
         assertThat(order("ORDER BY key DESC")).contains("\"project_key\" desc nulls last", "\"number\" desc");
         assertThat(order("type = bug ORDER BY priority, rank")).contains("\"priority_order\" asc nulls last", "\"rank\" asc");

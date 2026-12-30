@@ -220,6 +220,7 @@ class Words {
             case "level" -> "level IS EMPTY";
             case "labels" -> "labels = backend";
             case "flagged" -> "flagged IS NOT EMPTY";
+            case "archived" -> "archived = true";
             case "development" -> "development = pr-open";
             case "summary" -> "summary ~ checkout";
             case "text" -> "text ~ \"coupon code\"";
@@ -265,6 +266,7 @@ class Words {
             case "priority" -> values.addAll(OdqlCompiler.PRIORITIES);
             case "category" -> values.addAll(OdqlCompiler.CATEGORIES);
             case "flagged" -> values.add(OdqlCompiler.IMPEDIMENT);
+            case "archived" -> values.addAll(List.of("true", "false"));
             case "development" -> values.addAll(OdqlCompiler.DEVELOPMENT_STATES);
             case "status" -> {
                 return statuses(visible, prefix);

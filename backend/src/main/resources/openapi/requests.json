@@ -30,6 +30,9 @@
     "PUT /api/issues/{issueKey}" : {
       "$ref" : "#/components/schemas/IssueRequest"
     },
+    "POST /api/issues/{issueKey}/archive" : {
+      "$ref" : "#/components/schemas/ArchiveRequest"
+    },
     "POST /api/issues/{issueKey}/clone" : {
       "$ref" : "#/components/schemas/CloneRequest"
     },
@@ -47,6 +50,9 @@
     },
     "PUT /api/issues/{issueKey}/plan" : {
       "$ref" : "#/components/schemas/PlanRequest"
+    },
+    "POST /api/issues/{issueKey}/restore" : {
+      "$ref" : "#/components/schemas/ArchiveRequest"
     },
     "POST /api/issues/{issueKey}/share" : {
       "$ref" : "#/components/schemas/ShareRequest"
@@ -207,6 +213,16 @@
   },
   "components" : {
     "schemas" : {
+      "ArchiveRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "BoardRequest" : {
         "type" : "object",
         "additionalProperties" : false,

@@ -72,6 +72,11 @@ class IssueEntity {
     /** The epic of a story, task or bug, or the issue of a subtask (ADR-28); in the same project. */
     private UUID parentId;
 
+    /** When and by whom it was archived (ADR-39), and the parent it followed; all empty when it is not. */
+    private Instant archivedAt;
+    private String archivedBy;
+    private UUID archivedWith;
+
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -163,6 +168,22 @@ class IssueEntity {
         this.updatedAt = now;
     }
 
+    /** Archived (ADR-39): on its own, or {@code with} its parent. */
+    void archive(String by, UUID with, Instant now) {
+        this.archivedAt = now;
+        this.archivedBy = by;
+        this.archivedWith = with;
+        this.updatedAt = now;
+    }
+
+    /** Back from the archive (ADR-39). */
+    void restore(Instant now) {
+        this.archivedAt = null;
+        this.archivedBy = null;
+        this.archivedWith = null;
+        this.updatedAt = now;
+    }
+
     /** The status after a transition of the workflow (module workflow). */
     void moveTo(String status, Instant now) {
         this.status = status;
@@ -247,6 +268,22 @@ class IssueEntity {
 
     boolean flagged() {
         return flagged;
+    }
+
+    boolean archived() {
+        return archivedAt != null;
+    }
+
+    Instant archivedAt() {
+        return archivedAt;
+    }
+
+    String archivedBy() {
+        return archivedBy;
+    }
+
+    UUID archivedWith() {
+        return archivedWith;
     }
 
     Map<String, Object> custom() {

@@ -4,6 +4,7 @@
  */
 package com.logicwarez.opendevtrack.search;
 
+import static com.logicwarez.opendevtrack.search.Docs.ARCHIVED;
 import static com.logicwarez.opendevtrack.search.Docs.ASSIGNEE;
 import static com.logicwarez.opendevtrack.search.Docs.DUE_ON;
 import static com.logicwarez.opendevtrack.search.Docs.START_ON;
@@ -94,7 +95,7 @@ final class OdqlCompiler {
     /** The fields of the language, in the order the suggestions show them. */
     static final List<String> FIELDS = List.of("project", "key", "parent", "linked", "linkType", "type", "status",
             "category", "priority", "assignee", "reviewer", "reporter", "team", "level", "labels", "flagged",
-            "development", "summary", "text", "created",
+            "archived", "development", "summary", "text", "created",
             "updated", "resolved", "start", "due", "sprint", "points", "originalEstimate", "remainingEstimate", "timeSpent",
             "rank");
 
@@ -145,7 +146,10 @@ final class OdqlCompiler {
     record Statuses(Set<String> codes, Map<String, Set<String>> names) {
     }
 
-    /** The condition (true for a query without one) and the order (empty for the default one). */
+    /**
+     * The condition and the order (empty for the default one). A query that does not name {@code archived} has the
+     * condition that leaves the archived issues out (ADR-39).
+     */
     record Compiled(Condition where, List<SortField<?>> order) {
     }
 
@@ -160,6 +164,9 @@ final class OdqlCompiler {
     static Compiled compile(Query query, Context context) {
         OdqlCompiler compiler = new OdqlCompiler(context);
         Condition where = query.where() == null ? trueCondition() : compiler.expr(query.where());
+        if (query.where() == null || !names(query.where(), "archived")) {
+            where = where.and(ARCHIVED.eq(false));
+        }
         List<SortField<?>> order = new ArrayList<>();
         for (Order o : query.order()) {
             Field<?> field = compiler.orderField(o);
@@ -173,6 +180,16 @@ final class OdqlCompiler {
 
     static Compiled compile(String text, Context context) {
         return compile(Odql.parse(text), context);
+    }
+
+    /** Whether a clause of the expression names the field, however it is joined or negated. */
+    private static boolean names(Expr expr, String field) {
+        return switch (expr) {
+            case And a -> names(a.left(), field) || names(a.right(), field);
+            case Or o -> names(o.left(), field) || names(o.right(), field);
+            case Not n -> names(n.expr(), field);
+            case Clause c -> c.field().equalsIgnoreCase(field);
+        };
     }
 
     private Condition expr(Expr expr) {
@@ -211,6 +228,7 @@ final class OdqlCompiler {
                 oneOf(c, v, List.of("impediment"), "flag");
                 return IMPEDIMENT;
             });
+            case "archived" -> archived(c);
             case "summary" -> summary(c);
             case "text" -> fullText(c);
             case "created" -> date(c, CREATED_AT);
@@ -452,6 +470,18 @@ final class OdqlCompiler {
 
     private String[] states(Clause c) {
         return c.values().stream().map(v -> state(c, v)).toArray(String[]::new);
+    }
+
+    /** {@code archived} (ADR-39): {@code true} or {@code false}. */
+    private Condition archived(Clause c) {
+        Function<String, Boolean> value = v -> Boolean.parseBoolean(oneOf(c, v, List.of("true", "false"), "value"));
+        return switch (c.op()) {
+            case "=" -> ARCHIVED.eq(value.apply(word(c, c.values().getFirst())));
+            case "!=" -> ARCHIVED.ne(value.apply(word(c, c.values().getFirst())));
+            case "in" -> ARCHIVED.in(words(c).stream().map(value).toList());
+            case "notin" -> ARCHIVED.notIn(words(c).stream().map(value).toList());
+            default -> throw notAllowed(c, "= != IN NOT IN");
+        };
     }
 
     private Condition summary(Clause c) {

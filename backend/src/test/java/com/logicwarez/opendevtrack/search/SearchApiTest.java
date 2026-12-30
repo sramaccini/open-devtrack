@@ -22,6 +22,8 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
+import com.logicwarez.opendevtrack.access.ArchivePermission;
+import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
@@ -76,6 +78,9 @@ class SearchApiTest {
 
     @Autowired
     EntityManagerFactory entities;
+
+    @Autowired
+    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -322,6 +327,32 @@ class SearchApiTest {
         await(() -> jdbc.queryForObject("SELECT flagged IS NULL FROM odt_search.issue_doc WHERE tenant_id = 'ALPHA'"
                 + " AND issue_key = 'ODT-2'", Boolean.class));
         assertThat(keys(mario, "flagged IS NOT EMPTY")).isEmpty();
+    }
+
+    @Test
+    void archivedIssuesAreSearchedOnlyByTheFieldArchived() throws Exception {
+        ArchivePermission.give(schemes, jdbc, "ALPHA");
+        try {
+            String issue = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+            int version = JsonPath.read(issue, "$.version");
+            mvc.perform(as(post("/api/issues/ODT-2/archive"), mario).content("{\"version\":" + version + "}"))
+                    .andExpect(status().isOk());
+            assertThat(keys(mario, "ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
+            assertThat(keys(mario, "archived = true")).containsExactly("ODT-2");
+            assertThat(keys(mario, "project = ODT AND archived = TRUE")).containsExactly("ODT-2");
+            assertThat(keys(mario, "archived = false ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
+            assertThat(keys(mario, "archived IN (true, false) ORDER BY key"))
+                    .containsExactly("ODT-1", "ODT-2", "ODT-3", "WEB-1");
+            // Who does not see the project finds nothing more with the field.
+            assertThat(keys(ugo, "archived = true")).isEmpty();
+            mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"archived = yes\"}"))
+                    .andExpect(status().isBadRequest());
+            words("arch", "arch", "archived ");
+            words("archived = ", "", "true ", "false ");
+        } finally {
+            TestInfrastructure.awaitListeners(jdbc);
+            ArchivePermission.take(schemes, jdbc);
+        }
     }
 
     @Test

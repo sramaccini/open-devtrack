@@ -40,4 +40,12 @@ public final class IssueEvents {
 
     public record IssueDeleted(UUID issueId, UUID projectId, String key, String by, Instant at) {
     }
+
+    /** An issue archived (ADR-39): {@code with} is the key of the parent it followed, or {@code null}. */
+    public record IssueArchived(UUID issueId, UUID projectId, String key, String by, Instant at, String with) {
+    }
+
+    /** An issue restored (ADR-39): {@code with} is the key of the parent it followed back, or {@code null}. */
+    public record IssueRestored(UUID issueId, UUID projectId, String key, String by, Instant at, String with) {
+    }
 }

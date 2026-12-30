@@ -140,7 +140,8 @@ public class Issues {
                         .map(parent -> IssueController.key(p, parent)).orElse(null),
                 links.findByIssue(i.id()).stream().map(l -> new IssueDocument.Link(l.type(), l.fromId().equals(i.id()),
                         l.other(i.id()))).toList(), i.originalEstimate(),
-                i.remainingEstimate(), i.timeSpent(), i.teamId(), i.securityLevelId())));
+                i.remainingEstimate(), i.timeSpent(), i.teamId(), i.securityLevelId(), i.archivedAt(),
+                i.archivedBy())));
     }
 
     /**

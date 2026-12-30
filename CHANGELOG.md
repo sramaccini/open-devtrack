@@ -8,6 +8,13 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Added
+
+- **Archived issues in the API and in the search**: an issue has `archived`, and `archivedAt` and `archivedBy` when it
+  is archived, and ODQL has the field `archived`: a query that does not name it finds only issues that are not archived
+  ([docs/guide/search.md](docs/guide/search.md)). There is no command yet to archive one, so a search and a saved filter
+  find what they found before.
+
 ## [1.0.0-rc.27] - 2026-12-30
 
 ### Changed

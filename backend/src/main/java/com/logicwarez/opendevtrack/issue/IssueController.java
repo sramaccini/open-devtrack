@@ -5,6 +5,8 @@
 package com.logicwarez.opendevtrack.issue;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.issue.ArchivedIssues.Lock;
+import com.logicwarez.opendevtrack.issue.IssueApi.ArchiveRequest;
 import com.logicwarez.opendevtrack.issue.IssueApi.ChildRow;
 import com.logicwarez.opendevtrack.issue.IssueApi.Children;
 import com.logicwarez.opendevtrack.issue.IssueApi.CloneRequest;
@@ -83,7 +85,8 @@ import org.springframework.web.bind.annotation.RestController;
  *   transition is true (module workflow, ADR-10);</li>
  *   <li>{@code odt.issue.delete} (admin): delete them;</li>
  *   <li>{@code odt.reporter.edit} (admin): change their reporter;</li>
- *   <li>{@code odt.issue.move} (admin): move them to another project, with {@code odt.issue.create} there (ADR-27).</li>
+ *   <li>{@code odt.issue.move} (admin): move them to another project, with {@code odt.issue.create} there (ADR-27);</li>
+ *   <li>{@code odt.issue.archive}: archive and restore them (ADR-39).</li>
  * </ul>
  * The status changes only through the transitions; the reporter, the assignee and the reviewer watch the issue
  * ({@link WatcherController}). An issue of a project of another tenant answers 404, as one that does not exist
@@ -117,6 +120,8 @@ class IssueController {
     private final CustomFields customFields;
     private final IssueEditor editor;
     private final IssueMover mover;
+    private final IssueArchiver archiver;
+    private final ArchivedIssues archived;
     private final Clock clock;
     private final LinkTypes linkTypes;
     private final FieldLayouts layouts;
@@ -125,12 +130,15 @@ class IssueController {
     IssueController(IssueRepository issues, IssueLinkRepository links, Issues finder, Projects projects, ProjectAccess access, CurrentUser user,
                     ApplicationEventPublisher events, Workflows workflows, WatcherRepository watchers,
                     VoteRepository votes, CustomFields customFields, IssueEditor editor, IssueMover mover,
+                    IssueArchiver archiver, ArchivedIssues archived,
                     LinkTypes linkTypes, FieldLayouts layouts, IssueLevels levels, @Value("${odt.reporting.zone:UTC}") String zone) {
         this.layouts = layouts;
         this.levels = levels;
         this.linkTypes = linkTypes;
         this.editor = editor;
         this.mover = mover;
+        this.archiver = archiver;
+        this.archived = archived;
         this.clock = Clock.system(ZoneId.of(zone));
         this.workflows = workflows;
         this.customFields = customFields;
@@ -291,6 +299,40 @@ class IssueController {
         return mover.move(found.get(), request, (project, issue) -> view(project, issue, permissions(project)));
     }
 
+    /** Archives the issue (ADR-39): see {@link IssueArchiver}. */
+    @ApiDoc(value = "Archives an issue: it leaves the default search until it is restored",
+            answer = IssueView.class, project = "odt.issue.archive", internal = true)
+    @PostMapping("/api/issues/{issueKey}/archive")
+    @Transactional
+    ResponseEntity<?> archive(@PathVariable String issueKey, @RequestBody(required = false) ArchiveRequest request) {
+        Optional<Found> found = find(issueKey);
+        if (found.isEmpty()) {
+            return Problems.notFound(NOT_FOUND);
+        }
+        Set<String> permissions = permissions(found.get().project());
+        if (!permissions.contains("odt.issue.browse")) {
+            return Problems.forbidden(NOT_A_MEMBER);
+        }
+        return archiver.archive(found.get(), request, (project, issue) -> view(project, issue, permissions));
+    }
+
+    /** Restores an archived issue (ADR-39): see {@link IssueArchiver}. */
+    @ApiDoc(value = "Restores an archived issue", answer = IssueView.class, project = "odt.issue.archive",
+            internal = true)
+    @PostMapping("/api/issues/{issueKey}/restore")
+    @Transactional
+    ResponseEntity<?> restore(@PathVariable String issueKey, @RequestBody(required = false) ArchiveRequest request) {
+        Optional<Found> found = find(issueKey);
+        if (found.isEmpty()) {
+            return Problems.notFound(NOT_FOUND);
+        }
+        Set<String> permissions = permissions(found.get().project());
+        if (!permissions.contains("odt.issue.browse")) {
+            return Problems.forbidden(NOT_A_MEMBER);
+        }
+        return archiver.restore(found.get(), request, (project, issue) -> view(project, issue, permissions));
+    }
+
     /** «CLONE - » and the summary, within the length of a summary. */
     static String cloneSummary(String summary) {
         String text = CLONE_PREFIX + summary;
@@ -430,6 +472,13 @@ class IssueController {
                                    Optional<String> levelAsked) {
         ProjectRef project = found.project();
         IssueEntity issue = found.issue();
+        Optional<ResponseEntity<?>> refused = archived.refuse(Lock.CHANGE, issue.id());
+        if (refused.isPresent()) {
+            return refused.get();
+        }
+        if (!archived.reread(issue)) {
+            return Problems.notFound(NOT_FOUND);
+        }
         IssueEditor.Edit edit;
         try {
             edit = editor.edit(project, issue, request, permissions);
@@ -773,6 +822,9 @@ class IssueController {
     }
 
     private IssueView view(ProjectRef project, IssueEntity i, Set<String> permissions) {
+        Optional<IssueEntity> above = i.parentId() == null ? Optional.empty() : issues.findById(i.parentId());
+        // A subtask comes back only under a parent that is not archived (ADR-39).
+        boolean held = i.type() == IssueType.SUBTASK && above.map(IssueEntity::archived).orElse(false);
         Map<String, Boolean> perm = Map.ofEntries(
                 Map.entry("edit", permissions.contains("odt.issue.edit")),
                 Map.entry("delete", permissions.contains("odt.issue.delete")),
@@ -781,20 +833,22 @@ class IssueController {
                 Map.entry("attach", permissions.contains("odt.issue.attach")),
                 Map.entry("clone", permissions.contains("odt.issue.create")),
                 Map.entry("move", permissions.contains(IssueMover.MOVE)),
+                Map.entry("archive", permissions.contains(IssueArchiver.ARCHIVE) && !i.archived()),
+                Map.entry("restore", permissions.contains(IssueArchiver.ARCHIVE) && i.archived() && !held),
                 Map.entry("reporter", permissions.contains("odt.issue.edit") && permissions.contains(REPORTER)),
                 Map.entry("vote", !user.username().equals(i.reporter()) && !FlagAndVoteController.done(workflows, i)),
                 Map.entry("child", permissions.contains("odt.issue.create") && i.type() != IssueType.SUBTASK),
                 Map.entry("worklog", permissions.contains("odt.worklog.add")),
                 Map.entry("secure", permissions.contains(IssueLevels.SECURE) && i.type() != IssueType.SUBTASK));
         Labels labels = labels(project.id());
-        ParentView parent = i.parentId() == null ? null : issues.findById(i.parentId())
-                .filter(p -> finder.visible(project.id(), p))
+        ParentView parent = above.filter(p -> finder.visible(project.id(), p))
                 .map(p -> new ParentView(key(project, p), p.summary(), p.type().value(), p.status(),
                         labels.status(project.id(), p.status()))).orElse(null);
         return new IssueView(key(project, i), project.key(), i.number(), i.type().value(), i.summary(), i.description(),
                 i.status(), labels.status(project.id(), i.status()), i.priority().value(), i.assignee(), i.reporter(), i.dueOn(), i.startOn(), i.reviewer(), i.labels(), i.custom(),
                 i.createdAt(), i.updatedAt(), i.version(), watchers.existsByIssueIdAndUsername(i.id(), user.username()),
-                i.flagged(), votes.countByIssueId(i.id()), votes.existsByIssueIdAndUsername(i.id(), user.username()), parent,
+                i.flagged(), i.archived(), i.archivedAt(), i.archivedBy(), votes.countByIssueId(i.id()),
+                votes.existsByIssueIdAndUsername(i.id(), user.username()), parent,
                 parent == null ? null : parent.key(), editor.durations(i.originalEstimate()), i.originalEstimate(),
                 editor.durations(i.remainingEstimate()), i.remainingEstimate(), editor.durations(i.timeSpent()), i.timeSpent(),
                 editor.teamName(i.teamId()), levels.name(i.securityLevelId()),

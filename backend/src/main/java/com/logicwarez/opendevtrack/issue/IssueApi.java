@@ -35,7 +35,8 @@ final class IssueApi {
     record IssueView(String key, String project, long number, String type, String summary, String description,
                      String status, String statusLabel, String priority, String assignee, String reporter, LocalDate dueOn,
                      LocalDate startOn, String reviewer, List<String> labels, Map<String, Object> custom, Instant createdAt, Instant updatedAt, long version, boolean watching,
-                     boolean flagged, long votes, boolean voted, ParentView parent, String parentKey,
+                     boolean flagged, boolean archived, Instant archivedAt, String archivedBy, long votes, boolean voted,
+                     ParentView parent, String parentKey,
                      String originalEstimate, Integer originalEstimateMinutes, String remainingEstimate,
                      Integer remainingEstimateMinutes, String timeSpent, int timeSpentMinutes, String team,
                      String securityLevel, LayoutView layout, @JsonProperty("_perm") Map<String, Boolean> perm) {
@@ -326,6 +327,10 @@ final class IssueApi {
      */
     record ProjectMoveAnswer(String key, String movedFrom, List<String> dropped, List<String> cleared, String lostText,
                       List<String> subtasks, List<String> detached, IssueView issue) {
+    }
+
+    /** The version read of the issue to archive or to restore (ADR-39). */
+    record ArchiveRequest(Long version) {
     }
 
     /** The summary of a clone; without it «CLONE - » and the summary of the original. */

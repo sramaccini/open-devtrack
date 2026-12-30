@@ -47,8 +47,9 @@ text ~ "coupon" AND priority >= high AND created >= -14d
 labels = backend AND sprint IN openSprints() AND custom.customer = "ACME"
 ```
 
-An empty query finds every issue. Without `ORDER BY`, the most recently updated issues come first. A query is at most
-2000 characters long.
+An empty query finds every issue that is not archived, and so does any query that does not name the field `archived`:
+`archived = true` finds the archived ones, `archived IN (true, false)` all of them. Without `ORDER BY`, the most recently
+updated issues come first. A query is at most 2000 characters long.
 
 ### Words and values
 
@@ -83,6 +84,7 @@ An empty query finds every issue. Without `ORDER BY`, the most recently updated 
 | `reporter` | A user name, or `currentUser()` | `= != IN NOT IN IS EMPTY` |
 | `labels` | One of the labels of the issue | `= != IN NOT IN IS EMPTY` |
 | `flagged` | `Impediment` when the issue is flagged, as in Jira, else empty | `= != IN NOT IN IS EMPTY` |
+| `archived` | `true` for an archived issue, else `false`; a query that does not name it finds only issues that are not archived | `= != IN NOT IN` |
 | `development` | What the connected repositories say of it ([Issues](issues.md#development)): `branch`, `commit`, `pr-open` (an open or draft pull request), `pr-merged` | `= != IN NOT IN IS EMPTY` |
 | `summary` | The summary | `~ !~ = !=` |
 | `text` | The words of the summary, the description and the labels | `~ !~` |
@@ -200,6 +202,7 @@ the order of dates written as `2026-12-31`.
 | `reviewer = currentUser() AND status = in_progress` | What waits for your review |
 | `type = bug AND priority >= high AND resolved IS EMPTY` | Open bugs of high and highest priority |
 | `project = WEB AND sprint IN openSprints() ORDER BY rank` | The planned work of WEB, in its order |
+| `project = WEB AND archived = true` | The archived issues of WEB |
 | `project = WEB AND type IN subTaskIssueTypes() AND assignee = currentUser()` | My subtasks in WEB |
 | `labels IN (frontend, i18n) AND updated >= -7d` | Front-end and translation work of the last week |
 | `text ~ "safari menu" OR summary ~ safari` | Anything about the menu on Safari |
