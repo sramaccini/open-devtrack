@@ -5,6 +5,7 @@
 package com.logicwarez.opendevtrack.issue;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.access.Teams;
 import com.logicwarez.opendevtrack.issue.IssueApi.IssueRequest;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
@@ -58,10 +59,12 @@ class IssueEditor {
     private final Durations durations;
     private final Teams teams;
     private final FieldLayouts layouts;
+    private final SecurityLevels levels;
 
     IssueEditor(ProjectAccess access, CustomFields customFields, Workflows workflows, WatcherRepository watchers,
                 CurrentUser user, IssueRepository issues, Projects projects, MovedKeys moved, TimeTracking time,
-                Teams teams, FieldLayouts layouts) {
+                Teams teams, FieldLayouts layouts, SecurityLevels levels) {
+        this.levels = levels;
         this.layouts = layouts;
         this.teams = teams;
         this.durations = time.durations();
@@ -216,7 +219,10 @@ class IssueEditor {
         return parent;
     }
 
-    /** The issue with this key in the project, also by a key it had before it moved here (ADR-27). */
+    /**
+     * The issue with this key in the project, also by a key it had before it moved here (ADR-27). One that the user does
+     * not see for its security level (ADR-34) is as one that is not there.
+     */
     private Optional<IssueEntity> inProject(ProjectRef project, String key) {
         Matcher m = MovedKeys.ISSUE_KEY.matcher(key);
         if (!m.matches()) {
@@ -225,7 +231,9 @@ class IssueEditor {
         long number = Long.parseLong(m.group(2));
         return projects.find(m.group(1)).flatMap(p -> issues.findByProjectIdAndNumber(p.id(), number)
                         .or(() -> moved.issueOf(p.id(), number).flatMap(issues::findById)))
-                .filter(i -> i.projectId().equals(project.id()));
+                .filter(i -> i.projectId().equals(project.id()))
+                .filter(i -> levels.reach(project.id(), user.username())
+                        .sees(i.securityLevelId(), i.reporter(), i.assignee(), user.username()));
     }
 
     /** Applies the change to the issue, without saving it. */

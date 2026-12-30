@@ -27,6 +27,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **Completing a sprint** counts as done every issue of the sprint that is done. One that who completes the sprint could
   not see (a security level), or one beyond the first 2,000 issues of the project, was counted as carried over: its
   points were missing from the velocity, and it went back to the backlog or to the next sprint.
+- **Security levels**: a parent, or an issue or epic of the epics panel, that the user does not see for its security level
+  is refused with the same answer as a key that does not exist.
 
 ## [1.0.0-rc.27] - 2026-12-30
 

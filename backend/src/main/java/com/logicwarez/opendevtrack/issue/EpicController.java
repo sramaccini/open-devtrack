@@ -223,6 +223,7 @@ class EpicController {
         if (!m.matches() || !m.group(1).equals(project.key())) {
             return Optional.empty();
         }
-        return issues.findByProjectIdAndNumber(project.id(), Long.parseLong(m.group(2)));
+        return issues.findByProjectIdAndNumber(project.id(), Long.parseLong(m.group(2)))
+                .filter(i -> finder.visible(project.id(), i));
     }
 }

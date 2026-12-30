@@ -227,7 +227,7 @@ class IssueController {
         }
         IssueEntity issue;
         try {
-            issue = newIssue(project.get(), request, permissions, true, null, Instant.now());
+            issue = newIssue(project.get(), request, permissions, true, null, Parent.NONE, Instant.now());
         } catch (IssueLevels.NotAllowed e) {
             return Problems.forbidden(e.getMessage());
         } catch (InvalidField e) {
@@ -276,11 +276,11 @@ class IssueController {
                 original.dueOn() == null ? null : original.dueOn().toString(),
                 original.startOn() == null ? null : original.startOn().toString(), original.reviewer(), original.labels(),
                 original.custom(), editor.durations(original.originalEstimate()), null, editor.teamName(original.teamId()),
-                parent.key(), null);
+                null, null);
         Instant now = Instant.now();
         IssueEntity clone;
         try {
-            clone = newIssue(project, fields, permissions, false, original, now);
+            clone = newIssue(project, fields, permissions, false, original, parent, now);
         } catch (IssueLevels.NotAllowed e) {
             return Problems.forbidden(e.getMessage());
         } catch (InvalidField e) {
@@ -362,16 +362,17 @@ class IssueController {
     /**
      * A new issue of the project with the fields of the request, checked, in the initial status of its workflow; with
      * {@code template}, an issue without a description gets the template of its type (ADR-32). The security level
-     * (ADR-34) is that of the request, of the parent for a subtask, or that of {@code original} for a clone.
+     * (ADR-34) is that of the request, of the parent for a subtask, or that of {@code original} for a clone, which has the
+     * parent {@code before}, also when the user does not see it.
      */
     private IssueEntity newIssue(ProjectRef project, IssueRequest request, Set<String> permissions, boolean template,
-                                 IssueEntity original, Instant now)
+                                 IssueEntity original, Parent before, Instant now)
             throws InvalidField, InvalidCustom, IssueLevels.NotAllowed {
         Fields fields = editor.fields(project, request, Fields.EMPTY);
         if (template) {
             fields = editor.withTemplate(project, fields);
         }
-        Parent parent = editor.parent(project, null, fields.type(), request.parent(), Parent.NONE);
+        Parent parent = editor.parent(project, null, fields.type(), request.parent(), before);
         String initial = workflows.initialStatus(project.id(), fields.type().value());
         editor.checkRequired(project, null, fields, initial, user.username(), permissions);
         UUID level;

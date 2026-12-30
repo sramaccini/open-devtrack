@@ -253,6 +253,56 @@ class SecurityLevelApiTest {
                 String.class)).containsExactly("luisa");
     }
 
+    @Test
+    void aParentOrAnEpicThatTheUserDoesNotSeeIsAsOneThatIsNotThere() throws Exception {
+        level("Staff", "role:admin");
+        issue(mario, "{\"summary\":\"Secret epic\",\"type\":\"epic\"}");
+        issue(mario, "{\"summary\":\"Secret story\",\"type\":\"story\"}");
+        issue(luisa, "{\"summary\":\"Open work\",\"type\":\"task\",\"parent\":\"ODT-1\"}");
+        issue(luisa, "{\"summary\":\"Other work\",\"type\":\"task\"}");
+        secure(mario, "ODT-1", "Staff", 200);
+        secure(mario, "ODT-2", "Staff", 200);
+        // the same answers for the hidden one, active and archived, and for a key nobody has
+        for (boolean archived : List.of(false, true)) {
+            if (archived) {
+                jdbc.update("UPDATE odt_issue.issue SET archived_at = now(), archived_by = 'mario' WHERE number IN (1, 2)");
+            }
+            assertThat(answer(luisa, post("/api/projects/ODT/issues"), "{\"summary\":\"X\",\"type\":\"task\",\"parent\":\"%s\"}",
+                    "ODT-1")).isEqualTo(answer(luisa, post("/api/projects/ODT/issues"),
+                    "{\"summary\":\"X\",\"type\":\"task\",\"parent\":\"%s\"}", "ODT-99")).startsWith("400");
+            String change = "{\"parent\":\"%s\",\"version\":" + version("ODT-4") + "}";
+            assertThat(answer(luisa, patch("/api/issues/ODT-4"), change, "ODT-1"))
+                    .isEqualTo(answer(luisa, patch("/api/issues/ODT-4"), change, "ODT-99")).startsWith("400");
+            String epic = "{\"issues\":[\"ODT-4\"],\"epic\":\"%s\"}";
+            assertThat(answer(luisa, post("/api/projects/ODT/epic"), epic, "ODT-1"))
+                    .isEqualTo(answer(luisa, post("/api/projects/ODT/epic"), epic, "ODT-99")).startsWith("400");
+            String named = "{\"issues\":[\"%s\"],\"epic\":\"\"}";
+            assertThat(answer(luisa, post("/api/projects/ODT/epic"), named, "ODT-2"))
+                    .isEqualTo(answer(luisa, post("/api/projects/ODT/epic"), named, "ODT-99")).startsWith("400");
+        }
+        jdbc.update("UPDATE odt_issue.issue SET archived_at = NULL, archived_by = NULL");
+        // an issue under an epic the user does not see is changed and cloned as before, and keeps it
+        mvc.perform(as(patch("/api/issues/ODT-3"), luisa).content(
+                        "{\"summary\":\"Open work, again\",\"version\":" + version("ODT-3") + "}"))
+                .andExpect(status().isOk());
+        String clone = JsonPath.read(mvc.perform(as(post("/api/issues/ODT-3/clone"), luisa).content("{}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.parent").doesNotExist())
+                .andReturn().getResponse().getContentAsString(), "$.key");
+        for (String key : List.of("ODT-3", clone)) {
+            mvc.perform(as(get("/api/issues/" + key), mario)).andExpect(jsonPath("$.parent.key").value("ODT-1"));
+        }
+        // who sees it goes on as before
+        mvc.perform(as(post("/api/projects/ODT/epic"), mario).content("{\"issues\":[\"ODT-2\",\"ODT-4\"],\"epic\":\"ODT-1\"}"))
+                .andExpect(status().is2xxSuccessful());
+    }
+
+    /** The status and the body of the answer to {@code body} with this key, the key itself put aside. */
+    private String answer(SessionAuthentication who, MockHttpServletRequestBuilder request, String body, String key)
+            throws Exception {
+        var response = mvc.perform(as(request, who).content(body.formatted(key))).andReturn().getResponse();
+        return response.getStatus() + " " + response.getContentAsString().replace(key, "KEY");
+    }
+
     private int report(SessionAuthentication who, String report, String path) throws Exception {
         String body = mvc.perform(as(get("/api/projects/ODT/reports/" + report), who)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
