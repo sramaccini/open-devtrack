@@ -10732,6 +10732,9 @@
           "author" : {
             "type" : "string"
           },
+          "category" : {
+            "type" : "string"
+          },
           "field" : {
             "type" : "string"
           },

@@ -331,6 +331,8 @@ class ReportingApiTest {
                         "from", "todo", "fromLabel", "To do", "to", "in_review", "toLabel", "In review"));
         mvc.perform(as(get(activity), luisa).header("Accept-Language", "it"))
                 .andExpect(jsonPath("$[1].statusLabel").value("In review"))
+                .andExpect(jsonPath("$[1].category").value("in_progress"))
+                .andExpect(jsonPath("$[2].category").value("todo"))
                 .andExpect(jsonPath("$[1].fromLabel").value("Da fare"))
                 .andExpect(jsonPath("$[2].key").value("ODT-3"))
                 .andExpect(jsonPath("$[2].kind").value("created"))

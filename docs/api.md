@@ -139,8 +139,9 @@ the columns of a board without its own are headed by the same texts, while `colu
 
 `GET /api/projects/{key}/reports/breakdown?by=status` has `label` beside the code in `value`. A change of the status has
 `fromLabel` and `toLabel` beside `from` and `to`, in the history (`GET /api/issues/{key}/history`) and in the activity of
-an issue and of a project (`GET /api/issues/{key}/activity`, `GET /api/projects/{key}/activity`); they are null when the
-field is not `status`. Each row of the activity of a project has the `statusLabel` of its issue too. The names are those
+an issue and of a project (`GET /api/issues/{key}/activity`, `GET /api/projects/{key}/activity`). A change of the links
+has them too: `relates to WEB-2` for `relates WEB-2`, in the language of the request. They are null for the other fields.
+Each row of the activity of a project has the `statusLabel` and the `category` of its issue too. The names are those
 of the project the issue is in now, also for the changes made before it moved there. A status that was removed keeps its
 name in the history.
 

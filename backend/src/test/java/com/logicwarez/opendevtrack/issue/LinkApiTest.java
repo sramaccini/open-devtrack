@@ -226,6 +226,15 @@ class LinkApiTest {
                 + "ORDER BY c.changed_at, c.new_value NULLS LAST"))
                 .extracting(r -> r.get("old_value") + " > " + r.get("new_value"))
                 .containsExactly("null > blocked_by ODT-1", "blocked_by ODT-1 > null");
+        // The history says what the relation reads, in the language of the request.
+        for (String answer : List.of("history", "activity")) {
+            mvc.perform(as(get("/api/issues/ODT-2/" + answer), luisa).header("Accept-Language", "en"))
+                    .andExpect(jsonPath("$[?(@.field == 'links' && @.to != null)].to").value(contains("blocked_by ODT-1")))
+                    .andExpect(jsonPath("$[?(@.field == 'links' && @.to != null)].toLabel").value(contains("is blocked by ODT-1")))
+                    .andExpect(jsonPath("$[?(@.field == 'links' && @.to == null)].fromLabel").value(contains("is blocked by ODT-1")));
+            mvc.perform(as(get("/api/issues/ODT-2/" + answer), luisa).header("Accept-Language", "it"))
+                    .andExpect(jsonPath("$[?(@.field == 'links' && @.to != null)].toLabel").value(contains("è bloccata da ODT-1")));
+        }
     }
 
     @Test

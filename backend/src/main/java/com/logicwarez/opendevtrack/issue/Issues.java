@@ -163,6 +163,13 @@ public class Issues {
         return all;
     }
 
+    /** What each relation of the tenant reads, in the language of the request: {@code relates} → «relates to». */
+    public Map<String, String> linkLabels(String tenantId) {
+        Map<String, String> labels = new HashMap<>();
+        linkTypes.choices(tenantId).forEach(c -> labels.put(c.relation(), c.label()));
+        return labels;
+    }
+
     /** The identifiers of every issue of the project, in the order of their numbers: to rebuild an index. */
     public List<UUID> idsOf(UUID projectId) {
         return issues.findIdsByProjectId(projectId);
