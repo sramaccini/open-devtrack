@@ -8,6 +8,11 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ## [Unreleased]
 
+### Changed
+
+- **The suggestions of the search** show a status that your projects call differently once, with all its names, and go on
+  inside quotes after a space ([docs/guide/search.md](docs/guide/search.md)).
+
 ### Fixed
 
 - **Two changes of a plan at the same moment** no longer end in an error: story points saved while the sprint of the

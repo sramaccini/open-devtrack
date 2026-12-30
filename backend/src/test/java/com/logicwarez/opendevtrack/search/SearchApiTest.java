@@ -549,12 +549,11 @@ class SearchApiTest {
     void suggestionsOfStatusesShowTheNameAndWriteTheCode() throws Exception {
         namedStatuses();
         mvc.perform(as(get("/api/search/words").param("q", "status = ").param("word", ""), mario).header("Accept-Language", "it"))
-                .andExpect(jsonPath("$[*].insert").value(contains("todo ", "in_progress ", "done ", "in_review ",
-                        "in_progress ", "qa ", "in_review ")))
-                .andExpect(jsonPath("$[*].label").value(contains("Da fare", "In corso", "Fatta", "In review",
-                        "Doing", "In review", "Waiting for an answer")))
-                .andExpect(jsonPath("$[*].example").value(contains("todo", "in_progress", "done", "in_review",
-                        "in_progress", "qa", "in_review")));
+                .andExpect(jsonPath("$[*].insert").value(contains("todo ", "in_progress ", "done ", "in_review ", "qa ")))
+                // One suggestion for a code, with the names of the projects that call it differently.
+                .andExpect(jsonPath("$[*].label").value(contains("Da fare", "In corso / Doing", "Fatta",
+                        "In review / Waiting for an answer", "In review")))
+                .andExpect(jsonPath("$[*].example").value(contains("todo", "in_progress", "done", "in_review", "qa")));
         // By the name or by the code, also with the operator glued to the word.
         mvc.perform(as(get("/api/search/words").param("q", "status = ans").param("word", "ans"), mario))
                 .andExpect(jsonPath("$[*].insert").value(contains("in_review ")))
@@ -564,11 +563,28 @@ class SearchApiTest {
         mvc.perform(as(get("/api/search/words").param("q", "status=REV").param("word", "status=REV"), luisa))
                 .andExpect(jsonPath("$[*].insert").value(contains("status=in_review ")))
                 .andExpect(jsonPath("$[*].label").value(contains("In review")));
+        // After a quote: the first word is replaced with the code, the ones after a space with the rest of the name.
+        words("status = \"wait", "\"wait", "in_review ");
+        words("status=\"wait", "status=\"wait", "status=in_review ");
+        words("status = \"waiting for a", "a", "an answer\" ");
+        words("status = \"Waiting ", "", "for an answer\" ");
+        words("status IN (todo, \"in r", "r", "review\" ");
+        words("status = \"in r\" AND status = \"waiting f", "f", "for an answer\" ");
+        words("status = \"nothing f", "f");
+        words("summary ~ \"waiting f", "f");
+        words("\"waiting f", "f");
         // Without a name the code is the label, and is not said twice.
         addStatus("ODT", "blocked", null);
         mvc.perform(as(get("/api/search/words").param("q", "status = blo").param("word", "blo"), luisa))
                 .andExpect(jsonPath("$[*].label").value(contains("blocked")))
                 .andExpect(jsonPath("$[0].example").value(nullValue()));
+    }
+
+    /** What mario is suggested to insert for the word, in this order. */
+    private void words(String query, String word, String... inserts) throws Exception {
+        String answer = mvc.perform(as(get("/api/search/words").param("q", query).param("word", word), mario))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(answer, "$[*].insert")).as(query).containsExactly(inserts);
     }
 
     @Test

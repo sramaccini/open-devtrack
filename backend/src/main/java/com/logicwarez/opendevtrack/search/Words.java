@@ -18,14 +18,18 @@ import com.logicwarez.opendevtrack.search.Odql.Token;
 import com.logicwarez.opendevtrack.workflow.Labels;
 import com.logicwarez.opendevtrack.workflow.Workflows;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.impl.SQLDataType;
@@ -36,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The suggestions of the query field (the {@code suggest} of a Quadrava {@code text} field, catalogue § 2.7): from the
  * text before the word at the cursor it works out whether a field, an operator, a value or a keyword comes next, and
- * proposes those that start with the word.
+ * proposes those that start with the word. Inside quotes the text so far is all that follows the quote, spaces included.
  */
 @Service
 @Transactional(readOnly = true)
@@ -71,47 +75,22 @@ class Words {
         String current = word == null ? "" : word;
         int at = current.isEmpty() ? text.length() : text.lastIndexOf(current);
         String before = text.substring(0, Math.max(at, 0));
+        int quote = openQuote(before);
+        if (quote >= 0) {
+            return completions(text.substring(0, quote), before.substring(quote + 1), current);
+        }
         Matcher glued = GLUED.matcher(current);
         if (glued.matches()) {
             String head = glued.group(1) + glued.group(2);
             return values(glued.group(1), glued.group(3)).stream()
                     .map(w -> new Word(head + w.insert(), w.label(), w.example())).limit(MAX).toList();
         }
-        List<Token> tokens;
-        try {
-            tokens = merged(Odql.tokens(before));
-        } catch (Odql.OdqlException e) {
+        Optional<Place> place = place(before);
+        if (place.isEmpty()) {
             return List.of();
         }
-        State state = State.START;
-        String field = null;
-        for (Token t : tokens) {
-            if (t.kind() == Kind.END) {
-                break;
-            }
-            state = switch (state) {
-                case START -> {
-                    if (t.is("not") || t.symbol("(")) {
-                        yield State.START;
-                    }
-                    field = t.text();
-                    yield State.FIELD;
-                }
-                case FIELD -> t.is("in") ? State.IN : t.is("not") ? State.NOT_IN : t.is("is") ? State.IS : State.VALUE;
-                case NOT_IN -> State.IN;
-                case IN -> t.symbol("(") ? State.LIST : State.AFTER;
-                case LIST -> State.LIST_NEXT;
-                case LIST_NEXT -> t.symbol(",") ? State.LIST : State.AFTER;
-                case VALUE -> State.AFTER;
-                case IS -> t.is("not") ? State.IS : State.AFTER;
-                case AFTER -> t.is("and") || t.is("or") ? State.START : t.is("order") ? State.ORDER : State.AFTER;
-                case ORDER -> State.ORDER_FIELD;
-                case ORDER_FIELD -> State.ORDER_NEXT;
-                case ORDER_NEXT -> t.symbol(",") ? State.ORDER_FIELD : State.ORDER_NEXT;
-            };
-        }
-        final String clause = field;
-        final State end = state;
+        final String clause = place.get().field();
+        final State end = place.get().state();
         List<Word> words = switch (end) {
             case START -> {
                 List<Word> fields = new ArrayList<>(fields());
@@ -146,6 +125,78 @@ class Words {
         return words.stream().filter(w -> end == State.VALUE || end == State.LIST
                         || w.label().toLowerCase(Locale.ROOT).startsWith(prefix))
                 .limit(MAX).toList();
+    }
+
+    /** Where the word being typed is, after this text: what comes next, and the field of the clause it is in. */
+    private record Place(State state, String field) {
+    }
+
+    /** Empty when the text cannot be read. */
+    private static Optional<Place> place(String before) {
+        List<Token> tokens;
+        try {
+            tokens = merged(Odql.tokens(before));
+        } catch (Odql.OdqlException e) {
+            return Optional.empty();
+        }
+        State state = State.START;
+        String field = null;
+        for (Token t : tokens) {
+            if (t.kind() == Kind.END) {
+                break;
+            }
+            state = switch (state) {
+                case START -> {
+                    if (t.is("not") || t.symbol("(")) {
+                        yield State.START;
+                    }
+                    field = t.text();
+                    yield State.FIELD;
+                }
+                case FIELD -> t.is("in") ? State.IN : t.is("not") ? State.NOT_IN : t.is("is") ? State.IS : State.VALUE;
+                case NOT_IN -> State.IN;
+                case IN -> t.symbol("(") ? State.LIST : State.AFTER;
+                case LIST -> State.LIST_NEXT;
+                case LIST_NEXT -> t.symbol(",") ? State.LIST : State.AFTER;
+                case VALUE -> State.AFTER;
+                case IS -> t.is("not") ? State.IS : State.AFTER;
+                case AFTER -> t.is("and") || t.is("or") ? State.START : t.is("order") ? State.ORDER : State.AFTER;
+                case ORDER -> State.ORDER_FIELD;
+                case ORDER_FIELD -> State.ORDER_NEXT;
+                case ORDER_NEXT -> t.symbol(",") ? State.ORDER_FIELD : State.ORDER_NEXT;
+            };
+        }
+        return Optional.of(new Place(state, field));
+    }
+
+    /** Where the quoted text still open at the end starts, or -1. */
+    private static int openQuote(String text) {
+        int open = -1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (open >= 0 && c == '\\') {
+                i++;
+            } else if (c == '"') {
+                open = open >= 0 ? -1 : i;
+            }
+        }
+        return open;
+    }
+
+    /**
+     * The values that go on from a text typed after a quote, in more than one word: what is inserted takes the place of
+     * the last word only, so it is the rest of the name, with the quote that closes it.
+     */
+    private List<Word> completions(String before, String typed, String word) {
+        Optional<Place> place = place(before)
+                .filter(p -> p.state() == State.VALUE || p.state() == State.LIST);
+        if (place.isEmpty()) {
+            return List.of();
+        }
+        String start = (typed + word).toLowerCase(Locale.ROOT);
+        return named(place.get().field(), typed + word).stream().map(Word::label).distinct()
+                .filter(name -> !name.endsWith("()") && name.toLowerCase(Locale.ROOT).startsWith(start))
+                .map(name -> new Word(escaped(name.substring(typed.length())) + "\" ", name, null)).limit(MAX).toList();
     }
 
     private static List<Word> fields() {
@@ -187,8 +238,19 @@ class Words {
         };
     }
 
-    /** The values of a field that start with the word: from the data of the projects the user sees. */
+    /** The values of a field, as {@link #named} gives them, for a word that may start with a quote. */
     private List<Word> values(String field, String word) {
+        List<Word> named = named(field, word.startsWith("\"") ? word.substring(1) : word);
+        // A code with more names is one suggestion: the list of the screen keeps the first of those that insert the same.
+        Map<String, List<Word>> same = named.stream()
+                .collect(Collectors.groupingBy(Word::insert, LinkedHashMap::new, Collectors.toList()));
+        return same.values().stream().map(all -> new Word(all.getFirst().insert(),
+                all.stream().map(Word::label).distinct().collect(Collectors.joining(" / ")),
+                all.stream().map(Word::example).filter(Objects::nonNull).findFirst().orElse(null))).limit(MAX).toList();
+    }
+
+    /** The values of a field that start with the word: from the data of the projects the user sees. */
+    private List<Word> named(String field, String word) {
         String prefix = word == null ? "" : word.toLowerCase(Locale.ROOT);
         Set<String> values = new LinkedHashSet<>();
         String name = field == null ? "" : field.toLowerCase(Locale.ROOT);
@@ -240,7 +302,7 @@ class Words {
 
     /**
      * The statuses of the projects the user sees whose name or code has the text: the name in the list, the code in the
-     * query, so that a filter survives a new name (ADR-38). A code that two projects call differently comes with each name.
+     * query, so that a filter survives a new name (ADR-38). A code that two projects call differently comes once per name.
      */
     private List<Word> statuses(List<ProjectRef> visible, String text) {
         List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
@@ -255,7 +317,7 @@ class Words {
                 }
             }
         }
-        return words.stream().limit(MAX).toList();
+        return List.copyOf(words);
     }
 
     /** A value as ODQL needs it: quoted when it is not one word. */
@@ -263,7 +325,11 @@ class Words {
         if (value.endsWith("()") || (!value.isEmpty() && value.chars().allMatch(c -> Odql.wordChar((char) c)))) {
             return value;
         }
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + escaped(value) + "\"";
+    }
+
+    private static String escaped(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** A function in the tokens ({@code openSprints ( )}) as one word, as the parser reads it. */

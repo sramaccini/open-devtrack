@@ -119,7 +119,8 @@ it is for a team or a sprint: also in a saved filter or in the filter of a board
 The suggestions show the names, each with its code beside it, and write the code. So a query made with them, saved as a
 filter, still finds the same issues when an admin changes the name. One typed with the name is refused after the
 change, since no status is called so any more: for a filter to keep, use the code. A code that your projects call by different names is suggested once,
-under one of them; the others come up as you type them.
+with all of them: «In progress / Doing». After an opening quote the suggestions go on through the spaces, for the names of
+statuses, sprints and teams, and write the name.
 
 A name becomes its codes for the whole query, not project by project. If WEB calls `qa` «In review» and MOB calls
 `in_review` so, `status = "In review"` finds the issues in either code in both projects, also those of MOB in `qa`,
