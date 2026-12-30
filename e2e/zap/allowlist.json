@@ -1,4 +1,10 @@
 {
-  "_comment": "Medium or high alerts of the ZAP baseline scan accepted for now (ADR-23): the plugin id of ZAP, why, and the request that fixes it.",
-  "allowed": []
+  "_comment": "Medium or high alerts of the ZAP baseline scan accepted for now (ADR-23): the plugin id of ZAP, the paths it is accepted on (every one when absent), why, and the request that fixes it.",
+  "allowed": [
+    {
+      "plugin": 10062,
+      "paths": ["/bff/sessions", "/bff/admin/users/mario.rossi/sessions", "/bff/admin/users/anna.bianchi/sessions"],
+      "why": "PII Disclosure: the public id of a session is 16 bytes of a hash in hexadecimal, and now and then its digits pass as a card number (#113)"
+    }
+  ]
 }
