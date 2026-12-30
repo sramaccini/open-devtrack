@@ -37,7 +37,8 @@ Some rules keep a workflow usable:
 - each category keeps at least one status;
 - a code has the same category in every workflow of the project;
 - a name has at most 60 characters, at least one that can be seen, and no hidden ones;
-- no two statuses of a project read the same, in English or in Italian; capital letters make no difference.
+- a new status, or a new name, does not read as another status of the project, in English or in Italian; capital letters
+  make no difference.
 
 «New status» asks for the name first and adds the status, last when its position is empty. «Edit» changes the name,
 the category and the position. The name belongs to the project: every workflow with that status shows it.
@@ -77,7 +78,7 @@ These keep the code, so a new name breaks nothing:
 A transition has a name, a code, a status it starts from, and the status it leads to. The name follows the same rules
 as that of a status, but it may be empty, and two transitions may have the same one. Without a name the table shows
 the code, or the text of a built-in transition in the language of the user. Its «From status» may be empty: then it
-starts from every status. A transition may also have a condition (below).
+starts from every status but the one it leads to. A transition may also have a condition (below).
 
 «New transition» adds one. «Edit» changes its name, its statuses and its condition, and «Remove» takes it away. The
 issues stay where they are.

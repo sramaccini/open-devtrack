@@ -15,6 +15,10 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **A status that does not exist is refused in the search**, as a team or a sprint is, where it found nothing without a
   reason: a wrong word, a status that was removed, or an old name. A saved filter or the filter of a board that names one
   now says so; to mend it, write the code or the new name ([docs/guide/search.md](docs/guide/search.md)).
+- **A transition from every status** is no longer offered, nor accepted, in the status it leads to.
+- **The administration log** has the names of the statuses that a transition joins and of the one the issues of a removed
+  status went to (`fromName`, `toName`, `movedToName`).
+- **A status whose code reads as another status** is refused also without a name: `fatta` beside the Italian «Fatta».
 
 ## [1.0.0-rc.26] - 2026-12-29
 

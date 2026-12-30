@@ -78,8 +78,8 @@ class TransitionEntity {
         return guardCel;
     }
 
-    /** Allowed from this status: its own, or from every status when it has none. */
+    /** Allowed from this status: its own, or when it has none from every status but the one it leads to. */
     boolean from(String status) {
-        return fromStatus == null || fromStatus.equals(status);
+        return fromStatus == null ? !toStatus.equals(status) : fromStatus.equals(status);
     }
 }

@@ -239,6 +239,12 @@ class WorkflowEditApiTest {
         // From every status: offered from to do.
         mvc.perform(as(get("/api/issues/ODT-1/transitions"), luisa))
                 .andExpect(jsonPath("$[*].code").value(contains("start", "cancel")));
+        // But not in the status it leads to: neither offered nor run.
+        jdbc.update("UPDATE odt_issue.issue SET status = 'done' WHERE number = 1");
+        mvc.perform(as(get("/api/issues/ODT-1/transitions"), luisa)).andExpect(jsonPath("$[*].code").value(contains("reopen")));
+        mvc.perform(as(post("/api/issues/ODT-1/transitions"), luisa).content("{\"transition\":\"cancel\",\"version\":0}"))
+                .andExpect(status().isConflict());
+        jdbc.update("UPDATE odt_issue.issue SET status = 'todo' WHERE number = 1");
         int version = version();
         mvc.perform(as(put(TRANSITIONS + "/cancel"), mario)
                         .content("{\"from\":\"in_progress\",\"to\":\"done\",\"guard\":\"issue.assignee != null\",\"version\":" + version + "}"))
@@ -457,9 +463,30 @@ class WorkflowEditApiTest {
                 .andExpect(jsonPath("$[0].action").value("workflow.transition_changed"))
                 .andExpect(jsonPath("$[0].before.name").isEmpty())
                 .andExpect(jsonPath("$[0].after.name").value("Take it"))
+                .andExpect(jsonPath("$[0].after.fromName").isEmpty())
+                .andExpect(jsonPath("$[0].after.toName").value("Under way"))
                 .andExpect(jsonPath("$[1].action").value("workflow.status_changed"))
                 .andExpect(jsonPath("$[1].before.name").value("Doing"))
                 .andExpect(jsonPath("$[1].after.name").value("Under way"));
+    }
+
+    @Test
+    void theLogOfARemovedStatusNamesItAndWhereItsIssuesWent() throws Exception {
+        rename("in_progress", "Doing").andExpect(status().isOk());
+        call(post(STATUSES), "{\"code\":\"in_review\",\"name\":\"In review\",\"category\":\"in_progress\"}", 201);
+        call(post(STATUSES + "/in_review/remove"), "{\"moveTo\":\"in_progress\",\"version\":" + version() + "}", 200);
+        TestInfrastructure.awaitListeners(jdbc);
+        mvc.perform(as(get("/api/projects/ODT/admin-events").param("action", "workflow.status_removed"), mario))
+                .andExpect(jsonPath("$[0].before.name").value("In review"))
+                .andExpect(jsonPath("$[0].after.movedTo").value("in_progress"))
+                .andExpect(jsonPath("$[0].after.movedToName").value("Doing"));
+    }
+
+    @Test
+    void aCodeThatReadsAsAnotherStatusIsRefused() throws Exception {
+        // «Fatta» is done in Italian: a code without a name shows itself.
+        call(post(STATUSES), "{\"code\":\"fatta\",\"category\":\"done\"}", 409);
+        call(post(STATUSES), "{\"code\":\"fatta\",\"name\":\"Shipped\",\"category\":\"done\"}", 201);
     }
 
     /** A copy of the default workflow without in_progress, and with qa, which the default has not; its path. */

@@ -180,10 +180,15 @@ class WorkflowController {
                 .map(t -> view(w.get(), t, labels, edit)).toList());
     }
 
-    /** What the audit log keeps of a transition: code, name, from (null for every status), to and guard. */
-    private static Map<String, Object> logged(TransitionEntity t) {
-        return values("transition", t.code(), "name", t.name(), "from", t.fromStatus(), "to", t.toStatus(),
-                "guard", t.guardCel());
+    /**
+     * What the audit log keeps of a transition: code, name, from (null for every status) and to, each with the name that
+     * the project gives it now, and guard.
+     */
+    private Map<String, Object> logged(ProjectRef project, TransitionEntity t) {
+        Labels labels = labels(project);
+        return values("transition", t.code(), "name", t.name(), "from", t.fromStatus(),
+                "fromName", t.fromStatus() == null ? null : labels.statusName(project.id(), t.fromStatus()), "to", t.toStatus(),
+                "toName", labels.statusName(project.id(), t.toStatus()), "guard", t.guardCel());
     }
 
     @ApiDoc(value = "Adds a status", answer = StatusView.class, status = 201, project = "odt.project.edit")
@@ -325,8 +330,10 @@ class WorkflowController {
         number(all);
         statuses.saveAll(all);
         number(transitions.findByWorkflowIdOrderByPosition(w.id()));
+        Labels labels = labels(editing.project());
         log.project(editing.project().id(), "workflow.status_removed", w.name(),
-                values("status", code, "category", found.get().category()), values("movedTo", moveTo, "issuesMoved", moved));
+                values("status", code, "name", labels.statusName(w.projectId(), code), "category", found.get().category()),
+                values("movedTo", moveTo, "movedToName", labels.statusName(w.projectId(), moveTo), "issuesMoved", moved));
         return saved(w, () -> ResponseEntity.ok(new StatusRemoved(code, moveTo, moved)));
     }
 
@@ -357,7 +364,8 @@ class WorkflowController {
         t.guard(blank(request.guard()));
         t.name(blank(request.name()));
         transitions.save(t);
-        log.project(editing.project().id(), "workflow.transition_added", w.name(), null, logged(t));
+        log.project(editing.project().id(), "workflow.transition_added", w.name(), null,
+                logged(editing.project(), t));
         return saved(w, () -> ResponseEntity.status(HttpStatus.CREATED).body(view(w, t, labels(editing.project()), true)));
     }
 
@@ -381,13 +389,14 @@ class WorkflowController {
             return invalid.get();
         }
         TransitionEntity t = found.get();
-        var before = logged(t);
+        var before = logged(editing.project(), t);
         t.change(blank(request.from()), request.to(), blank(request.guard()));
         if (request.name() != null) {
             t.name(blank(request.name()));
         }
         transitions.save(t);
-        log.project(editing.project().id(), "workflow.transition_changed", w.name(), before, logged(t));
+        log.project(editing.project().id(), "workflow.transition_changed", w.name(), before,
+                logged(editing.project(), t));
         return saved(w, () -> ResponseEntity.ok(view(w, t, labels(editing.project()), true)));
     }
 
@@ -406,7 +415,8 @@ class WorkflowController {
             return Problems.notFound("Transition not found");
         }
         transitions.delete(found.get());
-        log.project(editing.project().id(), "workflow.transition_removed", w.name(), logged(found.get()), null);
+        log.project(editing.project().id(), "workflow.transition_removed", w.name(),
+                logged(editing.project(), found.get()), null);
         transitions.flush();
         number(transitions.findByWorkflowIdOrderByPosition(w.id()));
         return saved(w, () -> ResponseEntity.noContent().build());
@@ -489,8 +499,9 @@ class WorkflowController {
     }
 
     /**
-     * No two statuses present in the project show the same text, in English or in Italian, ignoring case, when at least
-     * one of them has a name: checked for a name given or removed, and for a status added, with the name it had before.
+     * No two statuses present in the project show the same text, in English or in Italian, ignoring case: checked for a
+     * name given or removed, and for a status added, with the name it had before. A code without a name is its text, so
+     * {@code fatta} is refused beside the built-in «Fatta».
      */
     private Optional<ResponseEntity<?>> taken(ProjectRef project, String code, String name) {
         Labels here = labels(project);
@@ -499,8 +510,8 @@ class WorkflowController {
             Labels labels = here.in(language);
             String shown = labels.status(code, name);
             for (Workflows.Status other : all) {
-                if (!other.code().equals(code) && (name != null || labels.statusName(project.id(), other.code()) != null)
-                        && lower(labels.status(project.id(), other.code())).equals(lower(shown))) {
+                if (!other.code().equals(code) && lower(labels.status(project.id(), other.code()))
+                        .equals(lower(shown))) {
                     return Optional.of(Problems.conflict("Another status of the project is already shown as " + shown));
                 }
             }

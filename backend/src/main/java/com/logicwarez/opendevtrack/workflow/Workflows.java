@@ -58,7 +58,7 @@ public class Workflows {
     public record Status(String code, String category, int position) {
     }
 
-    /** A transition; {@code from} is null when it is allowed from every status, {@code name} when it has none. */
+    /** A transition; {@code from} is null when it is allowed from every other status, {@code name} when it has none. */
     public record Transition(String code, String from, String to, String name) {
     }
 
