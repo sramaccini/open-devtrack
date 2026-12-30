@@ -112,6 +112,7 @@ class ProjectApiTest {
         mvc.perform(as(get("/api/projects/ODT"), luisa))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").doesNotExist())
+                .andExpect(jsonPath("$._perm.browse").value(false))
                 .andExpect(jsonPath("$._perm.edit").value(false));
         mvc.perform(as(get("/api/projects/ODT/members"), luisa))
                 .andExpect(jsonPath("$[0].username").value("mario"))
@@ -202,6 +203,7 @@ class ProjectApiTest {
                 .andExpect(status().isForbidden());
         mvc.perform(as(get("/api/projects/ODT"), luisa))
                 .andExpect(jsonPath("$.role").value("developer"))
+                .andExpect(jsonPath("$._perm.browse").value(true))
                 .andExpect(jsonPath("$._perm.createIssue").value(true))
                 .andExpect(jsonPath("$._perm.edit").value(false));
         // The last admin can neither leave nor become a developer.

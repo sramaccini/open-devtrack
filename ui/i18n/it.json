@@ -35,6 +35,8 @@
   "projects.key_taken": "Esiste già un progetto con questa chiave",
   "projects.lead_not_member": "Controlla i campi: il responsabile deve essere un membro del progetto",
   "projects.members": "Membri",
+  "projects.members_only": "Non sei membro di questo progetto: solo i membri ne vedono issue, bacheche, workflow, campi e livelli di sicurezza",
+  "projects.members_only_workflow": "Solo i membri del progetto ne vedono i workflow",
   "projects.general": "Generale",
   "projects.add_member": "Aggiungi membro",
   "projects.add": "Aggiungi",

@@ -371,6 +371,7 @@ class ProjectController {
     private ProjectView view(ProjectEntity p, Optional<ProjectRole> role) {
         Set<String> permissions = access.permissions(p.id(), role);
         Map<String, Boolean> perm = Map.of(
+                "browse", permissions.contains("odt.issue.browse"),
                 "edit", permissions.contains("odt.project.edit"),
                 "manageMembers", permissions.contains("odt.member.manage"),
                 "createIssue", permissions.contains("odt.issue.create"),

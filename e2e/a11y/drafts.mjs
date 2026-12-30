@@ -13,8 +13,9 @@
 // an ERROR, never an ok). A last line gives the three counts. The exit code is 2 with an ERROR or an unknown name in
 // --only (always), 1 with a FAIL and --strict, else 0: without --strict the script only reports.
 //
-// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel, names),
-// separated by commas. --locale (default en-GB; with it-IT the groups conflict, axe, panel and names), --channel msedge
+// --only takes scenario names or group names (drafts, switch, cause, body, points, conflict, axe, panel, names, members),
+// separated by commas. --locale (default en-GB; with it-IT the groups conflict, axe, panel, names and members, and
+// points-version), --channel msedge
 // (or chrome) uses a browser installed on the machine instead of the Chromium of Playwright.
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -1275,8 +1276,17 @@ const scenarios = [
       }
       await see('workflow-table', 'test', ['Send to testing', 'test', '', 'In testing']);
 
-      // The name of a transition is cleared in the same way
-      await page.reload();
+      // The version of the workflow moved on: the statuses and the form have it too, without a reload (#110)
+      dialog = await editRow(page, 'status-table', 'in_test');
+      await submit(page, dialog, 'common.save', 'PUT', `${path}/statuses/in_test`, 200);
+      const form = exchange(page, 'PUT', path);
+      const read = exchange(page, 'GET', `${path}/transitions`);
+      await page.locator('main').getByRole('button', { name: texts['common.save'], exact: true }).click({ timeout: TIMEOUT });
+      const savedForm = (await form).status();
+      if (savedForm !== 200) {
+        problems.push(`the form of the workflow answered ${savedForm}`);
+      }
+      await read;
       await page.waitForLoadState('networkidle');
       dialog = await editRow(page, 'workflow-table', 'test');
       await input(dialog, 'name').fill('');
@@ -1319,6 +1329,55 @@ const scenarios = [
 
   // The names on the issue page: the menu of the status button, the workflow window and its graph
   {
+  // A project of someone else: its settings and its workflow say who sees them, and show nothing that failed (#124)
+  {
+    name: 'members-only',
+    group: 'members',
+    async run(page, _, { api, other }) {
+      const key = `M${Date.now().toString(36).toUpperCase().slice(-7)}`;
+      await must(api, 'POST', '/api/projects', { key, name: `Members ${key}` });
+      await must(api, 'POST', `/api/projects/${key}/members`, { username: 'anna.bianchi', role: 'admin' });
+      await must(other, 'DELETE', `/api/projects/${key}/members/${args.user}`);
+      const workflow = (await must(other, 'GET', `/api/projects/${key}/workflows`))[0].id;
+      const problems = [];
+      const tabs = async (expected, how) => {
+        const all = await page.getByRole('tab').allInnerTexts();
+        for (const tab of ['agile.boards', 'projects.workflows', 'projects.fields', 'projects.layouts', 'projects.security_levels']) {
+          if (all.some((one) => one.trim() === texts[tab]) !== expected) {
+            problems.push(`${how}: the tab ${texts[tab]} is ${expected ? 'missing' : 'there'}`);
+          }
+        }
+      };
+      const says = async (text) => {
+        await page.getByText(text).first().waitFor({ timeout: TIMEOUT });
+        const failed = await page.locator('main .ant-alert-error').allInnerTexts();
+        if (failed.length) {
+          problems.push(`the page shows ${JSON.stringify(failed)}`);
+        }
+      };
+      await page.goto(`${front}/projects/project-detail?key=${key}`);
+      await page.waitForLoadState('networkidle');
+      await says(texts['projects.members_only']);
+      await tabs(false, 'not a member');
+      await page.goto(`${front}/projects/workflow-detail?key=${key}&workflow=${workflow}`);
+      await page.waitForLoadState('networkidle');
+      await says(texts['projects.members_only_workflow']);
+      if (await node(page, 'status-table').locator('table').count()) {
+        problems.push('the table of the statuses is there');
+      }
+      // A member sees them, without the text
+      await page.goto(`${front}/projects/project-detail?key=${project}`);
+      await page.waitForLoadState('networkidle');
+      await page.getByRole('tab', { name: texts['agile.boards'], exact: true }).waitFor({ timeout: TIMEOUT });
+      await tabs(true, 'a member');
+      if (await page.getByText(texts['projects.members_only']).count()) {
+        problems.push('a member reads that they are not one');
+      }
+      return verdict('a project seen by who is not a member', problems,
+        'the settings and the workflow say that only the members see them, a member has every tab');
+    },
+  },
+
     name: 'names-button',
     group: 'names',
     async run(page, _, { api }) {
@@ -1363,6 +1422,8 @@ const scenarios = [
       await changeTransition(api, path, 'review', { name: 'Ask for review', from: 'todo', to: 'in_review' });
       const issue = await openNew(page, api, key);
       const [todo, inProgress, done] = ['todo', 'in_progress', 'done'].map((code) => builtIn('status', code));
+
+      // The name of a transition is cleared in the same way
       const nodes = [todo, inProgress, done, 'In review'].sort();
       const edges = [...['start', 'finish', 'reopen'].map((code) => builtIn('transition', code)), 'Take over', 'Ask for review'].sort();
       const current = (status) => texts['issues.current_status'].replace('{status}', status);
@@ -1859,7 +1920,7 @@ try {
   const { context, api } = await signIn(args.user);
   // Someone else, only for the scenarios that need them, in the tenant of the project: run.sh check moves her to another
   let other;
-  if (wanted.some((s) => ['conflict', 'axe', 'panel'].includes(s.group))) {
+  if (wanted.some((s) => ['conflict', 'axe', 'panel', 'members'].includes(s.group))) {
     ({ api: other } = await signIn('anna.bianchi'));
     const tenantOf = async (call) => (await call('GET', '/bff/user')).json?.currentTenant;
     const tenant = await tenantOf(api);

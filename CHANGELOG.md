@@ -31,6 +31,10 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **The administration log** has the names of the statuses that a transition joins and of the one the issues of a removed
   status went to (`fromName`, `toName`, `movedToName`).
 - **A status whose code reads as another status** is refused also without a name: `fatta` beside the Italian «Fatta».
+- **The workflow editor**: after «New transition», or «Save» on the workflow, «Edit» on a status no longer says that someone
+  else changed it.
+- **The settings of a project for who is not a member** say that only its members see the rest, where some tabs, and the
+  page of a workflow, showed «Loading failed».
 
 ## [1.0.0-rc.26] - 2026-12-29
 

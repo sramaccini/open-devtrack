@@ -20,6 +20,9 @@
   ],
   "requires": "odt.project.browse",
   "dataSources": {
+    "project": {
+      "ref": "projects/get"
+    },
     "workflow": {
       "ref": "workflows/get"
     },
@@ -56,8 +59,16 @@
   },
   "components": [
     {
+      "id": "members-only",
+      "type": "alert",
+      "visibleIf": "{{ data.project != null && !data.project._perm.browse }}",
+      "kind": "info",
+      "text": "{{ t('projects.members_only_workflow', 'Only the members of the project see its workflows') }}"
+    },
+    {
       "id": "workflow-form",
       "type": "form",
+      "visibleIf": "{{ data.project == null || data.project._perm.browse }}",
       "layout": "flow",
       "source": "workflow",
       "fields": [
@@ -130,6 +141,15 @@
             },
             {
               "refresh": "workflow"
+            },
+            {
+              "refresh": "statuses"
+            },
+            {
+              "refresh": "statusOptions"
+            },
+            {
+              "refresh": "transitions"
             },
             {
               "toast": "{{ t('projects.workflow_saved', 'Saved: the issues of the types it took or gave back follow their new workflow') }}"
@@ -326,6 +346,12 @@
               }
             },
             {
+              "refresh": "workflow"
+            },
+            {
+              "refresh": "statuses"
+            },
+            {
               "refresh": "transitions"
             }
           ]
@@ -348,12 +374,14 @@
     {
       "id": "statuses-title",
       "type": "text",
+      "visibleIf": "{{ data.project == null || data.project._perm.browse }}",
       "style": "heading",
       "text": "{{ t('projects.statuses', 'Statuses') }}"
     },
     {
       "id": "status-table",
       "type": "table",
+      "visibleIf": "{{ data.project == null || data.project._perm.browse }}",
       "source": "statuses",
       "columns": [
         {
@@ -570,12 +598,14 @@
     {
       "id": "transitions-title",
       "type": "text",
+      "visibleIf": "{{ data.project == null || data.project._perm.browse }}",
       "style": "heading",
       "text": "{{ t('projects.transitions', 'Transitions') }}"
     },
     {
       "id": "workflow-table",
       "type": "table",
+      "visibleIf": "{{ data.project == null || data.project._perm.browse }}",
       "source": "transitions",
       "columns": [
         {
