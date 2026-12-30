@@ -461,6 +461,49 @@ class ReportingApiTest {
         mvc.perform(as(get(reports + "time-tracking?sprint=x"), luisa)).andExpect(status().isBadRequest());
     }
 
+    /** A moved issue takes its time with it: luisa, who is not in WEB, reads neither its key nor its hours in ODT. */
+    @Test
+    void anIssueMovedToAnotherProjectLeavesTheTimeOfItsSprints() throws Exception {
+        String sprint = JsonPath.read(mvc.perform(as(post("/api/projects/ODT/sprints"), mario).content("{}"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        for (String key : List.of("ODT-1", "ODT-2", "ODT-3")) {
+            moveTo(key, sprint);
+        }
+        mvc.perform(as(post("/api/sprints/" + sprint + "/start"), mario)
+                        .content("{\"startsOn\":\"" + today + "\",\"endsOn\":\"" + today.plusDays(7) + "\"}"))
+                .andExpect(status().isOk());
+        logWork("ODT-1", "3h");
+        logWork("ODT-2", "2h");
+        logWork("ODT-3", "1h");
+        TestInfrastructure.awaitListeners(jdbc);
+        String report = "/api/projects/ODT/reports/time-tracking?sprint=" + sprint;
+        assertThat(read(luisa, report, "$[*].key")).isEqualTo(List.of("ODT-1", "ODT-2", "ODT-3"));
+        // Moved while the sprint is active.
+        moveToWeb("ODT-1");
+        assertThat(read(luisa, report, "$[*].key")).isEqualTo(List.of("ODT-2", "ODT-3"));
+        // Moved after its completion; who is in both projects reads it in neither report of ODT.
+        mvc.perform(as(post("/api/sprints/" + sprint + "/complete"), mario).content("{\"moveTo\":\"backlog\"}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+        moveToWeb("ODT-2");
+        assertThat(read(luisa, report, "$[*].key")).isEqualTo(List.of("ODT-3"));
+        assertThat(read(mario, report, "$[*].key")).isEqualTo(List.of("ODT-3"));
+        assertThat(read(mario, "/api/projects/ODT/reports/logged-time", "$[0].minutes")).isEqualTo(60);
+        assertThat(read(mario, "/api/projects/WEB/reports/logged-time", "$[0].minutes")).isEqualTo(300);
+        // The read model may still be behind a move: the project the issue is in now decides.
+        jdbc.update("UPDATE odt_reporting.issue_state SET project_id = "
+                + "(SELECT id FROM odt_project.project WHERE project_key = 'ODT' AND tenant_id = 'ALPHA')");
+        assertThat(read(luisa, report, "$[*].key")).isEqualTo(List.of("ODT-3"));
+    }
+
+    private void moveToWeb(String key) throws Exception {
+        String body = mvc.perform(as(get("/api/issues/" + key), mario)).andReturn().getResponse().getContentAsString();
+        mvc.perform(as(post("/api/issues/" + key + "/move"), mario)
+                        .content("{\"project\":\"WEB\",\"version\":" + JsonPath.read(body, "$.version") + "}"))
+                .andExpect(status().isOk());
+        TestInfrastructure.awaitListeners(jdbc);
+    }
+
     @Test
     void reportsAreForTheMembersOfTheProject() throws Exception {
         mvc.perform(as(get("/api/projects/WEB/reports/summary"), luisa)).andExpect(status().isForbidden());

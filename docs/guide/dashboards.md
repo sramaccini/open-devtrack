@@ -50,4 +50,5 @@ The days are counted in the time zone of the installation. The reports are updat
 once every night for the days with no change. They count only the issues you see: those of a security level you are
 not in are left out ([Issues](issues.md)). In the burndown, velocity and cumulative flow, an issue you see only as
 its reporter or assignee is left out too. The time reports count the work logged on the issues you see, those of
-their level too; a work log counts on the day it started.
+their level too; a work log counts on the day it started. An issue moved to another project takes its time with it, also
+out of the sprints it was in.

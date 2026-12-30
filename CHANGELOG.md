@@ -46,6 +46,8 @@ The entries are written by hand at each release from the commits ([docs/release.
   deleted, asks to load the page again.
 - **Removing a status, or giving a type another workflow**, moves every issue out of the statuses that go, also one that
   enters them at the same moment: such an issue could stay in a status that its workflow no longer had.
+- **Time tracking** of a sprint lists only issues of the project: one moved to another project is no longer in the report
+  of the sprint it was in, and its time is in the reports of the project it is in.
 
 ### Upgrading
 

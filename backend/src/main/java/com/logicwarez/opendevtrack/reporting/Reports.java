@@ -11,6 +11,7 @@ import static org.jooq.impl.DSL.sum;
 import static org.jooq.impl.DSL.trueCondition;
 
 import com.logicwarez.opendevtrack.access.SecurityLevels;
+import com.logicwarez.opendevtrack.issue.IssueDocument;
 import com.logicwarez.opendevtrack.issue.Issues;
 import com.logicwarez.opendevtrack.reporting.Tables.Member;
 import com.logicwarez.opendevtrack.reporting.Tables.Result;
@@ -320,7 +321,9 @@ class Reports {
      * Time tracking of a sprint (ADR-36), the active one when none is given, else the last: each of its issues the user
      * sees, with the original and the remaining estimate and the time logged on it, in all and during the sprint; the
      * largest gap first (spent and remaining beyond the original), {@code over} when they exceed the original estimate.
-     * Minutes, and hours for the totals of the table.
+     * Minutes, and hours for the totals of the table. An issue moved to another project (ADR-27) is not here any more:
+     * who reads this project may not see it, and its time is in the reports of the project it is in, as in
+     * {@link #loggedTime}.
      */
     List<Map<String, Object>> timeTracking(UUID projectId, UUID sprintId, Seen seen) {
         Optional<Record> sprint = sprint(projectId, sprintId);
@@ -334,7 +337,8 @@ class Reports {
         Map<UUID, Integer[]> estimates = new LinkedHashMap<>();
         sql.select(State.ISSUE_ID, State.ORIGINAL_ESTIMATE, State.REMAINING_ESTIMATE)
                 .from(Member.TABLE).join(State.TABLE).on(State.ISSUE_ID.eq(Member.ISSUE_ID))
-                .where(Member.SPRINT_ID.eq(s.get(Result.SPRINT_ID))).and(seen.issues())
+                .where(Member.SPRINT_ID.eq(s.get(Result.SPRINT_ID)))
+                .and(State.PROJECT_ID.eq(projectId)).and(seen.issues())
                 .forEach(r -> estimates.put(r.value1(), new Integer[] {r.value2(), r.value3()}));
         if (estimates.isEmpty()) {
             return List.of();
@@ -347,7 +351,12 @@ class Reports {
                 .forEach(r -> spent.put(r.value1(), new int[] {r.get(1, Integer.class),
                         r.get(2, Integer.class) == null ? 0 : r.get(2, Integer.class)}));
         List<Map<String, Object>> rows = new ArrayList<>();
-        estimates.forEach((issueId, e) -> issues.document(issueId).ifPresent(issue -> {
+        // The project is asked of the issue too, as the model may not have followed a move yet.
+        estimates.forEach((issueId, e) -> {
+            IssueDocument issue = issues.document(issueId).orElse(null);
+            if (issue == null || !issue.projectId().equals(projectId)) {
+                return;
+            }
             Integer original = e[0];
             Integer remaining = e[1];
             int[] logged = spent.getOrDefault(issueId, new int[2]);
@@ -366,7 +375,7 @@ class Reports {
             row.put("gap", gap);
             row.put("over", original != null && gap > 0);
             rows.add(row);
-        }));
+        });
         rows.sort(Comparator.comparing((Map<String, Object> r) -> (Integer) r.get("gap")).reversed());
         return rows;
     }
