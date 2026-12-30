@@ -17,8 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.Filter;
 import java.io.IOException;
@@ -79,9 +77,6 @@ class WebhookApiTest {
     @Autowired
     Deliveries job;
 
-    @Autowired
-    PermissionSchemes schemes;
-
     MockMvc mvc;
     HttpServer receiver;
     final List<Received> received = new CopyOnWriteArrayList<>();
@@ -117,8 +112,6 @@ class WebhookApiTest {
     @AfterEach
     void tearDown() {
         receiver.stop(0);
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -251,7 +244,6 @@ class WebhookApiTest {
     /** An archive and a restore (ADR-39) are events of their own, one for each issue: none of them is a change. */
     @Test
     void anArchiveAndARestoreAreEventsOfTheirOwnForEachIssue() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         assertThat(project("[\"issue.restored\",\"issue.archived\"]").get("events").toString())
                 .isEqualTo("[\"issue.archived\",\"issue.restored\"]");
         read(post("/api/projects/WEB/webhooks").content(

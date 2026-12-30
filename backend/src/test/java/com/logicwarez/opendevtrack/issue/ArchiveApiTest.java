@@ -53,8 +53,8 @@ import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Archiving and restoring an issue (ADR-39; users in {@code project/users.sql}): mario is the admin of ODT, luisa a
- * developer, paola a viewer; ugo is in another tenant. The default permission scheme, made anew for each test, gives
- * {@code odt.issue.archive} to the admins only.
+ * developer, paola a viewer; ugo is in another tenant. The default permission scheme gives {@code odt.issue.archive}
+ * to the admins only.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -109,7 +109,7 @@ class ArchiveApiTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue, "
-                + "odt_access.security_level, odt_access.permission_scheme, odt_search.issue_doc CASCADE");
+                + "odt_access.security_level, odt_search.issue_doc CASCADE");
         mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"))
                 .andExpect(status().isCreated());
         member("luisa", "developer");

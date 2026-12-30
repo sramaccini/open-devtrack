@@ -17,8 +17,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -26,7 +24,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.groups.Tuple;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,9 +63,6 @@ class ArchivedHistoryApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    @Autowired
-    PermissionSchemes schemes;
-
     MockMvc mvc;
 
     private final SessionAuthentication mario = session("mario", "odt.project.browse", "odt.user.browse",
@@ -93,7 +87,6 @@ class ArchivedHistoryApiTest {
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_access.security_level, "
                 + "odt_issue.issue, odt_audit.issue_change, odt_collaboration.comment CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         send(post("/api/projects").content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"), 201);
         send(post("/api/projects/ODT/members").content("{\"username\":\"luisa\",\"role\":\"developer\"}"), 200);
         send(post("/api/projects/ODT/issues").content("{\"type\":\"story\",\"summary\":\"Login\"}"), 201);
@@ -105,12 +98,6 @@ class ArchivedHistoryApiTest {
         send(patch("/api/issues/ODT-3").content("{\"securityLevel\":\"Staff\",\"version\":" + version("ODT-3") + "}"), 200);
         send(post("/api/issues/ODT-1/comments").content("{\"body\":\"Seen with Chrome\"}"), 201);
         TestInfrastructure.awaitListeners(jdbc);
-    }
-
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private String send(MockHttpServletRequestBuilder request, int expected) throws Exception {

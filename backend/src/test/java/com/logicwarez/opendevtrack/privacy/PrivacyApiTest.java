@@ -20,13 +20,10 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,9 +62,6 @@ class PrivacyApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -116,17 +110,9 @@ class PrivacyApiTest {
         TestInfrastructure.awaitListeners(jdbc);
     }
 
-    /** Given by the test of the archive only: no role holds it yet. */
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
-    }
-
     /** The mark of the archive (ADR-39) is data of who archived: also of an issue that is otherwise not theirs. */
     @Test
     void theIssuesTheUserArchivedAreExportedAndForgotten() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"rosa\",\"role\":\"admin\"}"))
                 .andExpect(status().isOk());
         String issue = mvc.perform(as(get("/api/issues/ODT-2"), rosa)).andReturn().getResponse().getContentAsString();

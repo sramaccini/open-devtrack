@@ -18,8 +18,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.agile.SprintEvents.SprintCompleted;
 import jakarta.servlet.Filter;
 import java.time.Instant;
@@ -31,7 +29,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,9 +81,6 @@ class ArchivedSprintsApiTest {
     PlanRepository planRepository;
 
     @Autowired
-    PermissionSchemes schemes;
-
-    @Autowired
     ApplicationEvents published;
 
     MockMvc mvc;
@@ -113,18 +107,11 @@ class ArchivedSprintsApiTest {
                 + "odt_workflow.workflow, odt_search.issue_doc, odt_reporting.issue_state, "
                 + "odt_reporting.daily_snapshot, odt_reporting.sprint_result, odt_reporting.daily_snapshot_level, "
                 + "odt_reporting.sprint_result_level, odt_reporting.sprint_issue, odt_access.security_level CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         call(mario, post("/api/projects"), "{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}", 201);
         call(mario, post("/api/projects/ODT/members"), "{\"username\":\"luisa\",\"role\":\"developer\"}", 200);
         for (String summary : List.of("One", "Two", "Three", "Four")) {
             issue("{\"summary\":\"" + summary + "\"}");
         }
-    }
-
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private String call(SessionAuthentication who, MockHttpServletRequestBuilder request, String body, int expected)

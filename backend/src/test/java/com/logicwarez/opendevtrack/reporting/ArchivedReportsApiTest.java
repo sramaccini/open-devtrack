@@ -17,8 +17,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.agile.PlanEvents.IssuePlanned;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueArchived;
 import jakarta.servlet.Filter;
@@ -30,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,9 +75,6 @@ class ArchivedReportsApiTest {
     TransactionTemplate transactions;
 
     @Autowired
-    PermissionSchemes schemes;
-
-    @Autowired
     ReportModel model;
 
     MockMvc mvc;
@@ -110,7 +104,6 @@ class ArchivedReportsApiTest {
                 + "odt_reporting.daily_snapshot, odt_reporting.sprint_result, odt_reporting.daily_snapshot_level, "
                 + "odt_reporting.sprint_result_level, odt_reporting.worklog_day, odt_reporting.sprint_issue, "
                 + "odt_collaboration.worklog, odt_access.security_level CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         for (String project : List.of("ODT", "WEB")) {
             call(mario, post("/api/projects"), "{\"key\":\"" + project + "\",\"name\":\"" + project + "\"}", 201);
         }
@@ -125,12 +118,6 @@ class ArchivedReportsApiTest {
         points("ODT-2", 3);
         points("ODT-3", 2);
         TestInfrastructure.awaitListeners(jdbc);
-    }
-
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private String call(SessionAuthentication who, MockHttpServletRequestBuilder request, String body, int expected)

@@ -20,8 +20,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -215,9 +213,6 @@ class ArchivedWritesTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    PermissionSchemes schemes;
-
-    @Autowired
     TransactionTemplate transactions;
 
     MockMvc mvc;
@@ -255,7 +250,6 @@ class ArchivedWritesTest {
                 + "odt_collaboration.attachment, odt_collaboration.attachment_content, odt_agile.issue_plan, "
                 + "odt_agile.sprint, odt_agile.sprint_issue, odt_agile.board, odt_agile.board_column, "
                 + "odt_audit.issue_change CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         for (String key : List.of("ODT", "WEB")) {
             mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"" + key + "\",\"name\":\"" + key + "\"}"))
                     .andExpect(status().isCreated());
@@ -278,12 +272,11 @@ class ArchivedWritesTest {
     }
 
     @AfterEach
-    void takeBack() {
+    void release() {
         if (HELD.get() != null) {
             HELD.get().countDown();
         }
         TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private void send(RequestBuilder request, int expected) throws Exception {

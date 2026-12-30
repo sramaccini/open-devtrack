@@ -22,8 +22,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.time.Duration;
 import java.time.Instant;
@@ -78,9 +76,6 @@ class NotificationMailTest {
 
     @Autowired
     MailOutbox outbox;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     @MockitoBean
     JavaMailSender sender;
@@ -241,37 +236,31 @@ class NotificationMailTest {
     /** An archive and a restore (ADR-39) are mailed as the other kinds are: the title of the message, and the issue. */
     @Test
     void anArchiveAndARestoreAreMailedWithTheTitleOfTheMessage() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
-        try {
-            mvc.perform(as(put("/api/notifications/preferences"), luisa).header("Accept-Language", "it")
-                    .content("{\"channels\":{\"archivedEmail\":\"instant\"}}")).andExpect(status().isOk());
-            mark("archive");
-            await(this::messages, 1);
-            assertThat(outbox.send(Instant.now())).isEqualTo(1);
-            mark("restore");
-            await(this::messages, 2);
-            assertThat(outbox.send(Instant.now())).isEqualTo(1);
+        mvc.perform(as(put("/api/notifications/preferences"), luisa).header("Accept-Language", "it")
+                .content("{\"channels\":{\"archivedEmail\":\"instant\"}}")).andExpect(status().isOk());
+        mark("archive");
+        await(this::messages, 1);
+        assertThat(outbox.send(Instant.now())).isEqualTo(1);
+        mark("restore");
+        await(this::messages, 2);
+        assertThat(outbox.send(Instant.now())).isEqualTo(1);
 
-            List<SimpleMailMessage> mails = sent(2);
-            assertThat(mails).allSatisfy(m -> {
-                assertThat(m.getTo()).containsExactly("luisa@example.org");
-                assertThat(m.getSubject()).isEqualTo("[OpenDevTrack] ODT-1 Login fails");
-            });
-            assertThat(mails.get(0).getText()).startsWith("mario ha archiviato ODT-1\n")
-                    .contains("issue-detail?key=ODT&issue=ODT-1");
-            assertThat(mails.get(1).getText()).startsWith("mario ha ripristinato ODT-1\n");
+        List<SimpleMailMessage> mails = sent(2);
+        assertThat(mails).allSatisfy(m -> {
+            assertThat(m.getTo()).containsExactly("luisa@example.org");
+            assertThat(m.getSubject()).isEqualTo("[OpenDevTrack] ODT-1 Login fails");
+        });
+        assertThat(mails.get(0).getText()).startsWith("mario ha archiviato ODT-1\n")
+                .contains("issue-detail?key=ODT&issue=ODT-1");
+        assertThat(mails.get(1).getText()).startsWith("mario ha ripristinato ODT-1\n");
 
-            // In the bell only: nothing to mail.
-            mvc.perform(as(put("/api/notifications/preferences"), luisa)
-                    .content("{\"channels\":{\"archivedEmail\":\"off\"}}")).andExpect(status().isOk());
-            mark("archive");
-            await(this::messages, 3);
-            assertThat(outbox.send(Instant.now().plus(Duration.ofDays(2)))).isZero();
-            sent(2);
-        } finally {
-            TestInfrastructure.awaitListeners(jdbc);
-            ArchivePermission.take(schemes, jdbc);
-        }
+        // In the bell only: nothing to mail.
+        mvc.perform(as(put("/api/notifications/preferences"), luisa)
+                .content("{\"channels\":{\"archivedEmail\":\"off\"}}")).andExpect(status().isOk());
+        mark("archive");
+        await(this::messages, 3);
+        assertThat(outbox.send(Instant.now().plus(Duration.ofDays(2)))).isZero();
+        sent(2);
     }
 
     /** {@code action} is archive or restore of ODT-1, by mario. */

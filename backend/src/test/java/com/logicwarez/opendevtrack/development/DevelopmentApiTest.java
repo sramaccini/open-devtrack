@@ -17,8 +17,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.platform.SecretBox;
 import jakarta.servlet.Filter;
 import java.io.IOException;
@@ -78,9 +76,6 @@ class DevelopmentApiTest {
 
     @Autowired
     SecretBox secrets;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -256,30 +251,24 @@ class DevelopmentApiTest {
     void anArchivedIssueGoesOnBeingToldByTheRepository() throws Exception {
         Created github = connect("github", "https://github.com/acme/shop");
         String issue = "/api/issues/ODT-1";
-        // Given by this test only: no role holds it yet.
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
-        try {
-            mvc.perform(as(post(issue + "/archive"), mario).content("{\"version\":0}")).andExpect(status().isOk());
-            String before = jdbc.queryForObject("SELECT to_jsonb(i)::text FROM odt_issue.issue i WHERE number = 1",
-                    String.class);
+        mvc.perform(as(post(issue + "/archive"), mario).content("{\"version\":0}")).andExpect(status().isOk());
+        String before = jdbc.queryForObject("SELECT to_jsonb(i)::text FROM odt_issue.issue i WHERE number = 1",
+                String.class);
 
-            byte[] push = recorded("github-push.json");
-            mvc.perform(hook(github.id(), push).header("X-GitHub-Event", "push")
-                    .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), push)))
-                    .andExpect(status().isAccepted());
-            TestInfrastructure.awaitListeners(jdbc);
+        byte[] push = recorded("github-push.json");
+        mvc.perform(hook(github.id(), push).header("X-GitHub-Event", "push")
+                .header("X-Hub-Signature-256", "sha256=" + HostEvents.hmac(github.secret(), push)))
+                .andExpect(status().isAccepted());
+        TestInfrastructure.awaitListeners(jdbc);
 
-            String panel = panel("ODT-1", luisa);
-            assertThat((Integer) JsonPath.read(panel, "$.branchCount")).isEqualTo(1);
-            assertThat((Integer) JsonPath.read(panel, "$.commitCount")).isEqualTo(2);
-            // The status, the version and every other column of the issue are as they were
-            assertThat(jdbc.queryForObject("SELECT to_jsonb(i)::text FROM odt_issue.issue i WHERE number = 1",
-                    String.class)).isEqualTo(before);
-            mvc.perform(as(get(issue), luisa)).andExpect(jsonPath("$.status").value("todo"))
-                    .andExpect(jsonPath("$.archived").value(true));
-        } finally {
-            ArchivePermission.take(schemes, jdbc);
-        }
+        String panel = panel("ODT-1", luisa);
+        assertThat((Integer) JsonPath.read(panel, "$.branchCount")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(panel, "$.commitCount")).isEqualTo(2);
+        // The status, the version and every other column of the issue are as they were
+        assertThat(jdbc.queryForObject("SELECT to_jsonb(i)::text FROM odt_issue.issue i WHERE number = 1",
+                String.class)).isEqualTo(before);
+        mvc.perform(as(get(issue), luisa)).andExpect(jsonPath("$.status").value("todo"))
+                .andExpect(jsonPath("$.archived").value(true));
     }
 
     @Test

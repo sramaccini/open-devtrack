@@ -19,8 +19,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import jakarta.servlet.Filter;
@@ -34,7 +32,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,9 +80,6 @@ class ArchivedSettingsApiTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    PermissionSchemes schemes;
-
-    @Autowired
     TransactionTemplate transactions;
 
     @Autowired
@@ -122,7 +116,6 @@ class ArchivedSettingsApiTest {
                 + "odt_audit.issue_change, odt_search.issue_doc, odt_workflow.workflow, odt_workflow.workflow_scheme, "
                 + "odt_agile.board, odt_agile.board_column, odt_integration.webhook, odt_integration.delivery, "
                 + "odt_notification.message, odt_automation.rule, odt_automation.run, odt_access.security_level CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         send(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"), 201);
         send(as(post("/api/projects/ODT/members"), mario)
                 .content("{\"username\":\"rosa\",\"role\":\"developer\"}"), 200);
@@ -134,12 +127,6 @@ class ArchivedSettingsApiTest {
                     .content("{\"transition\":\"start\",\"version\":" + version(key) + "}"), 200);
         }
         TestInfrastructure.awaitListeners(jdbc);
-    }
-
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private void send(MockHttpServletRequestBuilder request, int expected) throws Exception {

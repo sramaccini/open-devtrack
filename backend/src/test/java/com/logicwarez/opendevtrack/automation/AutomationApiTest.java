@@ -19,8 +19,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import jakarta.servlet.Filter;
@@ -32,7 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,9 +71,6 @@ class AutomationApiTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    PermissionSchemes schemes;
-
-    @Autowired
     TransactionTemplate transactions;
 
     @Autowired
@@ -107,13 +101,6 @@ class AutomationApiTest {
                 .andExpect(status().isCreated());
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"luisa\",\"role\":\"developer\"}"))
                 .andExpect(status().isOk());
-    }
-
-    /** Given by the tests of the archive only: no role holds it yet. */
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private static String json(String text) {
@@ -290,7 +277,6 @@ class AutomationApiTest {
 
     /** ODT-1 blocks ODT-2; then a rule that waits for the links: it labels and comments the issue. */
     private String linkedIssuesAndARuleOnLinks() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         issue("{\"summary\":\"Checkout fails\"}");
         issue("{\"summary\":\"Basket\"}");
         mvc.perform(as(post("/api/issues/ODT-1/links"), luisa).content("{\"relation\":\"blocks\",\"issue\":\"ODT-2\"}"))

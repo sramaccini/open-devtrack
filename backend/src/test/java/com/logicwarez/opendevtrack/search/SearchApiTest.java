@@ -22,8 +22,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.Filter;
 import java.time.Instant;
@@ -78,9 +76,6 @@ class SearchApiTest {
 
     @Autowired
     EntityManagerFactory entities;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -331,28 +326,22 @@ class SearchApiTest {
 
     @Test
     void archivedIssuesAreSearchedOnlyByTheFieldArchived() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
-        try {
-            String issue = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
-            int version = JsonPath.read(issue, "$.version");
-            mvc.perform(as(post("/api/issues/ODT-2/archive"), mario).content("{\"version\":" + version + "}"))
-                    .andExpect(status().isOk());
-            assertThat(keys(mario, "ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
-            assertThat(keys(mario, "archived = true")).containsExactly("ODT-2");
-            assertThat(keys(mario, "project = ODT AND archived = TRUE")).containsExactly("ODT-2");
-            assertThat(keys(mario, "archived = false ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
-            assertThat(keys(mario, "archived IN (true, false) ORDER BY key"))
-                    .containsExactly("ODT-1", "ODT-2", "ODT-3", "WEB-1");
-            // Who does not see the project finds nothing more with the field.
-            assertThat(keys(ugo, "archived = true")).isEmpty();
-            mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"archived = yes\"}"))
-                    .andExpect(status().isBadRequest());
-            words("arch", "arch", "archived ");
-            words("archived = ", "", "true ", "false ");
-        } finally {
-            TestInfrastructure.awaitListeners(jdbc);
-            ArchivePermission.take(schemes, jdbc);
-        }
+        String issue = mvc.perform(as(get("/api/issues/ODT-2"), mario)).andReturn().getResponse().getContentAsString();
+        int version = JsonPath.read(issue, "$.version");
+        mvc.perform(as(post("/api/issues/ODT-2/archive"), mario).content("{\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+        assertThat(keys(mario, "ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
+        assertThat(keys(mario, "archived = true")).containsExactly("ODT-2");
+        assertThat(keys(mario, "project = ODT AND archived = TRUE")).containsExactly("ODT-2");
+        assertThat(keys(mario, "archived = false ORDER BY key")).containsExactly("ODT-1", "ODT-3", "WEB-1");
+        assertThat(keys(mario, "archived IN (true, false) ORDER BY key"))
+                .containsExactly("ODT-1", "ODT-2", "ODT-3", "WEB-1");
+        // Who does not see the project finds nothing more with the field.
+        assertThat(keys(ugo, "archived = true")).isEmpty();
+        mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"archived = yes\"}"))
+                .andExpect(status().isBadRequest());
+        words("arch", "arch", "archived ");
+        words("archived = ", "", "true ", "false ");
     }
 
     private void archive(String key) throws Exception {
@@ -374,79 +363,73 @@ class SearchApiTest {
 
     @Test
     void theListsAskForActiveIssuesOnlyWhateverTheQuerySays() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
-        try {
-            assertThat(quick(mario, "promo")).containsExactly("ODT-3");
-            words("labels = ", "", "backend ", "frontend ", "promo ");
-            mvc.perform(as(post("/api/filters"), luisa).content(
-                    "{\"name\":\"Mine\",\"query\":\"reporter = currentUser()\",\"onDashboard\":true}"))
-                    .andExpect(status().isCreated());
-            mvc.perform(as(post("/api/filters"), luisa).content(
-                    "{\"name\":\"Old\",\"query\":\"archived = true\",\"onDashboard\":true}"))
-                    .andExpect(status().isCreated());
-            mvc.perform(as(get("/api/me/summary"), luisa)).andExpect(jsonPath("$.reported").value(1));
-            archive("ODT-3");
+        assertThat(quick(mario, "promo")).containsExactly("ODT-3");
+        words("labels = ", "", "backend ", "frontend ", "promo ");
+        mvc.perform(as(post("/api/filters"), luisa).content(
+                "{\"name\":\"Mine\",\"query\":\"reporter = currentUser()\",\"onDashboard\":true}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(post("/api/filters"), luisa).content(
+                "{\"name\":\"Old\",\"query\":\"archived = true\",\"onDashboard\":true}"))
+                .andExpect(status().isCreated());
+        mvc.perform(as(get("/api/me/summary"), luisa)).andExpect(jsonPath("$.reported").value(1));
+        archive("ODT-3");
 
-            // Rows, totals, groups and values of a column: no archived issue, whatever the query says.
-            for (String query : List.of("", "archived = true", "archived IN (true, false) OR key = ODT-1")) {
-                List<String> expected = query.equals("") ? List.of("ODT-1", "ODT-2", "WEB-1")
-                        : query.equals("archived = true") ? List.of() : List.of("ODT-1", "ODT-2", "WEB-1");
-                String sorted = ",\"sort\":{\"field\":\"key\",\"direction\":\"asc\"}";
-                assertThat(active(mario, query, sorted, "$.items[*].key")).as(query).isEqualTo(expected);
-                assertThat(active(mario, query, "", "$.total")).as(query).isEqualTo(expected.size());
-                assertThat(active(mario, query, ",\"groupBy\":[\"type\"]", "$.groups[*].value")).as(query)
-                        .isEqualTo(expected.isEmpty() ? List.of() : List.of("bug", "story"));
-                assertThat(active(mario, query, ",\"distinct\":\"key\"", "$.values")).as(query).isEqualTo(expected);
-            }
-            // Without the field, the query says what it finds, as ODQL has it.
-            assertThat(keys(mario, "archived = true")).containsExactly("ODT-3");
-            assertThat(keys(mario, "archived IN (true, false) OR key = ODT-1 ORDER BY key"))
-                    .containsExactly("ODT-1", "ODT-2", "ODT-3", "WEB-1");
-
-            // A row says whether it is archived, and an archived one is not planned, ranked or edited.
-            mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"archived = true\"}"))
-                    .andExpect(jsonPath("$.items[0].archived").value(true))
-                    .andExpect(jsonPath("$.items[0]._perm.plan").value(false))
-                    .andExpect(jsonPath("$.items[0]._perm.rank").value(false))
-                    .andExpect(jsonPath("$.items[0]._perm.edit").value(false));
-            mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"key = ODT-1\"}"))
-                    .andExpect(jsonPath("$.items[0].archived").value(false))
-                    .andExpect(jsonPath("$.items[0]._perm.plan").value(true))
-                    .andExpect(jsonPath("$.items[0]._perm.edit").value(true));
-
-            // The box of the top bar, not by a word, a label or the key; the labels offered.
-            assertThat(quick(mario, "banner")).isEmpty();
-            assertThat(quick(mario, "promo")).isEmpty();
-            assertThat(quick(mario, "odt-3")).isEmpty();
-            words("labels = ", "", "backend ");
-
-            // The counts of the dashboard, and a saved filter that names the field.
-            mvc.perform(as(get("/api/me/summary"), luisa)).andExpect(jsonPath("$.reported").value(0));
-            mvc.perform(as(get("/api/me/filters"), luisa))
-                    .andExpect(jsonPath("$[*].name").value(contains("Mine", "Old")))
-                    .andExpect(jsonPath("$[*].count").value(contains(0, 1)));
-
-            // Neither widens what the user sees: another project, another tenant, a security level.
-            archive("WEB-1");
-            assertThat(keys(luisa, "archived = true")).containsExactly("ODT-3");
-            assertThat(active(luisa, "archived IN (true, false)", "", "$.total")).isEqualTo(2);
-            assertThat(keys(ugo, "archived = true")).isEmpty();
-            assertThat(active(ugo, "archived IN (true, false)", "", "$.total")).isEqualTo(1);
-            mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
-                    .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
-            int version = JsonPath.read(mvc.perform(as(get("/api/issues/ODT-1"), mario)).andReturn().getResponse()
-                    .getContentAsString(), "$.version");
-            mvc.perform(as(patch("/api/issues/ODT-1"), mario)
-                    .content("{\"securityLevel\":\"Staff\",\"version\":" + version + "}")).andExpect(status().isOk());
-            await(() -> jdbc.queryForObject("SELECT security_level_id IS NOT NULL FROM odt_search.issue_doc"
-                    + " WHERE tenant_id = 'ALPHA' AND issue_key = 'ODT-1'", Boolean.class));
-            archive("ODT-1");
-            assertThat(keys(luisa, "archived = true")).containsExactly("ODT-3");
-            assertThat(active(luisa, "archived IN (true, false)", "", "$.total")).isEqualTo(1);
-        } finally {
-            TestInfrastructure.awaitListeners(jdbc);
-            ArchivePermission.take(schemes, jdbc);
+        // Rows, totals, groups and values of a column: no archived issue, whatever the query says.
+        for (String query : List.of("", "archived = true", "archived IN (true, false) OR key = ODT-1")) {
+            List<String> expected = query.equals("") ? List.of("ODT-1", "ODT-2", "WEB-1")
+                    : query.equals("archived = true") ? List.of() : List.of("ODT-1", "ODT-2", "WEB-1");
+            String sorted = ",\"sort\":{\"field\":\"key\",\"direction\":\"asc\"}";
+            assertThat(active(mario, query, sorted, "$.items[*].key")).as(query).isEqualTo(expected);
+            assertThat(active(mario, query, "", "$.total")).as(query).isEqualTo(expected.size());
+            assertThat(active(mario, query, ",\"groupBy\":[\"type\"]", "$.groups[*].value")).as(query)
+                    .isEqualTo(expected.isEmpty() ? List.of() : List.of("bug", "story"));
+            assertThat(active(mario, query, ",\"distinct\":\"key\"", "$.values")).as(query).isEqualTo(expected);
         }
+        // Without the field, the query says what it finds, as ODQL has it.
+        assertThat(keys(mario, "archived = true")).containsExactly("ODT-3");
+        assertThat(keys(mario, "archived IN (true, false) OR key = ODT-1 ORDER BY key"))
+                .containsExactly("ODT-1", "ODT-2", "ODT-3", "WEB-1");
+
+        // A row says whether it is archived, and an archived one is not planned, ranked or edited.
+        mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"archived = true\"}"))
+                .andExpect(jsonPath("$.items[0].archived").value(true))
+                .andExpect(jsonPath("$.items[0]._perm.plan").value(false))
+                .andExpect(jsonPath("$.items[0]._perm.rank").value(false))
+                .andExpect(jsonPath("$.items[0]._perm.edit").value(false));
+        mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"key = ODT-1\"}"))
+                .andExpect(jsonPath("$.items[0].archived").value(false))
+                .andExpect(jsonPath("$.items[0]._perm.plan").value(true))
+                .andExpect(jsonPath("$.items[0]._perm.edit").value(true));
+
+        // The box of the top bar, not by a word, a label or the key; the labels offered.
+        assertThat(quick(mario, "banner")).isEmpty();
+        assertThat(quick(mario, "promo")).isEmpty();
+        assertThat(quick(mario, "odt-3")).isEmpty();
+        words("labels = ", "", "backend ");
+
+        // The counts of the dashboard, and a saved filter that names the field.
+        mvc.perform(as(get("/api/me/summary"), luisa)).andExpect(jsonPath("$.reported").value(0));
+        mvc.perform(as(get("/api/me/filters"), luisa))
+                .andExpect(jsonPath("$[*].name").value(contains("Mine", "Old")))
+                .andExpect(jsonPath("$[*].count").value(contains(0, 1)));
+
+        // Neither widens what the user sees: another project, another tenant, a security level.
+        archive("WEB-1");
+        assertThat(keys(luisa, "archived = true")).containsExactly("ODT-3");
+        assertThat(active(luisa, "archived IN (true, false)", "", "$.total")).isEqualTo(2);
+        assertThat(keys(ugo, "archived = true")).isEmpty();
+        assertThat(active(ugo, "archived IN (true, false)", "", "$.total")).isEqualTo(1);
+        mvc.perform(as(post("/api/projects/ODT/security-levels"), mario)
+                .content("{\"name\":\"Staff\",\"members\":\"role:admin\"}")).andExpect(status().isCreated());
+        int version = JsonPath.read(mvc.perform(as(get("/api/issues/ODT-1"), mario)).andReturn().getResponse()
+                .getContentAsString(), "$.version");
+        mvc.perform(as(patch("/api/issues/ODT-1"), mario)
+                .content("{\"securityLevel\":\"Staff\",\"version\":" + version + "}")).andExpect(status().isOk());
+        await(() -> jdbc.queryForObject("SELECT security_level_id IS NOT NULL FROM odt_search.issue_doc"
+                + " WHERE tenant_id = 'ALPHA' AND issue_key = 'ODT-1'", Boolean.class));
+        archive("ODT-1");
+        assertThat(keys(luisa, "archived = true")).containsExactly("ODT-3");
+        assertThat(active(luisa, "archived IN (true, false)", "", "$.total")).isEqualTo(1);
     }
 
     @Test

@@ -20,14 +20,11 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.function.IntSupplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,9 +65,6 @@ class NotificationApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    @Autowired
-    PermissionSchemes schemes;
-
     MockMvc mvc;
 
     private static SessionAuthentication session(String username, String tenant, List<String> permissions) {
@@ -102,13 +96,6 @@ class NotificationApiTest {
                 .andExpect(status().isOk());
         mvc.perform(as(post("/api/projects/ODT/issues"), luisa).content("{\"summary\":\"Login fails\",\"type\":\"bug\"}"))
                 .andExpect(status().isCreated());
-    }
-
-    /** Given by the tests of the archive only: no role holds it yet. */
-    @AfterEach
-    void takeBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     /** The listeners run after the commit, on another thread: wait until the expected rows are there. */
@@ -275,7 +262,6 @@ class NotificationApiTest {
 
     /** ODT-2: mario reports it, rosa is the assignee, luisa watches. No message is left of its creation. */
     private void followed() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         mvc.perform(as(post("/api/projects/ODT/members"), mario).content("{\"username\":\"rosa\",\"role\":\"developer\"}"))
                 .andExpect(status().isOk());
         mvc.perform(as(post("/api/projects/ODT/issues"), mario)
@@ -369,7 +355,6 @@ class NotificationApiTest {
     /** A subtask that follows its parent sends no message: who follows the parent has had one. */
     @Test
     void aStoryArchivedWithItsSubtasksIsOneMessage() throws Exception {
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         mvc.perform(as(post("/api/projects/ODT/issues"), mario).content("{\"summary\":\"Checkout\",\"type\":\"story\"}"))
                 .andExpect(status().isCreated());
         for (String subtask : List.of("Form", "Check", "Send")) {

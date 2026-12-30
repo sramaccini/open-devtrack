@@ -18,8 +18,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.logicwarez.authz.session.SessionAuthentication;
 import com.logicwarez.authz.session.SessionContext;
 import com.logicwarez.opendevtrack.TestInfrastructure;
-import com.logicwarez.opendevtrack.access.ArchivePermission;
-import com.logicwarez.opendevtrack.access.PermissionSchemes;
 import jakarta.servlet.Filter;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -32,7 +30,6 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.hamcrest.Matchers;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +47,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /**
  * What the reads of the module show, name and leave out of an archived issue (ADR-39; users in
- * {@code project/users.sql}): mario is the admin of ODT, with {@code odt.issue.archive} from {@link ArchivePermission}.
+ * {@code project/users.sql}): mario is the admin of ODT, with {@code odt.issue.archive} from that role.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -70,9 +67,6 @@ class ArchivedReadsApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    PermissionSchemes schemes;
 
     MockMvc mvc;
 
@@ -94,14 +88,7 @@ class ArchivedReadsApiTest {
         TestInfrastructure.awaitListeners(jdbc);
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_issue.issue, "
                 + "odt_search.issue_doc CASCADE");
-        ArchivePermission.give(schemes, jdbc, "ALPHA");
         project("ODT");
-    }
-
-    @AfterEach
-    void takeThePermissionBack() {
-        TestInfrastructure.awaitListeners(jdbc);
-        ArchivePermission.take(schemes, jdbc);
     }
 
     private void project(String key) throws Exception {
