@@ -277,7 +277,7 @@
                   "groupBy": "day",
                   "maxHeight": 600,
                   "item": {
-                    "label": "{{ row.key + ' ' + row.summary }}",
+                    "label": "{{ has(row.archived) && row.archived ? t('issues.named_archived', '{name} (Archived)', {'name': row.key + ' ' + row.summary}) : row.key + ' ' + row.summary }}",
                     "navigate": "issue-detail",
                     "params": {
                       "key": "{{ row.key }}"

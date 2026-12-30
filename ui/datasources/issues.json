@@ -104,6 +104,22 @@
       "method": "DELETE",
       "url": "/api/issues/{{params.issue}}"
     },
+    "archive": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/issues/{{params.issue}}/archive",
+      "body": {
+        "version": "{{version}}"
+      }
+    },
+    "restore": {
+      "type": "rest",
+      "method": "POST",
+      "url": "/api/issues/{{params.issue}}/restore",
+      "body": {
+        "version": "{{version}}"
+      }
+    },
     "assignees": {
       "type": "rest",
       "method": "GET",

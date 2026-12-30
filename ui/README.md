@@ -66,7 +66,7 @@ loads them from the registry of the back end (module `uiregistry`, ADR-03).
   in between does not matter, because that version moves with the points only. It calls `moveToSprint` (`boards/backlogPlan`, the move of the backlog) for
   the sprint, a lookup on the columns of the backlog shown when `_perm.plan` (else its name as text). The two menus are `menuButton`s with `display: icon` (Quadrava 0.24.0, Q40): the eye with `count` (the
   watchers) and `pressed` (watching), whose menu has watch or stop and «Watchers», a `view` step with the table of
-  the watchers and «Add watcher…», Share as an icon (a `dialog` with `tags` suggested from the members and a message), and «…» with Clone (a `dialog` for the summary, then `call` with `as` and `navigate` to the copy), Move (a `dialog` whose lookups read the targets and, from the project and type in `form`, their statuses; a dry run of `moveToProject`, an `if` with a `confirm` of what is lost, then the move), Export Word, OpenDocument and JSON (the `download` step on `export` with the format), Print (the `print`
+  the watchers and «Add watcher…», Share as an icon (a `dialog` with `tags` suggested from the members and a message), and «…» with Clone (a `dialog` for the summary, then `call` with `as` and `navigate` to the copy), Archive, Move (a `dialog` whose lookups read the targets and, from the project and type in `form`, their statuses; a dry run of `moveToProject`, an `if` with a `confirm` of what is lost, then the move), Export Word, OpenDocument and JSON (the `download` step on `export` with the format), Print (the `print`
   step) and Delete in `tone: danger`, whose confirm names the subtasks deleted with it (the `keys` of `children`).
   «Parent» in Details is the lookup `parentKey` on `parents` (the candidates for the type in `form`); `patchIssue`
   sends it as `parent`, since a field name has no dots. The parent is in the path above the title, as ADR-28 wants: an
@@ -157,7 +157,23 @@ Q81). Sorting, filters, groups and the requests go on working on `field`, the co
 of the filter and the headers of the groups come from the service without rows, and take the text of the first loaded
 row with that code. Without one they read the text of `valueKey`, which stays for this: the name of a built-in status,
 else the code. The `changes` of the two activity feeds (`issue-detail`, `project-summary`) have `fromTextField`
-`fromLabel` and `toTextField` `toLabel`, empty but for a change of status: the other fields go on with `valueKey`.
+`fromLabel` and `toTextField` `toLabel`, empty but for a change of status or of the archive: the other fields go on with
+`valueKey`.
+
+An archived issue (ADR-39) is named with a word wherever another screen shows it. The subtasks (or child work items) and
+the linked work items of `issue-detail` have a column `archived` (badge, `valueKey` `values.issue_archived`), shown only
+when one of their rows needs it (`visibleIf` with `exists`); the breadcrumb of an archived parent, the label of the field
+`parentKey` and the items of the recent activity of `project-summary` say it too. The two activity feeds take the name of
+the field `archived` of the history from `values.issue_field.archived`, and its values from the back end. The confirmation
+of a delete names the archived children that go with the issue (`archivedKeys` of `issues/children`).
+
+On the page of the issue, «Archive» in the «…» menu (`data.issue._perm.archive`) asks once, with one sentence for each thing
+that applies (not done; its subtasks, or the child work items that stay; the sprint it leaves, from `plan` and `workflow`),
+then calls `issues/archive` with the `version` of the page. The page of an archived issue (`data.issue.archived`) starts with
+the notice `issue-archived`, an `alert` with who archived it (`archivedBy`) and the day (`archivedAt`, `fmtDate`) beside
+«Restore» (`data.issue._perm.restore`, `issues/restore`), the one command there with its word. A subtask of an archived
+parent (`data.issue.parent.archived`) is told to restore the parent first. The other commands follow `_perm` of the issue
+and of the rows, so the two calls refresh links, attachments and work logs too; «Add watcher…» reads `_perm.watchers`.
 
 ## Templates and fields by type
 

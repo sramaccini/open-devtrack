@@ -22,7 +22,7 @@
       }
     },
     {
-      "label": "{{ has(data.issue) && data.issue.parent != null ? data.issue.parent.key : '' }}",
+      "label": "{{ has(data.issue) && data.issue.parent != null ? (data.issue.parent.archived ? t('issues.named_archived', '{name} (Archived)', {'name': data.issue.parent.key}) : data.issue.parent.key) : '' }}",
       "visibleIf": "{{ has(data.issue) && data.issue.parent != null }}",
       "navigate": "issue-detail",
       "params": {
@@ -41,6 +41,12 @@
     },
     "remove": {
       "ref": "issues/remove"
+    },
+    "archive": {
+      "ref": "issues/archive"
+    },
+    "restore": {
+      "ref": "issues/restore"
     },
     "assignees": {
       "ref": "issues/assignees"
@@ -320,6 +326,103 @@
       "type": "grid",
       "columns": 12,
       "components": [
+        {
+          "id": "issue-archived",
+          "type": "box",
+          "span": 12,
+          "direction": "row",
+          "justify": "between",
+          "align": "center",
+          "gap": "small",
+          "visibleIf": "{{ has(data.issue) && data.issue.archived }}",
+          "components": [
+            {
+              "id": "issue-archived-text",
+              "type": "alert",
+              "kind": "info",
+              "text": "{{ has(data.issue) && data.issue.archived ? t('issues.archived_by', 'Archived by {who} on {when}.', dyn({'who': data.issue.archivedBy, 'when': dyn(fmtDate(data.issue.archivedAt))})) + ' ' + (data.issue.type == 'subtask' && data.issue.parent != null && data.issue.parent.archived ? t('issues.restore_parent_first', 'Restore {key} first: this subtask was archived with it, or is under it.', {'key': data.issue.parent.key}) : t('issues.archived_read_only', 'It is read-only until it is restored.')) : '' }}"
+            },
+            {
+              "id": "btn-restore",
+              "type": "button",
+              "label": "{{ t('issues.restore', 'Restore') }}",
+              "icon": "reload",
+              "visibleIf": "{{ has(data.issue) && data.issue._perm.restore }}",
+              "onClick": [
+                {
+                  "call": "restore",
+                  "args": {
+                    "version": "{{ data.issue.version }}"
+                  },
+                  "onError": [
+                    {
+                      "if": "{{error.status == 412}}",
+                      "then": [
+                        {
+                          "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                        },
+                        {
+                          "refresh": "issue"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "if": "{{error.status == 409}}",
+                          "then": [
+                            {
+                              "toast": "{{ t('issues.restore_refused', 'The issue is no longer archived, or its parent is: the page now shows the latest state') }}"
+                            },
+                            {
+                              "refresh": "issue"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "refresh": "issue"
+                },
+                {
+                  "refresh": "activity"
+                },
+                {
+                  "refresh": "children"
+                },
+                {
+                  "refresh": "plan"
+                },
+                {
+                  "refresh": "transitions"
+                },
+                {
+                  "refresh": "workflow"
+                },
+                {
+                  "refresh": "watchers"
+                },
+                {
+                  "refresh": "links"
+                },
+                {
+                  "refresh": "attachments"
+                },
+                {
+                  "refresh": "worklogs"
+                },
+                {
+                  "toast": "{{ t('issues.restored_toast', '{key} restored', {'key': data.issue.key}) }}"
+                }
+              ]
+            }
+          ]
+        },
         {
           "id": "issue-content",
           "type": "section",
@@ -718,6 +821,16 @@
                         "done": "success"
                       },
                       "valueKey": "values.status"
+                    },
+                    {
+                      "field": "archived",
+                      "label": "{{ t('issues.archived_column', 'Archived') }}",
+                      "format": "badge",
+                      "badges": {
+                        "true": "neutral"
+                      },
+                      "valueKey": "values.issue_archived",
+                      "visibleIf": "{{ has(data.children) && data.children.items.exists(c, c.archived) }}"
                     }
                   ]
                 },
@@ -821,6 +934,16 @@
                         "done": "success"
                       },
                       "valueKey": "values.status"
+                    },
+                    {
+                      "field": "archived",
+                      "label": "{{ t('issues.archived_column', 'Archived') }}",
+                      "format": "badge",
+                      "badges": {
+                        "true": "neutral"
+                      },
+                      "valueKey": "values.issue_archived",
+                      "visibleIf": "{{ has(data.links) && data.links.exists(l, l.archived) }}"
                     }
                   ],
                   "rowActionsInline": 0,
@@ -1513,7 +1636,7 @@
                                     "type": "button",
                                     "label": "{{ t('issues.add_watcher_more', 'Add watcher…') }}",
                                     "icon": "user-add",
-                                    "visibleIf": "{{data.issue._perm.edit}}",
+                                    "visibleIf": "{{data.issue._perm.watchers}}",
                                     "onClick": [
                                       {
                                         "dialog": {
@@ -2152,6 +2275,86 @@
                           ]
                         },
                         {
+                          "id": "item-archive",
+                          "label": "{{ t('issues.archive', 'Archive') }}",
+                          "visibleIf": "{{ has(data.issue) && data.issue._perm.archive }}",
+                          "onClick": [
+                            {
+                              "confirm": "{{ t('issues.archive_confirm', 'Archive {key}?', {'key': data.issue.key}) + (has(data.workflow) && data.workflow.category != 'done' ? ' ' + t('issues.archive_not_done', 'It is not done.') : '') + (has(data.children) && data.children.total > 0 ? ' ' + (data.issue.type == 'epic' ? t('issues.archive_children', 'Its child work items stay active.') : t('issues.archive_subtasks', 'Its subtasks {keys} are archived with it.', {'keys': data.children.keys})) : '') + (has(data.plan) && data.plan.sprint != null && (data.plan.sprintState == 'planned' || has(data.workflow) && data.workflow.category != 'done') ? ' ' + t('issues.archive_sprint', 'It leaves the sprint {sprint}.', {'sprint': data.plan.sprint}) : '') + ' ' + t('issues.archive_read_only', 'It becomes read-only until it is restored.') }}"
+                            },
+                            {
+                              "call": "archive",
+                              "args": {
+                                "version": "{{ data.issue.version }}"
+                              },
+                              "onError": [
+                                {
+                                  "if": "{{error.status == 412}}",
+                                  "then": [
+                                    {
+                                      "toast": "{{ t('issues.changed_meanwhile', 'Someone else changed the issue in the meantime: the page now shows the latest values. Check and save again') }}"
+                                    },
+                                    {
+                                      "refresh": "issue"
+                                    }
+                                  ],
+                                  "else": [
+                                    {
+                                      "if": "{{error.status == 409}}",
+                                      "then": [
+                                        {
+                                          "toast": "{{ t('issues.already_archived', 'The issue is already archived') }}"
+                                        },
+                                        {
+                                          "refresh": "issue"
+                                        }
+                                      ],
+                                      "else": [
+                                        {
+                                          "toast": "{{ t('common.saving_failed', 'Saving failed') }}"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "refresh": "issue"
+                            },
+                            {
+                              "refresh": "activity"
+                            },
+                            {
+                              "refresh": "children"
+                            },
+                            {
+                              "refresh": "plan"
+                            },
+                            {
+                              "refresh": "transitions"
+                            },
+                            {
+                              "refresh": "workflow"
+                            },
+                            {
+                              "refresh": "watchers"
+                            },
+                            {
+                              "refresh": "links"
+                            },
+                            {
+                              "refresh": "attachments"
+                            },
+                            {
+                              "refresh": "worklogs"
+                            },
+                            {
+                              "toast": "{{ t('issues.archived_toast', '{key} archived', {'key': data.issue.key}) }}"
+                            }
+                          ]
+                        },
+                        {
                           "divider": true
                         },
                         {
@@ -2161,7 +2364,7 @@
                           "visibleIf": "{{data.issue._perm.delete}}",
                           "onClick": [
                             {
-                              "confirm": "{{ has(data.children) && data.children.total > 0 && data.issue.type != 'epic' ? t('issues.delete_confirm_subtasks', 'Delete {key} and its subtasks {keys}? It cannot be undone.', {'key': data.issue.key, 'keys': data.children.keys}) : has(data.children) && data.children.total > 0 ? t('issues.delete_confirm_epic', 'Delete {key}? Its child work items {keys} stay, without an epic. It cannot be undone.', {'key': data.issue.key, 'keys': data.children.keys}) : t('issues.delete_confirm', 'Delete {key}? It cannot be undone.', {'key': data.issue.key}) }}"
+                              "confirm": "{{ (has(data.children) && data.children.total > 0 && data.issue.type != 'epic' ? t('issues.delete_confirm_subtasks', 'Delete {key} and its subtasks {keys}? It cannot be undone.', {'key': data.issue.key, 'keys': data.children.keys}) : has(data.children) && data.children.total > 0 ? t('issues.delete_confirm_epic', 'Delete {key}? Its child work items {keys} stay, without an epic. It cannot be undone.', {'key': data.issue.key, 'keys': data.children.keys}) : t('issues.delete_confirm', 'Delete {key}? It cannot be undone.', {'key': data.issue.key})) + (has(data.children) && data.children.archivedKeys != '' ? ' ' + (data.issue.type == 'epic' ? t('issues.delete_confirm_archived_epic', 'Its archived child work items {keys} stay, without an epic.', {'keys': data.children.archivedKeys}) : t('issues.delete_confirm_archived_subtasks', 'Its archived subtasks {keys} are deleted with it.', {'keys': data.children.archivedKeys})) : '') }}"
                             },
                             {
                               "call": "remove",
@@ -2226,7 +2429,7 @@
                     {
                       "name": "parentKey",
                       "type": "lookup",
-                      "label": "{{ t('issues.parent', 'Parent') }}",
+                      "label": "{{ has(data.issue) && data.issue.parent != null && data.issue.parent.archived ? t('issues.parent_archived', 'Parent (archived)') : t('issues.parent', 'Parent') }}",
                       "emptyText": "{{ t('common.none', 'None') }}",
                       "tooltip": "{{ t('issues.parent_help', 'An epic for a story, task or bug; a story, task or bug for a subtask; in the same project') }}",
                       "readOnlyIf": "{{!form._perm.edit}}",
