@@ -10,6 +10,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 
 ### Changed
 
+- **The sample projects** of the local stack and of the demo have statuses of their own, with names, transitions and board
+  columns ([stack/README.md](stack/README.md)). Those already there do not change.
 - **The suggestions of the search** show a status that your projects call differently once, with all its names, and go on
   inside quotes after a space ([docs/guide/search.md](docs/guide/search.md)).
 

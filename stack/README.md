@@ -54,9 +54,12 @@ day of the seed. They are written in `samples.sh`, which the public demo also us
 ([deploy/demo](../deploy/demo/README.md)):
 
 - **WEB, Website relaunch** (anna.bianchi developer): an epic, stories, bugs and tasks with priorities, labels,
-  assignees, reviewers and due dates, some overdue; issues in progress and done, a link, comments with a mention;
-  Sprint 1 started four days ago with five issues and their points, Sprint 2 planned.
-- **MOB, Mobile app** (anna.bianchi admin): three issues.
+  assignees, reviewers and due dates, some overdue; a link, comments with a mention; Sprint 1 started four days ago
+  with five issues and their points, Sprint 2 planned. Its workflow has three statuses of its own, «On hold»,
+  «In review» and «Ready to publish», with named transitions between them, an issue in each, and the columns of the
+  Sprint board for them.
+- **MOB, Mobile app** (anna.bianchi admin): three issues; «In progress» is called «In development» there, and
+  «In testing» comes after it.
 
 So the dashboard, the lists, the board, the backlog, the burndown, the search and the notifications of `anna.bianchi`
 have something to show from the first login.

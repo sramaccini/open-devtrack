@@ -50,6 +50,24 @@ go() {
   api mario.rossi POST "/api/issues/$1/transitions" "{\"transition\":\"$2\",\"version\":$version}" > /dev/null
 }
 
+# A status of the workflow of a project: code, name, category, position; and a transition: code, name, from, to
+status() {
+  api mario.rossi POST "/api/projects/$1/workflow/statuses" \
+    "{\"code\":\"$2\",\"name\":\"$3\",\"category\":\"$4\",\"position\":$5}" > /dev/null
+}
+
+transition() {
+  api mario.rossi POST "/api/projects/$1/workflow/transitions" \
+    "{\"code\":\"$2\",\"name\":\"$3\",\"from\":\"$4\",\"to\":\"$5\"}" > /dev/null
+}
+
+# Another name for a status the project starts with: project, code, name
+rename() {
+  local version
+  version="$(api mario.rossi GET "/api/projects/$1/workflow/statuses" | num version)"
+  api mario.rossi PUT "/api/projects/$1/workflow/statuses/$2" "{\"name\":\"$3\",\"version\":$version}" > /dev/null
+}
+
 seed() {
   login mario.rossi
   if api mario.rossi GET /api/projects/WEB > /dev/null 2>&1; then
@@ -59,6 +77,16 @@ seed() {
   log "sample projects (WEB, MOB) as mario.rossi"
   api mario.rossi POST /api/projects '{"key":"WEB","name":"Website relaunch"}' > /dev/null
   api mario.rossi POST /api/projects/WEB/members '{"username":"anna.bianchi","role":"developer"}' > /dev/null
+  # Its own steps between «In progress» and «Done», and one for what waits
+  status WEB on_hold "On hold" todo 2
+  status WEB in_review "In review" in_progress 4
+  status WEB ready "Ready to publish" in_progress 5
+  transition WEB hold "Put on hold" in_progress on_hold
+  transition WEB resume "Resume" on_hold in_progress
+  transition WEB review "Ask for review" in_progress in_review
+  transition WEB changes "Ask for changes" in_review in_progress
+  transition WEB approve "Approve" in_review ready
+  transition WEB publish "Publish" ready done
   issue WEB epic high mario.rossi "" 30 "" "New website" "The relaunch of the public website, in two sprints."
   issue WEB story high anna.bianchi mario.rossi 5 "frontend" "Home page with the new brand" \
     "The hero, the three features and the call to action, from the mock-ups."
@@ -74,7 +102,11 @@ seed() {
   issue WEB task low mario.rossi "" "" "ops" "Analytics without cookies" "A tool that needs no consent banner."
   issue WEB task medium anna.bianchi "" -5 "content" "Copy of the about page" "Reviewed by marketing."
 
-  go WEB-2 start; go WEB-4 start; go WEB-5 start; go WEB-10 start; go WEB-10 finish
+  go WEB-2 start
+  go WEB-4 start; go WEB-4 review
+  go WEB-5 start; go WEB-5 review; go WEB-5 approve
+  go WEB-9 start; go WEB-9 hold
+  go WEB-10 start; go WEB-10 review; go WEB-10 approve; go WEB-10 publish
   api mario.rossi POST /api/issues/WEB-4/links '{"relation":"blocks","issue":"WEB-2"}' > /dev/null
   api mario.rossi POST /api/issues/WEB-4/comments \
     '{"body":"@anna.bianchi it happens only with the reduced motion setting on."}' > /dev/null
@@ -90,14 +122,20 @@ seed() {
   done
   api mario.rossi POST "/api/sprints/$sprint/start" '{}' > /dev/null
   api mario.rossi POST /api/projects/WEB/boards '{"name":"Sprint board","kind":"scrum","lane":"priority",
-    "columns":"To do: todo\nDoing: in_progress | 3\nDone: done"}' > /dev/null
+    "columns":"To do: todo, on_hold\nDoing: in_progress | 3\nReview: in_review\nReady: ready\nDone: done"}' > /dev/null
   api mario.rossi POST /api/projects/WEB/sprints "{\"name\":\"Sprint 2\",\"goal\":\"Content and SEO\",
     \"startsOn\":\"$(day 11)\",\"endsOn\":\"$(day 25)\"}" > /dev/null
 
   api mario.rossi POST /api/projects '{"key":"MOB","name":"Mobile app"}' > /dev/null
   api mario.rossi POST /api/projects/MOB/members '{"username":"anna.bianchi","role":"admin"}' > /dev/null
+  rename MOB in_progress "In development"
+  status MOB testing "In testing" in_progress 3
+  transition MOB test "Send to testing" in_progress testing
+  transition MOB pass "Tests passed" testing done
+  transition MOB fail "Tests failed" testing in_progress
   issue MOB story high anna.bianchi "" 12 "android" "Sign in with the company account" "Through the browser of the phone."
   issue MOB bug high mario.rossi anna.bianchi 2 "ios" "Crash when the photo is too large" "Above 20 MB."
   issue MOB task medium "" "" "" "release" "Store screenshots" "Phone and tablet, light and dark."
-  go MOB-2 start
+  go MOB-1 start
+  go MOB-2 start; go MOB-2 test
 }

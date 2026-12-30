@@ -47,6 +47,7 @@ Maven must reach the authz-library packages: see [backend/README.md](../backend/
 | A mention mailed at once through the outbox (ADR-18), from F4 | the mail of the new issue in Mailpit |
 | Tenant switch kept for the next login (ADR-08) | ACME → GLOBEX, then GLOBEX after a new login |
 | The sessions of a user (A7), from F5 | `GET /bff/sessions` lists the current one; Sign out of the user in the admin API of Keycloak ends the session of the BFF (back-channel logout) |
+| The sample projects of `stack/samples.sh` (`run.sh samples`), from F5 | added by the API as the local stack and the demo do, with their named statuses read back |
 | axe-core on 12 main screens, signed in as `mario.rossi` (ADR-23, `e2e/a11y`), from F5 | no serious or critical violation outside `e2e/a11y/allowlist.json`, empty since Quadrava 0.14.0 (Q19), and no violation of the Content-Security-Policy reported by the browser |
 | Unsaved text on the issue page and changes of someone else (`e2e/a11y/drafts.mjs`, two users), from F5 | all the scenarios in English, those with a notice or a message also in Italian, axe-core with the editors and the notice open |
 | The side panel of the issue page (`e2e/a11y/drafts.mjs`, group `panel`), from F5 | in view and scrolling by itself on a desktop and a short window, from the keyboard, at 200%, after a reload; as the rest of the page on a phone and on paper; English and Italian |
