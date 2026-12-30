@@ -27,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction that writes, and before the first change: a refusal is an answer, not an exception, and what was changed
  * before it would be committed. Every request takes its rows in one order (epics, then stories, tasks and bugs, then
  * subtasks; then by id), so two of them never end each waiting for a row of the other: take all the issues of a request
- * in one call, or a parent with what is under it with {@link #withChildren}.
+ * in one call, or a parent with what is under it with {@link #withChildren}. Who puts an issue in a status holds the
+ * workflows before ({@link com.logicwarez.opendevtrack.workflow.Workflows#hold}).
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -121,5 +122,13 @@ public class ArchivedIssues {
         }
         entities.refresh(issue);
         return true;
+    }
+
+    /**
+     * The same for an issue that the request found in the project: false also when it has left it in the meantime. What
+     * the user may do was asked for that project.
+     */
+    boolean reread(IssueEntity issue, UUID projectId) {
+        return reread(issue) && issue.projectId().equals(projectId);
     }
 }

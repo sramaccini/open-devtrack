@@ -83,10 +83,12 @@ public class IssueAutomation {
     }
 
     /**
-     * Locks the issue for the actions of a rule, in the transaction of the caller and before the first of them; false
-     * when it is archived, and no action is done (ADR-39).
+     * Locks the issue of a rule of the project for its actions, in the transaction of the caller and before the first of
+     * them; false when it is archived, and no action is done (ADR-39).
      */
-    public boolean active(UUID issueId) {
+    public boolean active(UUID projectId, UUID issueId) {
+        // An action may be a transition.
+        workflows.hold(projectId);
         return archived.among(ArchivedIssues.Lock.CHANGE, List.of(issueId)).isEmpty();
     }
 

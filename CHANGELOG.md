@@ -38,6 +38,12 @@ The entries are written by hand at each release from the commits ([docs/release.
   points were missing from the velocity, and it went back to the backlog or to the next sprint.
 - **Security levels**: a parent, or an issue or epic of the epics panel, that the user does not see for its security level
   is refused with the same answer as a key that does not exist.
+- **Changes at the same moment**: an issue created, cloned or given a parent while somebody else changes that parent, or
+  the issue being cloned, takes it as the other change leaves it: a subtask always has the security level of its parent,
+  and a parent is always of the same project. A link or a vote for an issue that is moving to another project, or being
+  deleted, asks to load the page again.
+- **Removing a status, or giving a type another workflow**, moves every issue out of the statuses that go, also one that
+  enters them at the same moment: such an issue could stay in a status that its workflow no longer had.
 
 ### Upgrading
 

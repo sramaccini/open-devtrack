@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -22,6 +23,7 @@ import com.logicwarez.opendevtrack.TestInfrastructure;
 import com.logicwarez.opendevtrack.issue.IssueEvents.FieldChange;
 import com.logicwarez.opendevtrack.issue.IssueEvents.IssueChanged;
 import jakarta.servlet.Filter;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +44,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -115,7 +119,8 @@ class ArchivedSettingsApiTest {
         jdbc.execute("TRUNCATE odt_project.project, odt_access.project_member, odt_access.team, odt_issue.issue, "
                 + "odt_audit.issue_change, odt_search.issue_doc, odt_workflow.workflow, odt_workflow.workflow_scheme, "
                 + "odt_agile.board, odt_agile.board_column, odt_integration.webhook, odt_integration.delivery, "
-                + "odt_notification.message, odt_automation.rule, odt_automation.run, odt_access.security_level CASCADE");
+                + "odt_notification.message, odt_automation.rule, odt_automation.run, odt_access.security_level, "
+                + "odt_collaboration.comment, odt_collaboration.worklog, odt_collaboration.attachment CASCADE");
         send(as(post("/api/projects"), mario).content("{\"key\":\"ODT\",\"name\":\"OpenDevTrack\"}"), 201);
         send(as(post("/api/projects/ODT/members"), mario)
                 .content("{\"username\":\"rosa\",\"role\":\"developer\"}"), 200);
@@ -233,8 +238,12 @@ class ArchivedSettingsApiTest {
         return pool.submit(() -> mvc.perform(request).andReturn().getResponse().getStatus());
     }
 
-    /** Waits until {@code count} sessions wait for a lock; fails after 10 seconds. */
     private void awaitWaiting(int count) {
+        awaitWaiting(count, () -> false);
+    }
+
+    /** Waits until {@code count} sessions wait for a lock, or {@code done}; fails after 10 seconds. */
+    private void awaitWaiting(int count, BooleanSupplier done) {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         Integer waiting = 0;
         while (System.nanoTime() < end) {
@@ -242,7 +251,7 @@ class ArchivedSettingsApiTest {
             jdbc.execute("SELECT pg_stat_clear_snapshot()");
             waiting = jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity "
                     + "WHERE datname = current_database() AND wait_event_type = 'Lock'", Integer.class);
-            if (waiting != null && waiting >= count) {
+            if (done.getAsBoolean() || waiting != null && waiting >= count) {
                 return;
             }
             try {
@@ -539,6 +548,224 @@ class ArchivedSettingsApiTest {
                 deletion())).containsExactly(200, 204);
 
         assertThat(issues()).isZero();
+    }
+
+    /**
+     * Sends the change of the settings while the test holds the row of {@code held}, then {@code second} once the
+     * change waits, and lets them go when the second waits too or has answered without waiting.
+     */
+    private List<Integer> whileChanging(MockHttpServletRequestBuilder change, String held,
+                                        MockHttpServletRequestBuilder second) throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        UUID row = id(held);
+        return overlapping(() -> jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE id = ? FOR NO KEY UPDATE",
+                UUID.class, row), change, second);
+    }
+
+    private List<Integer> overlapping(Runnable hold, MockHttpServletRequestBuilder first,
+                                      MockHttpServletRequestBuilder second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> sent = transactions.execute(status -> {
+                hold.run();
+                Future<Integer> one = sent(pool, first);
+                awaitWaiting(1);
+                Future<Integer> two = sent(pool, second);
+                awaitWaiting(2, two::isDone);
+                return List.of(one, two);
+            });
+            return List.of(sent.get(0).get(30, TimeUnit.SECONDS), sent.get(1).get(30, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+            TestInfrastructure.awaitListeners(jdbc);
+        }
+    }
+
+    private String created(String body) throws Exception {
+        return JsonPath.read(mvc.perform(as(post("/api/projects/ODT/issues"), mario).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.key");
+    }
+
+    private MockHttpServletRequestBuilder start(String key) throws Exception {
+        return as(post("/api/issues/" + key + "/transitions"), mario)
+                .content("{\"transition\":\"start\",\"version\":" + version(key) + "}");
+    }
+
+    /** The issues in a status that the workflow of their type does not have. */
+    private List<String> lost() {
+        return jdbc.queryForList("SELECT i.summary || ' ' || i.type || ' ' || i.status FROM odt_issue.issue i "
+                + "WHERE NOT EXISTS (SELECT 1 FROM odt_workflow.status s WHERE s.code = i.status AND s.workflow_id = "
+                + "coalesce((SELECT m.workflow_id FROM odt_workflow.workflow_scheme m WHERE m.project_id = i.project_id "
+                + "AND upper(m.issue_type) = i.type), (SELECT w.id FROM odt_workflow.workflow w "
+                + "WHERE w.project_id = i.project_id AND w.is_default)))", String.class);
+    }
+
+    @Test
+    void noIssueEntersAStatusWhileItIsRemoved() throws Exception {
+        String key = created("{\"summary\":\"Other\"}");
+
+        assertThat(whileChanging(removal(), "ODT-2", start(key))).containsExactly(200, 400);
+
+        assertThat(lost()).isEmpty();
+        assertThat(statusOf(key)).isEqualTo("todo");
+    }
+
+    @Test
+    void noCardIsDroppedInAStatusWhileItIsRemoved() throws Exception {
+        String key = created("{\"summary\":\"Other\"}");
+        // The only status of the column is the one removed.
+        MockHttpServletRequestBuilder removal = removal();
+        send(as(post("/api/projects/ODT/boards"), mario)
+                .content("{\"name\":\"Own\",\"columns\":\"Open: todo\\nDoing: in_progress\\nDone: done, fixing\"}"), 201);
+        String board = JsonPath.read(read("/api/projects/ODT/boards"), "$[?(@.name == 'Own')].id").toString()
+                .replaceAll("[\\[\\]\"]", "");
+        assertThat(whileChanging(removal, "ODT-2", as(post("/api/boards/" + board + "/cards/" + key + "/move"), mario)
+                .content("{\"column\":\"1\"}"))).containsExactly(200, 409);
+
+        assertThat(lost()).isEmpty();
+        assertThat(statusOf(key)).isEqualTo("todo");
+    }
+
+    /** The transition has its answer and waits only to be committed: the change finds the issue where it is now. */
+    @Test
+    void anIssueThatHasJustEnteredAStatusLeavesItWithTheOthers() throws Exception {
+        String key = created("{\"summary\":\"Other\"}");
+        MockHttpServletRequestBuilder removal = removal();
+        MockHttpServletRequestBuilder start = start(key);
+        TestInfrastructure.awaitListeners(jdbc);
+
+        // Every event is written in the transaction of its change: no request gets to its commit.
+        assertThat(overlapping(() -> jdbc.execute("LOCK TABLE odt.event_publication IN SHARE MODE"), start, removal))
+                .containsExactly(200, 200);
+
+        assertThat(lost()).isEmpty();
+        assertThat(statusOf(key)).isEqualTo("fixing");
+    }
+
+    /** The first status goes, where the new issues start: those made meanwhile start in the one that takes its place. */
+    @Test
+    void noNewIssueStartsInAStatusWhileItIsRemoved() throws Exception {
+        String held = created("{\"summary\":\"Held\"}");
+        send(as(post("/api/projects"), mario).content("{\"key\":\"WEB\",\"name\":\"Web\"}"), 201);
+        send(as(post("/api/projects/WEB/issues"), mario).content("{\"summary\":\"From there\"}"), 201);
+        UUID there = jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE summary = 'From there'", UUID.class);
+        List<MockHttpServletRequestBuilder> ways = List.of(
+                as(post("/api/projects/ODT/issues"), mario).content("{\"summary\":\"New\"}"),
+                as(post("/api/issues/" + held + "/clone"), mario).content("{\"summary\":\"Copy\"}"),
+                as(post("/api/issues/WEB-1/move"), mario).content("{\"project\":\"ODT\",\"version\":"
+                        + version("WEB-1") + "}"));
+        List<String> codes = List.of("todo", "first", "second", "third");
+        for (int way = 0; way < ways.size(); way++) {
+            send(as(post(WORKFLOW + "/statuses"), mario).content("{\"code\":\"" + codes.get(way + 1)
+                    + "\",\"category\":\"todo\",\"position\":2,\"version\":" + defaultVersion() + "}"), 201);
+            MockHttpServletRequestBuilder removal = as(post(WORKFLOW + "/statuses/" + codes.get(way) + "/remove"), mario)
+                    .content("{\"moveTo\":\"" + codes.get(way + 1) + "\",\"version\":" + defaultVersion() + "}");
+
+            assertThat(whileChanging(removal, held, ways.get(way))).as("way " + way)
+                    .containsExactly(200, way == 2 ? 200 : 201);
+
+            assertThat(lost()).as("way " + way).isEmpty();
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM odt_issue.issue WHERE id = ?", String.class, there))
+                .isEqualTo("third");
+    }
+
+    /** A type goes to a workflow without in_progress: a transition, and an issue that becomes of that type. */
+    @Test
+    void noIssueStaysInAStatusThatTheNewWorkflowOfItsTypeLacks() throws Exception {
+        String story = created("{\"type\":\"story\",\"summary\":\"Other\"}");
+        assertThat(whileChanging(remap(), "ODT-2", start(story))).containsExactly(200, 400);
+        assertThat(lost()).isEmpty();
+
+        // And back to the default workflow, which has no fixing.
+        String task = created("{\"type\":\"story\",\"summary\":\"Changes type\"}");
+        String workflow = WORKFLOWS + "/" + JsonPath.read(read(WORKFLOWS), "$[1].id");
+        send(as(post(workflow + "/transitions"), mario).content("{\"code\":\"fix\",\"to\":\"fixing\"}"), 201);
+        assertThat(whileChanging(as(put(workflow), mario)
+                        .content("{\"types\":[\"story\"],\"version\":" + versionOf(workflow) + "}"), "ODT-2",
+                as(post("/api/issues/" + task + "/transitions"), mario)
+                        .content("{\"transition\":\"fix\",\"version\":" + version(task) + "}")))
+                .containsExactly(200, 200);
+        assertThat(lost()).isEmpty();
+
+        // A task in progress becomes a bug while the bugs go where there is no such status.
+        String other = created("{\"type\":\"task\",\"summary\":\"Becomes a bug\"}");
+        send(start(other), 200);
+        String bug = created("{\"type\":\"bug\",\"summary\":\"Held\"}");
+        send(start(bug), 200);
+        assertThat(whileChanging(as(put(workflow), mario)
+                        .content("{\"types\":[\"story\",\"bug\"],\"version\":" + versionOf(workflow) + "}"), bug,
+                as(patch("/api/issues/" + other), mario)
+                        .content("{\"type\":\"bug\",\"version\":" + version(other) + "}")))
+                .containsExactly(200, 200);
+        assertThat(lost()).isEmpty();
+        assertThat(statusOf(other)).isEqualTo("fixing");
+    }
+
+    /** The rule runs after the comment, in a transaction of its own. */
+    @Test
+    void noRulePutsAnIssueInAStatusWhileItIsRemoved() throws Exception {
+        String key = created("{\"summary\":\"Other\"}");
+        send(as(post("/api/projects/ODT/rules"), mario)
+                .content("{\"name\":\"Begin\",\"trigger\":\"comment.posted\",\"actions\":\"transition in_progress\"}"), 201);
+        MockHttpServletRequestBuilder removal = removal();
+        TestInfrastructure.awaitListeners(jdbc);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> removed = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM odt_issue.issue WHERE id = ? FOR NO KEY UPDATE", UUID.class,
+                        id("ODT-2"));
+                Future<Integer> change = sent(pool, removal);
+                awaitWaiting(1);
+                sent(pool, as(post("/api/issues/" + key + "/comments"), mario).content("{\"body\":\"Go\"}"));
+                awaitWaiting(2, () -> !outcomes(key).isEmpty());
+                return change;
+            });
+            assertThat(removed.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            pool.shutdownNow();
+            TestInfrastructure.awaitListeners(jdbc);
+        }
+        assertThat(outcomes(key)).containsExactly("failed");
+        assertThat(lost()).isEmpty();
+        assertThat(statusOf(key)).isEqualTo("todo");
+    }
+
+    /**
+     * What rosa wrote on ODT-1 is changed by somebody else, who takes the issue and then the row of the comment, of the
+     * work log or of the file, while her removal waits for another issue: the removal has not yet touched that row.
+     */
+    @Test
+    void aUserRemovedAndAWriteOnWhatTheyWroteBothEnd() throws Exception {
+        SessionAuthentication rosa = session("rosa", "odt.project.browse");
+        // First of the rows that the removal takes: epics come before the others.
+        String epic = created("{\"type\":\"epic\",\"summary\":\"Hers\",\"assignee\":\"rosa\"}");
+        send(as(patch("/api/issues/ODT-1"), mario)
+                .content("{\"assignee\":\"rosa\",\"version\":" + version("ODT-1") + "}"), 200);
+        send(as(post("/api/issues/ODT-1/comments"), rosa).content("{\"body\":\"Mine\"}"), 201);
+        send(as(post("/api/issues/ODT-1/worklogs"), rosa).content("{\"timeSpent\":\"1h\"}"), 201);
+        mvc.perform(multipart("/api/issues/ODT-1/attachments")
+                .file(new MockMultipartFile("file", "notes.txt", "text/plain", "line\n".getBytes(StandardCharsets.UTF_8)))
+                .with(authentication(rosa)).with(csrf()).header("Origin", ORIGIN)).andExpect(status().isCreated());
+
+        for (String table : List.of("comment", "worklog", "attachment")) {
+            UUID row = jdbc.queryForObject("SELECT id FROM odt_collaboration." + table, UUID.class);
+            jdbc.execute("INSERT INTO authz.user_role (user_id, role_id, tenant_id) SELECT u.id, r.id, 'ALPHA' "
+                    + "FROM authz.app_user u JOIN authz.app_role r ON r.role_code = 'ODT_MEMBER' "
+                    + "WHERE u.username = 'rosa' ON CONFLICT DO NOTHING");
+
+            assertThat(whileChanging(as(post("/api/admin/users/rosa/remove"), mario).content("{\"confirm\":\"rosa\"}"),
+                    epic, as(delete("/api/issues/ODT-1/" + table + "s/" + row), mario))).as(table)
+                    .containsExactly(200, 204);
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_collaboration." + table, Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM odt_issue.issue WHERE assignee = 'rosa'",
+                    Integer.class)).isZero();
+            // Hers again, for the next one.
+            jdbc.update("UPDATE odt_issue.issue SET assignee = 'rosa' WHERE number = 1 OR type = 'EPIC'");
+            jdbc.update("UPDATE odt_collaboration.worklog SET author = 'rosa'");
+            jdbc.update("UPDATE odt_collaboration.attachment SET uploaded_by = 'rosa'");
+        }
     }
 
     /** More than the 65,535 parameters of one statement: the issues of a status or of a team can be that many. */

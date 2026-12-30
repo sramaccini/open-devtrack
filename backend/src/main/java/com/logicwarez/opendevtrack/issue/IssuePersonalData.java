@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +18,12 @@ import org.springframework.stereotype.Component;
  * The user in the issues (ADR-24, O13): reporter, assignee, reviewer, who archived (ADR-39) and the custom fields of type
  * user become the pseudonym, with a new version so that a form opened before is refused; the links they made keep the
  * pseudonym; their watches and votes are deleted.
+ *
+ * <p>The first of the modules: a removal takes the rows of the issues before those of the comments, the work logs and
+ * the files, as every write on these does (ADR-39), so that the two never end each waiting for the other.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class IssuePersonalData implements PersonalData {
 
     private final JdbcTemplate jdbc;

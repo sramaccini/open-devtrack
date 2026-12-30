@@ -117,6 +117,8 @@ class IssueMover {
         if (!there.contains("odt.issue.create")) {
             return Problems.forbidden("Only a developer or an admin of the target project creates issues there");
         }
+        // It lands in a status of the target.
+        workflows.hold(target.id());
         // Its row and those of its subtasks, before these are read; an archived issue is not moved (ADR-39), and its
         // archived subtasks go with it.
         if (archived.withChildren(issue.id()).contains(issue.id())) {

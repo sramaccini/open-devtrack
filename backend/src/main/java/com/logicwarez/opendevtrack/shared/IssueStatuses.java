@@ -29,7 +29,8 @@ public interface IssueStatuses {
      * Makes the moves of one change of the settings: every issue of the project, of the type of a move and in its status,
      * goes to the other, as a change of the user of the request (one change of the status per issue, in the history);
      * returns how many moved. The issues of all the moves are taken before the first changes (ADR-39), so a change of
-     * several moves is one call.
+     * several moves is one call. The caller has the workflows of the project for itself, so that no issue enters one of
+     * the statuses meanwhile.
      */
     int move(UUID projectId, List<Move> moves);
 

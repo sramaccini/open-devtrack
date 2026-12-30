@@ -57,6 +57,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -220,10 +221,12 @@ class IssueController {
         if (!permissions.contains("odt.issue.create")) {
             return Problems.forbidden(NOT_A_CREATOR);
         }
-        // An archived parent takes no new child (ADR-39).
-        List<UUID> parent = editor.newParent(project.get(), null, request.parent()).stream().toList();
-        if (!archived.among(Lock.BESIDE, parent).isEmpty()) {
-            return Problems.conflict(PARENT_ARCHIVED);
+        workflows.hold(project.get().id());
+        Optional<IssueEntity> parent = editor.newParent(project.get(), null, request.parent());
+        archived.among(Lock.BESIDE, parent.stream().map(IssueEntity::id).toList());
+        Optional<ResponseEntity<?>> refused = refusedParent(project.get(), parent);
+        if (refused.isPresent()) {
+            return refused.get();
         }
         IssueEntity issue;
         try {
@@ -262,9 +265,21 @@ class IssueController {
             return Problems.forbidden(NOT_A_CREATOR);
         }
         IssueEntity original = found.get().issue();
+        workflows.hold(project.id());
+        // The original and its parent in one call, then both read again: the clone takes what they are now.
+        Optional<IssueEntity> above = Optional.ofNullable(original.parentId()).flatMap(issues::findById);
+        archived.among(Lock.BESIDE, Stream.concat(Stream.of(original), above.stream()).map(IssueEntity::id).toList());
+        if (!archived.reread(original, project.id())
+                || !Objects.equals(original.parentId(), above.map(IssueEntity::id).orElse(null))
+                || above.isPresent() && !archived.reread(above.get(), project.id())) {
+            return Problems.changedMeanwhile();
+        }
+        if (!finder.visible(project.id(), original)) {
+            return Problems.notFound(NOT_FOUND);
+        }
         // An archived parent takes no new child (ADR-39): an epic is left out, a subtask waits for its parent.
         Parent parent = editor.parentOf(project, original);
-        if (parent.id() != null && !archived.among(Lock.BESIDE, List.of(parent.id())).isEmpty()) {
+        if (above.filter(IssueEntity::archived).isPresent()) {
             if (original.type() == IssueType.SUBTASK) {
                 return Problems.conflict(PARENT_ARCHIVED);
             }
@@ -494,20 +509,40 @@ class IssueController {
     }
 
     /**
-     * Locks the issue for a change of its fields, with the new parent it asks for in the same call, and reads it again;
-     * or the answer that refuses the change (ADR-39).
+     * Locks the issue for a change of its fields, with the new parent it asks for in the same call, and reads both
+     * again; or the answer that refuses the change (ADR-39).
      */
     private Optional<ResponseEntity<?>> taken(Found found, String parentAsked) {
         IssueEntity issue = found.issue();
-        Optional<UUID> parent = editor.newParent(found.project(), issue, parentAsked);
-        Set<UUID> now = archived.among(Lock.CHANGE, parent.map(p -> List.of(issue.id(), p)).orElse(List.of(issue.id())));
+        // The type may change, and the status with it.
+        workflows.hold(found.project().id());
+        Optional<IssueEntity> parent = editor.newParent(found.project(), issue, parentAsked);
+        Set<UUID> now = archived.among(Lock.CHANGE,
+                Stream.concat(Stream.of(issue), parent.stream()).map(IssueEntity::id).toList());
         if (now.contains(issue.id())) {
             return Optional.of(ArchivedIssues.refusal());
         }
-        if (!now.isEmpty()) {
-            return Optional.of(Problems.conflict(PARENT_ARCHIVED));
+        if (!archived.reread(issue)) {
+            return Optional.of(Problems.notFound(NOT_FOUND));
         }
-        return archived.reread(issue) ? Optional.empty() : Optional.of(Problems.notFound(NOT_FOUND));
+        return refusedParent(found.project(), parent);
+    }
+
+    /**
+     * Reads again the new parent of an issue, its row locked, before anything is checked on it or taken from it; or the
+     * answer that refuses it: 412 when it has left the project or is gone, 409 when it is archived, since it takes no
+     * new child (ADR-39). One that the user does not see any more is refused with the others that are not there, by
+     * {@link IssueEditor#parent}.
+     */
+    private Optional<ResponseEntity<?>> refusedParent(ProjectRef project, Optional<IssueEntity> parent) {
+        if (parent.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!archived.reread(parent.get(), project.id())) {
+            return Optional.of(Problems.changedMeanwhile());
+        }
+        return parent.get().archived() && finder.visible(project.id(), parent.get())
+                ? Optional.of(Problems.conflict(PARENT_ARCHIVED)) : Optional.empty();
     }
 
     /**
@@ -806,6 +841,7 @@ class IssueController {
         if (!permissions.contains("odt.issue.browse")) {
             return Problems.forbidden(NOT_A_MEMBER);
         }
+        workflows.hold(project.id());
         // Read again once its row is locked: the decision and the version are those of now.
         boolean readOnly = !archived.among(Lock.CHANGE, List.of(issue.id())).isEmpty();
         if (!archived.reread(issue)) {

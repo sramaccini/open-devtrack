@@ -27,4 +27,9 @@ interface WorkflowRepository extends JpaRepository<WorkflowEntity, UUID> {
     @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended('workflow:' || CAST(:projectId AS text), 0)) AS text)",
             nativeQuery = true)
     String lock(UUID projectId);
+
+    /** The same lock, shared: those who hold it wait for a change of the workflows and not for each other. */
+    @Query(value = "SELECT CAST(pg_advisory_xact_lock_shared(hashtextextended('workflow:' || CAST(:projectId AS text), 0)) AS text)",
+            nativeQuery = true)
+    String lockShared(UUID projectId);
 }

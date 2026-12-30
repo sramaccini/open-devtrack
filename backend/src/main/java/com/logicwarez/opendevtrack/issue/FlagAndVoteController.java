@@ -155,12 +155,9 @@ class FlagAndVoteController {
         if (refused.isPresent()) {
             return refused.get();
         }
-        if (!archived.reread(issue)) {
-            return Problems.notFound(NOT_FOUND);
-        }
-        // Moved while this waited: what the user may do was asked for the project it left.
-        if (!issue.projectId().equals(found.get().project().id())) {
-            return Problems.changedMeanwhile();
+        Optional<ResponseEntity<?>> changed = changed(found.get());
+        if (changed.isPresent()) {
+            return changed.get();
         }
         if (issue.flagged() == flagged) {
             return ResponseEntity.noContent().build();
@@ -181,6 +178,10 @@ class FlagAndVoteController {
         if (readOnly.isPresent()) {
             return readOnly;
         }
+        Optional<ResponseEntity<?>> changed = changed(found);
+        if (changed.isPresent()) {
+            return changed;
+        }
         if (user.username().equals(issue.reporter())) {
             return Optional.of(Problems.conflict("The reporter does not vote for the issue"));
         }
@@ -188,6 +189,16 @@ class FlagAndVoteController {
             return Optional.of(Problems.conflict("The votes of a done issue do not change"));
         }
         return Optional.empty();
+    }
+
+    /** Reads the issue again, its row locked; or the answer when it is gone, or moved while the request waited. */
+    private Optional<ResponseEntity<?>> changed(Found found) {
+        if (!archived.reread(found.issue())) {
+            return Optional.of(Problems.notFound(NOT_FOUND));
+        }
+        // What the user may do was asked for the project it left.
+        return found.issue().projectId().equals(found.project().id()) ? Optional.empty()
+                : Optional.of(Problems.changedMeanwhile());
     }
 
     /** Whether the issue is in a status of the category done. */

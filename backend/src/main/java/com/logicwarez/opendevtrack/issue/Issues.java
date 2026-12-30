@@ -253,6 +253,7 @@ public class Issues {
         }
         ProjectRef project = found.get().project();
         IssueEntity issue = found.get().issue();
+        workflows.hold(project.id());
         // An archived issue does not move, not even within its column (ADR-39); then it is read again, locked.
         if (!archived.among(ArchivedIssues.Lock.CHANGE, List.of(issue.id())).isEmpty()) {
             return new Move(Move.Outcome.ARCHIVED, issue.status());

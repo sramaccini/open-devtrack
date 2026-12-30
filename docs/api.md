@@ -104,6 +104,10 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
 answers, raised only when the story points change, so an order or a sprint changed in between does not matter. A save
 over points that someone else changed answers **412**; without `version` the points are saved as they come.
 
+A write that waits for another one on the same issue decides on what that one leaves, and answers **412** also when the
+issue, the parent or epic it names or the issue it links to has left its project or was deleted meanwhile, with or
+without a `version` (**404** for some writes on an issue that is gone).
+
 `POST /api/issues/{issueKey}/archive` and `POST /api/issues/{issueKey}/restore`, with `{"version": 7}`, archive and
 restore an issue (ADR-39) and answer it; both need `odt.issue.archive` in its project (403 without it; in the default
 scheme the admins have it), and `_perm.archive` and `_perm.restore` of the issue say whether the user may do it now.
@@ -215,7 +219,7 @@ Errors are Problems (RFC 9457, `application/problem+json`) with an English `titl
 | 403 | The user may not do it, or the tenant of `X-Tenant` is not theirs |
 | 404 | Not found, or in a project of another tenant or one the user does not see |
 | 409 | It conflicts with the state of something else (a key already used) |
-| 412 | The `version` sent is not the current one |
+| 412 | The `version` sent is not the current one, or an issue has moved or gone while the request waited for it |
 | 429 | Too many requests (below) |
 
 A JSON body is first checked against the schema of its operation in `docs/openapi.json`: a field of the wrong type or

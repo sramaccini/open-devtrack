@@ -161,18 +161,20 @@ class IssueEditor {
                 .orElse(Parent.NONE);
     }
 
-    /** The issue of the project that a request names as parent; empty without a key or when there is none. */
-    Optional<UUID> askedParent(ProjectRef project, String asked) {
-        return asked == null ? Optional.empty()
-                : inProject(project, asked.strip().toUpperCase(Locale.ROOT)).map(IssueEntity::id);
+    /**
+     * The issue of the project that a request names as parent; empty without a key or when there is none. It is read
+     * without its lock: the caller takes its row, then reads it again before anything is checked on it.
+     */
+    Optional<IssueEntity> askedParent(ProjectRef project, String asked) {
+        return asked == null ? Optional.empty() : inProject(project, asked.strip().toUpperCase(Locale.ROOT));
     }
 
     /**
      * The same when it is a new tie (ADR-39): not the parent the issue has ({@code null} for a new one), which a form
      * sends again with every save, also when it is archived.
      */
-    Optional<UUID> newParent(ProjectRef project, IssueEntity issue, String asked) {
-        return askedParent(project, asked).filter(id -> issue == null || !id.equals(issue.parentId()));
+    Optional<IssueEntity> newParent(ProjectRef project, IssueEntity issue, String asked) {
+        return askedParent(project, asked).filter(p -> issue == null || !p.id().equals(issue.parentId()));
     }
 
     /**

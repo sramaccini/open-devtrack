@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -70,6 +71,17 @@ public class Workflows {
     public record Decision(Outcome outcome, Transition transition) {
 
         public enum Outcome { ALLOWED, UNKNOWN, NOT_FROM_HERE, NOT_PERMITTED, GUARD_FALSE }
+    }
+
+    /**
+     * Keeps the workflows of the project as they are until the end of the transaction, for a request that puts an issue
+     * in one of their statuses: a change that removes a status waits for it, then finds the issue there, and a request
+     * that comes after the change decides on what it left. Taken before the rows of the issues, as the changes of the
+     * workflows do, and before the workflow is read.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(UUID projectId) {
+        workflows.lockShared(projectId);
     }
 
     /**

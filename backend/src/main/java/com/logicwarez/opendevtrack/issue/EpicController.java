@@ -166,21 +166,25 @@ class EpicController {
             named.add(i);
         }
         // The issues and the epic in one call, before the first change (ADR-39).
-        Optional<UUID> epic = editor.askedParent(project, asked);
+        Optional<IssueEntity> epic = editor.askedParent(project, asked);
         List<UUID> rows = new ArrayList<>(named.stream().map(IssueEntity::id).toList());
-        epic.ifPresent(rows::add);
+        epic.map(IssueEntity::id).ifPresent(rows::add);
         Set<UUID> readOnly = archived.among(Lock.CHANGE, rows);
         for (IssueEntity i : named) {
             if (readOnly.contains(i.id())) {
                 return Problems.conflict(IssueController.key(project, i) + " is archived: restore it first");
             }
         }
+        // Then read again, the epic before anything is checked on it.
+        if (epic.isPresent() && !archived.reread(epic.get(), project.id())) {
+            return Problems.changedMeanwhile();
+        }
         List<IssueEntity> changed = new ArrayList<>();
         List<FieldChange> changes = new ArrayList<>();
         List<UUID> ids = new ArrayList<>();
         for (IssueEntity i : named) {
-            // Read again once its row is locked, also for the epic it has now.
-            if (!archived.reread(i) || !i.projectId().equals(project.id())) {
+            // Also for the epic it has now.
+            if (!archived.reread(i, project.id())) {
                 return Problems.changedMeanwhile();
             }
             Parent before = editor.parentOf(project, i);
@@ -197,7 +201,7 @@ class EpicController {
             }
         }
         // An archived epic takes no new issue; one that has it already is not a new tie.
-        if (epic.filter(readOnly::contains).filter(ids::contains).isPresent()) {
+        if (epic.map(IssueEntity::id).filter(readOnly::contains).filter(ids::contains).isPresent()) {
             return Problems.conflict(asked.strip().toUpperCase(Locale.ROOT) + " is archived: restore it first");
         }
         // In one order everywhere: the rows of the issues and of the search are locked one by one

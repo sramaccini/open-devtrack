@@ -62,8 +62,10 @@ class StatusMoves implements IssueStatuses {
             return 0;
         }
         ProjectRef project = projects.get(projectId).orElseThrow();
-        // The rows of every move in one call, before the first change, so that this and an archive or a delete of the
-        // same issues do not wait for each other. Settings change archived issues too (ADR-39): the answer is not asked.
+        // No issue enters these statuses any more: who puts one there holds the workflows (Workflows.hold), which this
+        // change has for itself. The rows of every move in one call, before the first change, so that this and an
+        // archive or a delete of the same issues do not wait for each other. Settings change archived issues too
+        // (ADR-39): the answer is not asked.
         Set<UUID> taken = new HashSet<>();
         real.forEach(m -> taken.addAll(issues.findIds(projectId, of(List.of(m.type())), m.from())));
         archived.among(ArchivedIssues.Lock.CHANGE, taken);
@@ -72,9 +74,6 @@ class StatusMoves implements IssueStatuses {
         for (Move m : real) {
             // Read once the rows are taken: those still there, as they are now
             for (IssueEntity issue : issues.findByProjectIdAndTypeInAndStatus(projectId, of(List.of(m.type())), m.from())) {
-                if (!taken.contains(issue.id())) {
-                    continue;
-                }
                 issue.moveTo(m.to(), now);
                 issues.save(issue);
                 events.publishEvent(new IssueChanged(issue.id(), projectId, IssueController.key(project, issue),

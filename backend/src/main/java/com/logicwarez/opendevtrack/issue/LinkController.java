@@ -204,6 +204,11 @@ class LinkController {
         if (readOnly.contains(other.id())) {
             return Problems.conflict(LINKED_ARCHIVED);
         }
+        // Moved or deleted while this waited: what the user may do and see was asked for the projects they were in.
+        if (!archived.stillIn(found.get().project().id(), List.of(issue.id()))
+                || !archived.stillIn(target.get().project().id(), List.of(other.id()))) {
+            return Problems.changedMeanwhile();
+        }
         LinkTypeEntity type = relation.get().type();
         UUID from = relation.get().outward() ? issue.id() : other.id();
         UUID to = relation.get().outward() ? other.id() : issue.id();
@@ -247,8 +252,11 @@ class LinkController {
         if (refused.isPresent()) {
             return refused.get();
         }
+        // Moved or deleted while this waited; no link left when the other issue is gone, since it goes with it.
+        if (!archived.stillIn(found.get().project().id(), List.of(issue.id())) || links.remove(id) == 0) {
+            return Problems.changedMeanwhile();
+        }
         Optional<LinkTypeEntity> type = types.find(issue.tenantId(), link.get().type());
-        links.delete(link.get());
         Instant now = Instant.now();
         String key = key(found.get().project(), issue);
         issues.findById(link.get().other(issue.id())).ifPresent(other -> projects.get(other.projectId()).ifPresent(p -> {

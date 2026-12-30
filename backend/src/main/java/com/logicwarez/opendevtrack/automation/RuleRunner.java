@@ -144,7 +144,7 @@ class RuleRunner {
         try {
             transaction.executeWithoutResult(status -> {
                 // Archived since the conditions were read: the row is taken before the first action.
-                if (!issues.active(issueId)) {
+                if (!issues.active(issue.get().projectId(), issueId)) {
                     archived[0] = true;
                     return;
                 }

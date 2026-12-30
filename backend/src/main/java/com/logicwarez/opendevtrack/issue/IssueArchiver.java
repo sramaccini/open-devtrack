@@ -24,7 +24,6 @@ import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -79,11 +78,7 @@ class IssueArchiver {
         List<IssueEntity> all = withSubtasks(issue, subtask -> !already.contains(subtask.id()));
         Instant now = Instant.now();
         all.forEach(one -> one.archive(user.username(), one == issue ? null : issue.id(), now));
-        try {
-            all.forEach(issues::saveAndFlush);
-        } catch (ObjectOptimisticLockingFailureException e) {
-            return Problems.changedMeanwhile();
-        }
+        all.forEach(issues::saveAndFlush);
         String key = IssueController.key(project, issue);
         all.forEach(one -> events.publishEvent(new IssueArchived(one.id(), project.id(),
                 IssueController.key(project, one), user.username(), now, one == issue ? null : key)));
@@ -119,11 +114,7 @@ class IssueArchiver {
         List<IssueEntity> all = withSubtasks(issue, subtask -> issue.id().equals(subtask.archivedWith()));
         Instant now = Instant.now();
         all.forEach(one -> one.restore(now));
-        try {
-            all.forEach(issues::saveAndFlush);
-        } catch (ObjectOptimisticLockingFailureException e) {
-            return Problems.changedMeanwhile();
-        }
+        all.forEach(issues::saveAndFlush);
         String key = IssueController.key(project, issue);
         all.forEach(one -> events.publishEvent(new IssueRestored(one.id(), project.id(),
                 IssueController.key(project, one), user.username(), now, one == issue ? null : key)));
