@@ -1,6 +1,6 @@
 # ADR-28: Parent and subtasks
 
-Status: Accepted (27 November 2026; decided by the maintainer) — F5
+Status: Accepted (27 November 2026; decided by the maintainer) — F5; extended by [ADR-39](adr-39-archiving-issues.md)
 
 ## Context
 

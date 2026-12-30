@@ -1,6 +1,6 @@
 # ADR-16: Search, ODQL and saved filters
 
-Status: Accepted (7 November 2026; decided by the maintainer) — F4, epic E7
+Status: Accepted (7 November 2026; decided by the maintainer) — F4, epic E7; extended by [ADR-39](adr-39-archiving-issues.md)
 
 ## Context
 

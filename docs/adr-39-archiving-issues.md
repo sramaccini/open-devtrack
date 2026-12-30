@@ -1,6 +1,7 @@
 # ADR-39: Archiving issues
 
-Status: Proposed (30 December 2026) — F5; extends ADR-16 and ADR-28
+Status: Accepted (30 December 2026; decided by the maintainer, each proposal of A to D accepted) — F5; extends ADR-16
+and ADR-28
 
 ## Context
 
@@ -19,7 +20,8 @@ What there is today:
 - **The issue says what the user may do** (`_perm`), and the page shows its commands from it.
 
 The maintainer has already chosen what archiving means for its users (30 December 2026): points 1 to 9 write those
-choices down and complete them. The questions A to D are what the choices left open.
+choices down and complete them. The questions A to D are what the choices left open, and the proposal of each was
+accepted.
 
 ## Decision
 
@@ -45,8 +47,8 @@ choices down and complete them. The questions A to D are what the choices left o
      delete does, because a restore must bring everything back.
    - A parent that is moved or deleted takes its archived subtasks along, still archived; the confirmation lists them.
 5. **Sprints.** An archived issue leaves the active sprint, or a planned one, and the confirmation says so. A restore
-   puts it in the backlog, not back in the sprint. Completed sprints do not change. Question A is about an issue already
-   done.
+   puts it in the backlog, not back in the sprint. An issue already done stays in the active sprint until it is
+   completed (question A). Completed sprints do not change.
 6. **Where it is not seen, and where it is.**
    - Boards, backlog, issue list, panel of the epics, and the choices of a parent or of an issue to link never show it,
      whatever the filter of the board says.
@@ -80,7 +82,7 @@ choices down and complete them. The questions A to D are what the choices left o
 
 Nothing new is needed from Quadrava: the `alert` block, the row and page menus and the confirmations are in 0.45.0.
 
-## Questions for the maintainer
+## Questions for the maintainer (each proposal accepted)
 
 - **A. A done issue in the active sprint.** Two of the choices meet here: an archived issue leaves the sprint, and the
   reports on the past do not change. The points done are counted when the sprint is completed, from the issues in it, so
