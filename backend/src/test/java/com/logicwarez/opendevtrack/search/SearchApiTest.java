@@ -630,6 +630,35 @@ class SearchApiTest {
         assertThat(reads(as(post("/api/search"), mario).content("{\"query\":\"type = bug\"}"))).containsExactly(0L, 1L);
     }
 
+    /** How many statements the search of mario sends through the entities. */
+    private long statements() throws Exception {
+        TestInfrastructure.awaitListeners(jdbc);
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            mvc.perform(as(post("/api/search"), mario).content("{\"query\":\"ORDER BY key\"}")).andExpect(status().isOk());
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void aSearchSendsAsManyQueriesForManyProjectsAsForFew() throws Exception {
+        statements();
+        long few = statements();
+        for (String key : List.of("APP", "LAB", "OPS")) {
+            mvc.perform(as(post("/api/projects"), mario).content("{\"key\":\"" + key + "\",\"name\":\"" + key + "\"}"))
+                    .andExpect(status().isCreated());
+            issue(mario, key, "{\"summary\":\"One\"}");
+        }
+        await(() -> docs() == 8);
+        // The permission scheme of a project is read once, then kept.
+        statements();
+        assertThat(statements()).isEqualTo(few);
+    }
+
     @Test
     void savedFiltersArePrivateOrShared() throws Exception {
         String own = mvc.perform(as(post("/api/filters"), luisa).content("""

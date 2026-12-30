@@ -41,6 +41,7 @@ import static org.jooq.impl.DSL.min;
 import static org.jooq.impl.DSL.val;
 
 import com.logicwarez.opendevtrack.access.ProjectAccess;
+import com.logicwarez.opendevtrack.access.ProjectRole;
 import com.logicwarez.opendevtrack.access.SecurityLevels;
 import com.logicwarez.opendevtrack.agile.Planning;
 import com.logicwarez.opendevtrack.access.Teams;
@@ -68,6 +69,7 @@ import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -187,8 +189,11 @@ class Searches {
      * them.
      */
     Condition scope(List<ProjectRef> visible) {
+        return scope(visible, levels.reach(visible.stream().map(ProjectRef::id).toList(), user.username()));
+    }
+
+    private Condition scope(List<ProjectRef> visible, SecurityLevels.Reach reach) {
         List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
-        SecurityLevels.Reach reach = levels.reach(ids, user.username());
         Condition level = SECURITY_LEVEL_ID.isNull();
         if (!reach.always().isEmpty()) {
             level = level.or(SECURITY_LEVEL_ID.in(reach.always()));
@@ -205,7 +210,7 @@ class Searches {
     Context context(List<ProjectRef> visible) {
         List<UUID> ids = visible.stream().map(ProjectRef::id).toList();
         return new Context(user.username(), LocalDate.now(zone), zone, planning.sprints(ids), () -> statuses(ids), ids,
-                issues.linkRelations(user.tenantId()), teamIds(), levelIds(visible), durations,
+                issues.linkRelations(user.tenantId()), teamIds(), levelIds(ids), durations,
                 levels.reach(ids, user.username()));
     }
 
@@ -246,17 +251,16 @@ class Searches {
     }
 
     /** The security levels of the projects the user sees, by their name in lower case (ADR-34). */
-    private Map<String, List<UUID>> levelIds(List<ProjectRef> visible) {
+    private Map<String, List<UUID>> levelIds(List<UUID> visible) {
         Map<String, List<UUID>> ids = new HashMap<>();
-        visible.forEach(p -> levels.of(p.id()).forEach(l -> ids.computeIfAbsent(l.name().toLowerCase(Locale.ROOT),
-                k -> new ArrayList<>()).add(l.id())));
+        levels.namesIn(visible).forEach((id, name) -> ids.computeIfAbsent(name.toLowerCase(Locale.ROOT),
+                k -> new ArrayList<>()).add(id));
         return ids;
     }
 
     /** The names of the security levels of the projects the user sees, for the suggestions. */
     List<String> levelNames(List<ProjectRef> visible) {
-        return visible.stream().flatMap(p -> levels.of(p.id()).stream()).map(SecurityLevels.Level::name).distinct()
-                .toList();
+        return levels.namesIn(visible.stream().map(ProjectRef::id).toList()).values().stream().distinct().toList();
     }
 
     /** The teams of the workspace by their name in lower case (ADR-31). */
@@ -324,7 +328,7 @@ class Searches {
         Context context = context(visible);
         Compiled compiled = OdqlCompiler.compile(request.query(), context);
         Columns columns = new Columns(context.sprints(), backlog(), teams.of(user.tenantId()));
-        Condition where = scope(visible)
+        Condition where = scope(visible, context.reach())
                 .and(compiled.where()).and(filters(request.filters(), columns));
         List<String> groupBy = request.groupBy() == null ? List.of() : request.groupBy();
         List<GroupStep> path = request.groupPath() == null ? List.of() : request.groupPath();
@@ -521,12 +525,13 @@ class Searches {
         Set<String> keys = new HashSet<>();
         records.forEach(r -> keys.add(r.get(PROJECT_KEY)));
         Map<String, Map<String, Boolean>> perm = new HashMap<>();
-        for (ProjectRef p : visible) {
-            if (keys.contains(p.key())) {
-                Set<String> given = access.permissions(p.id(), user.username());
-                perm.put(p.key(), Map.of("plan", given.contains(PLAN), "rank", given.contains(RANK),
-                        "edit", given.contains("odt.issue.edit")));
-            }
+        // The roles in the projects of the page with one query, not one for each: a page can have as many as its rows.
+        List<ProjectRef> shown = visible.stream().filter(p -> keys.contains(p.key())).toList();
+        Map<UUID, ProjectRole> roles = access.roles(shown.stream().map(ProjectRef::id).toList(), user.username());
+        for (ProjectRef p : shown) {
+            Set<String> given = access.permissions(p.id(), Optional.ofNullable(roles.get(p.id())));
+            perm.put(p.key(), Map.of("plan", given.contains(PLAN), "rank", given.contains(RANK),
+                    "edit", given.contains("odt.issue.edit")));
         }
         return perm;
     }

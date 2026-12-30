@@ -108,6 +108,30 @@ class SearchLoadTest {
         jdbc.execute("""
                 INSERT INTO odt_access.project_member (project_id, username, role, granted_by, granted_at)
                 SELECT id, 'load.user', 'DEVELOPER', 'load.user', now() FROM odt_project.project WHERE tenant_id = 'LOAD'""");
+        // The workflow of each, with a status of its own and a name for it and for in_progress; in 20 projects three security levels.
+        jdbc.execute("""
+                INSERT INTO odt_workflow.workflow (id, tenant_id, project_id, name, is_default)
+                SELECT gen_random_uuid(), 'LOAD', id, 'Default', true FROM odt_project.project WHERE tenant_id = 'LOAD'""");
+        jdbc.execute("""
+                INSERT INTO odt_workflow.status (id, workflow_id, code, category, position)
+                SELECT gen_random_uuid(), w.id, s.code, s.category, s.position
+                FROM odt_workflow.workflow w JOIN odt_project.project p ON p.id = w.project_id,
+                     (VALUES ('todo', 'todo', 0), ('in_progress', 'in_progress', 1), ('in_review', 'in_progress', 2),
+                             ('done', 'done', 3)) s(code, category, position)
+                WHERE p.tenant_id = 'LOAD'""");
+        jdbc.execute("""
+                INSERT INTO odt_workflow.status_name (project_id, code, name)
+                SELECT p.id, s.code, s.name || ' ' || p.project_key FROM odt_project.project p,
+                     (VALUES ('in_progress', 'Doing'), ('in_review', 'In review')) s(code, name) WHERE p.tenant_id = 'LOAD'""");
+        jdbc.execute("""
+                INSERT INTO odt_access.security_level (id, project_id, name, position, version)
+                SELECT gen_random_uuid(), p.id, 'Level ' || l, l, 0
+                FROM odt_project.project p, generate_series(1, 3) l WHERE p.tenant_id = 'LOAD' AND p.project_key LIKE '%0'""");
+        jdbc.execute("""
+                INSERT INTO odt_access.security_level_member (level_id, kind, value)
+                SELECT l.id, 'ROLE', (ARRAY['viewer', 'developer', 'admin'])[l.position]
+                FROM odt_access.security_level l JOIN odt_project.project p ON p.id = l.project_id
+                WHERE p.tenant_id = 'LOAD'""");
         // Per project two completed sprints and an active one.
         jdbc.execute("""
                 INSERT INTO odt_agile.sprint (project_id, name, state, starts_on, ends_on, created_at)

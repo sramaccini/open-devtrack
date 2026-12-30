@@ -20,6 +20,8 @@ The entries are written by hand at each release from the commits ([docs/release.
 - **A status that does not exist is refused in the search**, as a team or a sprint is, where it found nothing without a
   reason: a wrong word, a status that was removed, or an old name. A saved filter or the filter of a board that names one
   now says so; to mend it, write the code or the new name ([docs/guide/search.md](docs/guide/search.md)).
+- **The search is faster** for who sees many projects: it asked the data base something for each of them
+  ([docs/search-load.md](docs/search-load.md)).
 - **A transition from every status** is no longer offered, nor accepted, in the status it leads to.
 - **The history of an issue** reads the links as the page does, in the language of the user: «relates to WEB-2», not
   `relates WEB-2`. In the API `fromLabel` and `toLabel` are there for the links too, and each row of the activity of a

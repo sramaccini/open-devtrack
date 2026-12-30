@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -103,6 +104,15 @@ public class SecurityLevels {
                 l.version())).toList();
     }
 
+    /** The names of the levels of these projects, by their identifier, in their order: read at once, for the search. */
+    public Map<UUID, String> namesIn(Collection<UUID> projectIds) {
+        Map<UUID, String> names = new LinkedHashMap<>();
+        if (!projectIds.isEmpty()) {
+            levels.findByProjectIdInOrderByPositionAscNameAsc(projectIds).forEach(l -> names.put(l.id(), l.name()));
+        }
+        return names;
+    }
+
     /** The level of the project with this name, in any case. */
     public Optional<Level> named(UUID projectId, String name) {
         String wanted = name == null ? "" : name.strip();
@@ -127,20 +137,20 @@ public class SecurityLevels {
         if (projectIds.isEmpty()) {
             return Reach.NONE;
         }
-        List<SecurityLevelEntity> all = levels.findByProjectIdIn(projectIds);
+        // The search asks for every project of the user: one query, and no entity for each level.
+        List<SecurityLevelMemberRepository.InProject> all = members.findByProjectIdIn(projectIds);
         if (all.isEmpty()) {
             return Reach.NONE;
         }
-        Map<UUID, UUID> projectOf = all.stream().collect(Collectors.toMap(SecurityLevelEntity::id,
-                SecurityLevelEntity::projectId));
-        Map<UUID, ProjectRole> roles = access.roles(projectOf.values().stream().distinct().toList(), username);
+        Map<UUID, ProjectRole> roles = access.roles(all.stream().map(SecurityLevelMemberRepository.InProject::projectId)
+                .distinct().toList(), username);
         Set<String> mine = groupMembers.findByUsername(username).stream().map(g -> g.groupId().toString())
                 .collect(Collectors.toSet());
         Set<UUID> always = new HashSet<>();
         Set<UUID> asReporter = new HashSet<>();
         Set<UUID> asAssignee = new HashSet<>();
-        for (SecurityLevelMemberEntity m : members.findByLevelIdIn(projectOf.keySet())) {
-            ProjectRole role = roles.get(projectOf.get(m.levelId()));
+        for (SecurityLevelMemberRepository.InProject m : all) {
+            ProjectRole role = roles.get(m.projectId());
             switch (m.kind()) {
                 case ROLE -> {
                     Optional<ProjectRole> named = ProjectRole.parse(m.value());

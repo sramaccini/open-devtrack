@@ -13,7 +13,7 @@ interface SecurityLevelRepository extends JpaRepository<SecurityLevelEntity, UUI
 
     List<SecurityLevelEntity> findByProjectIdOrderByPositionAscNameAsc(UUID projectId);
 
-    List<SecurityLevelEntity> findByProjectIdIn(Collection<UUID> projectIds);
+    List<SecurityLevelEntity> findByProjectIdInOrderByPositionAscNameAsc(Collection<UUID> projectIds);
 
     long countByProjectId(UUID projectId);
 }

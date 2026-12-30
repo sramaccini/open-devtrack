@@ -16,6 +16,17 @@ interface SecurityLevelMemberRepository
 
     List<SecurityLevelMemberEntity> findByLevelIdIn(Collection<UUID> levelIds);
 
+    /** A member of a level, with the project of the level. */
+    record InProject(UUID projectId, UUID levelId, SecurityLevelMemberEntity.Kind kind, String value) {
+    }
+
+    @Query("""
+            select new com.logicwarez.opendevtrack.access.SecurityLevelMemberRepository$InProject(
+                l.projectId, m.levelId, m.kind, m.value)
+            from SecurityLevelMemberEntity m join SecurityLevelEntity l on l.id = m.levelId
+            where l.projectId in :projectIds""")
+    List<InProject> findByProjectIdIn(Collection<UUID> projectIds);
+
     @Modifying
     @Query("delete from SecurityLevelMemberEntity m where m.levelId = :levelId")
     void deleteByLevel(UUID levelId);
