@@ -1,6 +1,6 @@
 # ADR-40: Moving several issues to another project
 
-Status: Proposed (1 January 2027) — F5; amends ADR-27, point 7 («one issue at a time»), and completes ADR-28, E
+Status: Accepted (1 January 2027; decided by the maintainer, each proposal of A to E accepted) — F5; amends ADR-27, point 7 («one issue at a time»), and completes ADR-28, E
 
 ## Context
 
@@ -33,17 +33,17 @@ What there is today:
 
    An issue the user does not see is answered as a key that does not exist. A target the user does not see is a 404, and
    one where they cannot create issues a 403, as for a single move.
-3. **The move is all or none** (question A), in one transaction. An issue that changed after the dry run answers 412 and
+3. **The move is all or none** (A below), in one transaction. An issue that changed after the dry run answers 412 and
    nothing moves.
 4. **Type and status** are chosen once and both may be empty. Without a type each issue keeps its own. Without a status
    each takes the one a single move would give it (the same code, else the first of the same category, else the first).
    A status is chosen only together with a type, since each type may have its own workflow.
-5. **At most 200 issues in a request** (question B), as in the backlog. Their subtasks are not counted.
+5. **At most 200 issues in a request** (B below), as in the backlog. Their subtasks are not counted.
 6. **The issues may come from several projects.** The permission, the custom fields and the versions are checked for
    each issue in its own project.
 7. **Subtasks and epics.** A subtask moves only with its parent; chosen together with it, it counts once. An epic leaves
-   behind the children that were not chosen, which lose it. Those chosen with their epic keep it (question C).
-8. **The security level is in the confirmation** (question D), of the single move too: how many issues lose their level
+   behind the children that were not chosen, which lose it. Those chosen with their epic keep it (C below).
+8. **The security level is in the confirmation** (D below), of the single move too: how many issues lose their level
    and that the members of the target will see them.
 9. **The same traces as a single move.** Each issue has its history row, its `IssueMoved` event, its `issue.moved`
    webhook to both projects and its old key. In the target they take their numbers, and their place at the bottom of the
@@ -53,7 +53,9 @@ What there is today:
     rows). The dialog asks project, type and status; then one confirmation says what moves, what stays and why, and what
     is lost. When some cannot move, confirming moves the others. At the end a message says how many moved.
 
-## Questions for the maintainer
+## Decided by the maintainer
+
+Each proposal was accepted on 1 January 2027.
 
 - **A. All or none, or a result for each issue.** Proposal: all or none, for the issues confirmed after the dry run. The
   user knows before confirming what will happen, and no selection is left half moved. Alternative: each issue on its
@@ -61,8 +63,8 @@ What there is today:
   and try again.
 - **B. The limit.** Proposal: 200, as in the backlog. Alternative: 50, one page of the backlog; shorter transactions, but
   more rounds for who splits a project.
-- **C. Children chosen with their epic.** Proposal: they keep it, since both end in the same project. This changes the
-  plan, which has every child of a moved epic lose it, as in a single move. Alternative: they always lose it; simpler,
+- **C. Children chosen with their epic.** Proposal: they keep it, since both end in the same project. In a
+  single move the children stay behind and lose it. Alternative: they always lose it; simpler,
   but moving a whole epic would mean setting it again by hand on every child.
 - **D. Issues with a security level.** Proposal: they move, and the confirmation says that they lose it. Alternative:
   they cannot move with the others, only one at a time from their page; safer, but slower for who handles many.

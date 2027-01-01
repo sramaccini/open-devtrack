@@ -1,6 +1,6 @@
 # ADR-27: Moving an issue to another project
 
-Status: Accepted (27 November 2026; decided by the maintainer) — F5
+Status: Accepted (27 November 2026; decided by the maintainer) — F5; point 7 is amended by ADR-40
 
 ## Context
 
